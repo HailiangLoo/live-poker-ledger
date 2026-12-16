@@ -11,8 +11,9 @@ const TS=(()=>{
     const r=rules[stake];
     if(!r||!Number.isSafeInteger(chips)||chips<0)return null;
     const face=chips*r.buy/r.chips;
-    if(stake!==6600||chips>200000)return {face,estimate:null};
-    const deduction=66,after=face-deduction;
+    if(stake===6600&&chips>200000)return {face,estimate:null};
+    // One percent of the listed buy-in funds the top three. Round only the remainder.
+    const deduction=stake/100,after=face-deduction;
     return {face,deduction,after,estimate:Math.max(0,Math.round(after/100)*100)}
   }
   const estimateCash=(stake,chips)=>cashQuote(stake,chips)?.estimate??null;
@@ -26,9 +27,10 @@ const TS=(()=>{
       difference:confirmed&&estimate!==null?e.cash-estimate:null}
   }
   // Use only real payouts, never feed the estimate back into its own accuracy check.
-  function payoutCheck(events){
+  function payoutCheck(events,stake=null){
     let count=0,hits=0,gap=0,error=0;
     for(const e of events){
+      if(stake!=null&&e.stake!==stake)continue;
       const row=payoutDetail(e);
       if(!e.chips||e.payoutException||row?.difference==null)continue;
       count++;

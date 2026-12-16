@@ -465,10 +465,6 @@ html:lang(en) .filterButtons button:not(.monthPage){white-space:normal;font-size
 .counterInfo button{padding:2px 0;min-height:36px;white-space:nowrap}
 .liveTools{gap:9px}
 .tracking{border-block:1px solid var(--line)}
-.tracking>button{padding:7px 4px;font-size:13px}
-.tracking>button span+span{margin-left:auto;font-weight:400}
-.tracking>button i{width:7px;height:7px;margin:0 4px 4px 3px;transform:rotate(45deg);border:solid var(--dim);border-width:0 1.5px 1.5px 0}
-.tracking>button[aria-expanded="true"] i{transform:rotate(225deg);margin-block:4px 0}
 .tracking>.stack{padding:1px 0 12px;gap:6px}
 .estimateHistory{display:grid;gap:4px;background:var(--light-control,#17262e);border-radius:12px;padding:12px;margin-bottom:10px}
 .estimateHistory b{font-size:14px;color:var(--accent)}
@@ -871,9 +867,17 @@ html:lang(en) .metrics .stat small,html:lang(en) .entryTime{white-space:normal}
 .hbActions>.spread small,.hbActions .sub{font-size:12px;white-space:nowrap}
 .hbSkip{display:block;margin-bottom:5px;font-size:12px;color:var(--light-muted,#aebdca)}
 .hbMoves{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-.hbMoves button{padding:4px;font-size:14px;border:1px solid var(--light-outline,#2e404e);background:var(--light-control,#182633)}
-.hbMoves button[data-move="Raise"]{background:var(--light-warm,#3a3024);border-color:var(--light-outline,#695232)}
-.hbMoves button[data-move="All-in"]{background:var(--light-rose,#36232a);border-color:var(--light-outline,#563439)}
+.hbMoves button,.hbSize button{font-weight:700;font-size:15px;padding:5px;border:1px solid transparent}
+.hbMoves [data-move="Fold"]{background:#243344;color:#c7d6ed;border-color:#384d64}
+.hbMoves :is([data-move="Check"],[data-move="Call"]){background:#123d35;color:#84f2ce;border-color:#265d50}
+.hbMoves :is([data-move="Bet"],[data-move="Raise"]),.hbSize [aria-pressed=true]{background:#47331b;color:#ffcf7e;border-color:#704e22}
+.hbSize [data-size="All-in"]{color:var(--light-loss,#ff9a9c)}
+.hbSize [data-size="All-in"][aria-pressed=true]{background:#592534;color:#ffd3d6;border-color:#8c4251}
+.hbSize button{min-height:39px;padding:5px 14px}
+:root[data-theme=light] .hbMoves [data-move="Fold"]{background:#e6edf6;color:#384e6b;border-color:#c0d1e7}
+:root[data-theme=light] .hbMoves :is([data-move="Check"],[data-move="Call"]){background:#d0f5e8;color:#06604b;border-color:#92d9c2}
+:root[data-theme=light] .hbMoves :is([data-move="Bet"],[data-move="Raise"]),:root[data-theme=light] .hbSize [aria-pressed=true]{background:#ffeac5;color:#794300;border-color:#e8c181}
+:root[data-theme=light] .hbSize [data-size="All-in"][aria-pressed=true]{background:#ffdde0;color:#a2263a;border-color:#f4a6ae}
 .hbLog{border-top:1px solid var(--line);padding:10px 0;scroll-margin-top:65px}
 .hbLog>.spread{margin-bottom:6px}
 .hbStreet{background:var(--panel);border-radius:12px;padding:6px 10px;margin:8px 0}
@@ -975,12 +979,7 @@ html[lang=en] .hbCount{font-size:11px;padding-inline:2px}
 .poolSearch input{flex:1;padding:9px;min-width:0;font-size:14px}
 .poolSearch button{flex:none;min-height:44px;white-space:nowrap}
 .poolList{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;max-height:min(46dvh,400px);overflow-y:auto;overscroll-behavior:contain}
-.poolEntry{padding:8px 10px;text-align:left;gap:11px}
-.poolEntry .avatar{width:36px;height:36px;font-size:16px}
-.poolEntry .grow,.poolCurrent b{min-width:0}
-.poolEntry .grow b,.poolEntry .grow small,.poolCurrent b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.poolEntry .grow small{font-size:12px}
-.poolEntry>small:last-child{flex:none;font-size:16px;color:var(--accent)}
+.poolCurrent b{min-width:0;overflow-wrap:anywhere}
 .poolCurrent button{flex:none}
 #poolCreate label{min-width:0}
 #poolCreate .choices{margin-top:0}
@@ -1228,6 +1227,36 @@ button.durationKey{display:inline-flex;gap:7px;align-items:center;min-height:34p
 }
 #dateLabel:after{content:"";display:inline-block;margin:0 0 3px 10px;width:7px;height:7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
 #dateLabel[aria-expanded=true]:after{transform:rotate(225deg);margin-bottom:0}
+
+.liveTracking>.stack{padding:13px 0;gap:10px}
+.seatSearch{gap:8px}
+.seatSearch input{width:100%;min-width:0}
+#seatQuick button{padding:8px 12px;font-size:14px}
+#seatQuick span{text-align:left;min-width:0;overflow-wrap:anywhere;font-weight:500}
+#seatQuick b{flex:none}
+#seatTypes button{font-size:14px;overflow-wrap:anywhere;border-color:var(--line);padding:7px 4px;background:var(--light-control,#1d2833)}
+#seatTypes button:first-child{color:var(--accent)}
+#seatTypes button:last-child{color:var(--gold)}
+#sheet:has(.seatTools)>.stack{gap:8px}
+#sheet:has(.seatTools) h2{overflow-wrap:anywhere}
+#sheet:has(.seatTools) #err:empty{display:none}
+.seatTools{display:flex;align-items:center;justify-content:space-evenly;gap:2px}
+.seatTools button{flex:1;font-size:13px;min-height:40px;padding:4px 1px}
+#seatLibrary{border-top:1px solid var(--line);padding-top:12px}
+#seatPlayers,.poolList{display:grid;min-width:0;gap:10px;align-content:start}
+.seatGroup{min-width:0}
+.seatGroup>small{display:block;font-size:12px;margin:4px 0 6px}
+.seatGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(96px,100%),1fr));gap:6px}
+.seatGroup.taken .seatGrid{grid-template-columns:repeat(auto-fit,minmax(min(125px,100%),1fr))}
+.seatPick{display:flex;align-items:center;gap:5px;text-align:left;padding:7px;font-size:14px;line-height:1.3}
+.seatPick i{flex:none;width:8px;height:8px;border-radius:50%;box-shadow:0 0 0 1px #6d879930}
+.seatPick span{min-width:0;overflow-wrap:anywhere}
+.seatPick small{margin-left:auto;white-space:nowrap;font-size:11px}
+.seatPick:disabled{opacity:.65}
+.felt:not(.hbTable) .oval small{max-width:min(53vw,230px);margin:auto;line-height:1.35}
+
+.hbActions>.spread:has(>strong:first-child+small){flex-wrap:wrap;gap:3px 8px}
+.hbActions>.spread:has(>strong:first-child+small) strong{white-space:normal}
 
 /* Leave the top cutout and home indicator clear in standalone mode. */
 html{-webkit-text-size-adjust:100%}

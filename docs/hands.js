@@ -298,8 +298,8 @@ const HandBook=(()=>{
     ${input('hbStack',T('后手 · 码'),s.stack)}
     <div><small>${T('底牌 · 可选')}</small>${btn(faces(s.cards,2),'hb:seatCards','hbCardPair',`id="hbSeatCards" aria-label="${T('底牌 · 可选')}"`)}</div>
    </div>
-   ${self?'':`<label>${T('玩家')}<input id="hbName" maxlength="32" value="${esc(player(s))}" placeholder="${T('输入昵称或留空匿名')}"></label>
-   <div class="hbNames">${btn(T('匿名'),'hb:person:','outline smallbtn')}${others.map(p=>btn(`<i style="color:${tones[p.tone]}">●</i> ${esc(p.name)}`,'hb:person:'+p.id,'smallbtn',`aria-pressed="${p.id===s.playerId}"`)).join('')}</div>
+   ${self?'':`<label>${T('玩家')}<input id="hbName" maxlength="32" value="${esc(player(s))}" placeholder="${T('搜索玩家或输入新昵称')}"></label>
+   <div class="hbNames">${btn(T('清空'),'hb:person:','outline smallbtn')}${others.map(p=>btn(`<i style="color:${tones[p.tone]}">●</i> ${esc(p.name)}`,'hb:person:'+p.id,'smallbtn',`aria-pressed="${p.id===s.playerId}"`)).join('')}</div>
    <label class="hbJoin"><input id="hbJoin" type="checkbox">${T('新昵称加入玩家库')}</label>`}
    ${btn(T('确定'),'hb:seatDone','primary')}
    <div class="two">${btn(T('设为 BTN'),'hb:seatBTN','outline') }${self?'':btn(T('设为空位'),'hb:vacate','outline neg')}</div>`)
@@ -517,14 +517,14 @@ const HandBook=(()=>{
 
  function actions(h){
    const sel=actor!=null,pass=skipped(h,street,actor),st=streets[street];
-   const next=!sel?`<strong>${T('长按座位选玩家')}</strong>`:h.seats[actor].type==='me'?
+   const next=!sel?`<strong>${T('长按座位，从玩家库选人或新增')}</strong>`:h.seats[actor].type==='me'?
      `<strong>${esc(label(h,actor))}</strong>`:
      btn(esc(label(h,actor))+' ›','hb:pool:'+actor,'sub hbActor');
-   const buttons=['Fold','Check','Call',street?'Bet':'Limp','Raise','All-in'];
+   const options=sel?moveOptions(h,street,actor):null;
    return `<div class="hbActions">
     ${sel||!h.lines.some(rows=>rows.length)?`<div class="spread">${next}${sel?btn(T('后手与底牌')+' ›','hb:actorEdit','sub small accent'):`<small>${T('跳过的玩家自动 Fold')}</small>`}</div>`:''}
     ${pass.length?`<small class="hbSkip">${T('将自动 Fold')} · ${pass.map(i=>position(h,i)||title(i)).join(' / ')}</small>`:''}
-    ${sel?`<div class="hbMoves">${buttons.map(m=>btn(m,'hb:move:'+m,'',`data-move="${m}"`)).join('')}</div>`:''}
+    ${sel?`<div class="hbMoves">${options.buttons.map(m=>btn(m,'hb:move:'+m,'',`data-move="${m}"${options.short&&m==='Raise'?' disabled':''}`)).join('')}</div>`:''}
     <div class="spread hbAdvance">${btn('↶ '+T('撤回'),'hb:undo','sub small',h.lines[street].length?'':'disabled')}
     ${btn(st+' · '+T('起始底池')+' '+amount(potState(h,street).opening)+' ›','hb:pot','sub small')}
     ${street===3?btn(T('看行动线')+' ›','hb:scroll','sub accent small'):btn(streets[street+1]+' ›','hb:next','sub accent small')}</div>
@@ -532,7 +532,7 @@ const HandBook=(()=>{
  }
  // Replay the betting round. Blinds are contributions, not voluntary actions:
  // a limped pot still waits for the BB. A raise reopens action for the rest.
- function roundState(h,st){
+ function roundState(h,st,rows=h.lines[st]){
    const live=new Set(h.seats.flatMap((s,i)=>TS.inPlay(s)?[i]:[])),allIn=new Set();
    const paid=h.seats.map(()=>0);
    for(const a of h.lines.slice(0,st).flat()){
@@ -547,7 +547,7 @@ const HandBook=(()=>{
    }
    const posted=blinds?(h.sb||0)+(h.bb||0):0;
    let due=new Set(active()),high=blinds?h.bb||0:0;
-   for(const {seat,move,amount} of h.lines[st]){
+   for(const {seat,move,amount} of rows){
      if(move==='Fold')live.delete(seat);
      if(move==='All-in')allIn.add(seat);
      if(move==='Bet'||move==='Raise'||move==='All-in'){
@@ -585,9 +585,30 @@ const HandBook=(()=>{
      if(k===st)return {paid,posted,automatic,opening,total}
    }
  }
- function inferredCall(h,st,i){
-   const {paid,high}=roundState(h,st);
-   return paid[i]!=null&&high>paid[i]?high-paid[i]:null
+ // Starting stack less BBA and previous streets. This street's blind or
+ // earlier bet is already part of a raise-to / all-in total, never subtract it twice.
+ function streetStack(h,st,i){
+   let total=h.seats[i].stack;
+   if(total==null)return null;
+   if(dealFor(h)?.bb===i)total-=h.ante||0;
+   for(let k=0;k<st;k++){
+     const n=roundState(h,k).paid[i];
+     if(n==null)return null;
+     total-=n
+   }
+   return total>0?total:null
+ }
+ function moveOptions(h,st,i,index=-1){
+   const rows=index<0?h.lines[st]:h.lines[st].slice(0,index);
+   const {paid,high}=roundState(h,st,rows);
+   const blinds=st===0&&dealFor(h);
+   // A bet without a remembered amount still needs a response.
+   const facing=high==null||paid[i]==null||high>paid[i]||
+      (blinds&&h.bb==null&&i!==blinds.bb);
+   const call=facing&&paid[i]!=null&&high>paid[i]?high-paid[i]:null;
+   const cap=streetStack(h,st,i);
+   const short=call!=null&&cap!=null&&cap>paid[i]&&cap<=high;
+   return {buttons:['Fold',facing?'Call':'Check',blinds||high!==0?'Raise':'Bet'],call,cap,short}
  }
  // Auto-pickers only append the missing board cards. Cancelling leaves the
  // just-recorded action intact and existing streets can still be edited.
@@ -639,12 +660,15 @@ const HandBook=(()=>{
    })
  }
  function chooseMove(move){
-   if(actor==null||!moves.includes(move)||unavailable(hand,street).has(actor))return;
+   if(actor==null||unavailable(hand,street).has(actor))return;
+   const options=moveOptions(hand,street,actor);
+   if(!options.buttons.includes(move))return;
    const a={seat:actor,move,amount:null};
    if(['Fold','Check'].includes(move))return commitMove(street,a);
-   if(move==='Call'||move==='Limp'){
-     a.amount=inferredCall(hand,street,actor);
-     if(a.amount!=null)return commitMove(street,a)
+   if(move==='Call'&&options.call!=null){
+     if(options.short){a.move='All-in';a.amount=options.cap}
+     else a.amount=options.call;
+     return commitMove(street,a)
    }
    moveSheet(street,-1,a)
  }
@@ -652,29 +676,58 @@ const HandBook=(()=>{
  const amountLabel=m=>T(m==='Raise'||m==='All-in'?'本街加到 · 码':m==='Call'||m==='Limp'?'本次跟注 · 码':'下注 · 码');
  function moveSheet(st,index,a){
    actionEdit={st,index};
-   const stack=hand.seats[a.seat].stack;
-   const editing=index>=0;
+   const editing=index>=0,sizing=!editing&&['Bet','Raise'].includes(a.move);
    sheet(streets[st]+' · '+label(hand,a.seat),`
     ${editing?`<label>${T('行动玩家')}<select id="hbWho">${hand.seats.map((s,i)=>TS.inPlay(s)?`<option value="${i}" ${i===a.seat?'selected':''}>${esc(label(hand,i))}</option>`:'').join('')}</select></label>`:''}
-    <div class="spread"><strong>${a.move}</strong><small>${T('起始后手')} ${amount(stack)}</small></div>
-    ${editing?`<label>${T('行动')}<select id="hbMove">${moves.map(m=>`<option ${m===a.move?'selected':''}>${m}</option>`).join('')}</select></label>`:''}
+    <div class="spread">
+     ${sizing?`<div class="seg hbSize">${[a.move,'All-in'].map(m=>`<button type="button" data-size="${m}" aria-pressed="${m===a.move}">${m}</button>`).join('')}</div>`:
+       editing?`<label>${T('行动')}<select id="hbMove"></select></label>`:`<strong>${a.move}</strong>`}
+     <small>${T('起始后手')} <b id="hbMoveStack">${amount(hand.seats[a.seat].stack)}</b></small>
+    </div>
     <div id="hbMoveAmount" ${wantsAmount(a.move)?'':'hidden'}>
     ${input('hbAmount',`<span id="hbAmountLabel">${amountLabel(a.move)}</span>`,a.amount,'number',`placeholder="${T('可留空')}"`)}
      <div class="hbChipKeys">${[...denominations].reverse().map(n=>btn(chip(n)+'+'+(n>=1000?n/1000+'k':n),'hb:chip:'+n,'')).join('')}
      ${btn(T('清空'),'hb:chip:0','sub')}</div></div>
     ${btn(T('记录')+' '+a.move,'hb:moveDone:'+a.seat+':'+a.move,'primary', 'id="hbMoveDone"')}
     ${editing?btn(T('删除这步'),'hb:removeMove','sub neg'):''}`);
-   if(editing)$('hbMove').onchange=()=>{
-     const m=$('hbMove').value;
+   const field=$('hbAmount'),values={[a.move]:field.value};
+   let prev=a.move;
+   function selectMove(m,seat){
+     values[prev]=field.value;
      $('hbMoveAmount').hidden=!wantsAmount(m);
      $('hbAmountLabel').textContent=amountLabel(m);
-     $('hbMoveDone').textContent=T('记录')+' '+m
-   };
-   else $('hbAmount').focus()
+     $('hbMoveDone').textContent=T('记录')+' '+m;
+     const {call,cap}=moveOptions(hand,st,seat,index);
+     field.value=values[m]??(m==='All-in'?cap:m==='Call'?call:null)??'';
+     prev=m
+   }
+   if(editing){
+     const who=$('hbWho'),move=$('hbMove');
+     function editOptions(){
+       const seat=Number(who.value),opts=moveOptions(hand,st,seat,index).buttons;
+       // Keep a historical move editable even if an earlier step has changed.
+       if(seat===a.seat&&['Check','Call','Limp'].includes(a.move))opts[1]=a.move;
+       if(seat===a.seat&&['Bet','Raise'].includes(a.move))opts[2]=a.move;
+       opts.push('All-in');
+       const current=opts.includes(prev)?prev:opts[1];
+       move.innerHTML=opts.map(m=>`<option ${m===current?'selected':''}>${m}</option>`).join('');
+       $('hbMoveStack').textContent=amount(hand.seats[seat].stack);
+       selectMove(current,seat)
+     }
+     who.onchange=editOptions;move.onchange=()=>selectMove(move.value,Number(who.value));
+     editOptions()
+   }else{
+     for(const el of modal.querySelectorAll('[data-size]'))el.onclick=()=>{
+       for(const other of modal.querySelectorAll('[data-size]'))other.setAttribute('aria-pressed',String(el===other));
+       selectMove(el.dataset.size,a.seat)
+     };
+     field.focus()
+   }
  }
  function doneMove(i,m){
    const {st,index}=actionEdit;
-   const move=$('hbMove')?.value||m,seat=Number($('hbWho')?.value??i);
+   const move=$('hbMove')?.value||modal.querySelector('[data-size][aria-pressed=true]')?.dataset.size||m;
+   const seat=Number($('hbWho')?.value??i);
    const value=wantsAmount(move)?num('hbAmount'):null;
    commitMove(st,{move,seat,amount:value},index)
  }
