@@ -1,0 +1,26 @@
+{
+  "name": "Live Poker Ledger",
+  "short_name": "Poker Ledger",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "lang": "zh-Hant-TW",
+  "theme_color": "#0b1015",
+  "background_color": "#0b1015",
+  "description": "隨手記錄現場牌局、玩家和手牌，離線複盤。",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any maskable"
+    }
+  ]
+}

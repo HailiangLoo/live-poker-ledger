@@ -1,0 +1,2565 @@
+'use strict';
+const $=id=>document.getElementById(id),root=$('root'),modal=$('sheet'),{sum,rules,clock,ms,shift}=TS;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
+const fmt=x=>Math.round(x).toLocaleString('en-US'),signed=x=>(x>0?'+':'')+fmt(x),color=x=>x>0?'pos':x<0?'neg':'';
+const amt=x=>`<span class="${color(x)}">${signed(x)}</span>`,dur=m=>`${Math.floor(m/60)}${T('时')}${m%60?m%60+T('分'):''}`,date=t=>t.replace('T',' ').slice(5);
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,9);
+const clone=x=>JSON.parse(JSON.stringify(x)),shareLabel=e=>(e.shareWith?e.shareWith+(I18n.en?' ':''):'')+T('股份'),shareDirection=e=>e.net>0?(e.shareWith||T('对方'))+T('给我'):T('我给')+(e.shareWith||T('对方'));
+const gameTitle=name=>['500锦标','800赏金','锦标赛'].includes(name)?T(name):name;
+const nameOf=e=>TS.kindOf(e)==='share'?shareLabel(e):e.kind==='cash'?`${e.stake} ${T('限时')}`:gameTitle(e.game)||({mtt:T('锦标赛'),bonus:T('独立奖励'),expense:T('独立费用'),transfer:T('存取款')})[e.kind];
+const key='live-poker-ledger.v1',native=window.Ledger;
+const blank=()=>({version:1,events:[],players:[],draft:null});
+let db,storageIssue=false;
+try{const s=native?native.load():localStorage.getItem(key);if(s==='!')throw Error();db=s?JSON.parse(s):blank()}catch{storageIssue=true;db=blank()}
+let page='home',scope='cash',range='month',curve='net',axis='idx',group='stake',how='net',limit=12,timer,working,editing,mode,seatNo;
+let draft=()=>db.draft;
+const icons={
+ pencil:'m4 16 11-11 4 4-11 11H4zM14 6l3-3a1.4 1.4 0 0 1 2 0l2 2a1.4 1.4 0 0 1 0 2l-3 3',
+ trash:'M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
+ odds:'M5 2h14v20H5zM9 6h6M9 11h.5m5 0h.5M9 15h.5m5 0h.5M9 18h.5m5 0h.5',
+ players:'M9 3a4 4 0 1 0 0 8a4 4 0 1 0 0-8M2 21v-2a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v2M16 4a4 4 0 0 1 0 7M18 14q4 1 4 6',
+ filter:'M3 4h18l-7 8v6l-4 2v-8z',
+ home:'M3 17l6-6 4 3 8-9M14 5h7v7M3 21h18',
+ list:'M7 3h13v18H4V3h3M8 8h8M8 12h8M8 16h5',
+ table:'M12 3a9 9 0 1 0 .01 0M9 9h6v6H9z',
+ stats:'M4 20V10h3v10zM11 20V4h3v16zM18 20v-7h3v7z',
+ plus:'M12 3v18M3 12h18',settings:'M3 7h5m4 0h9M3 17h10m4 0h4M8 5h4v4H8zM13 15h4v4h-4z'
+};
+const icon=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[k]}"/></svg>`;
+const btn=(text,action,cls='',extra='')=>`<button type="button" class="${cls}" data-do="${esc(action)}" ${extra}>${text}</button>`;
+const input=(id,title,v='',type='number',extra='')=>`<label>${title}<input id="${id}" type="${type}" value="${esc(v)}" ${type==='number'?'min="0" step="1" inputmode="numeric"':''} ${extra}></label>`;
+const stat=(k,v)=>`<div class="stat"><small>${k}</small><b>${v}</b></div>`;
+const seg=(action,value,items,cls='seg')=>`<div class="${cls}">${items.map(([k,label])=>btn(esc(label),action+':'+k,String(k)===String(value)?'on':'')).join('')}</div>`;
+function toast(msg){if(modal.open){$('err').textContent=msg;$('err').scrollIntoView({block:'center'});return}clearTimeout(timer);$('toast').textContent=msg;$('toast').style.display='block';timer=setTimeout(()=>$('toast').style.display='none',2700)}
+
+const decision=$('decision'),aux=$('aux');
+function ask(title,message,ok=T('确定'),danger=false,preview=''){
+ if(decision.open)return Promise.resolve(false);
+ return new Promise(resolve=>{
+   decision.innerHTML=`<h2 id="decisionTitle">${esc(title)}</h2>${preview}<p id="decisionText">${esc(message)}</p>
+    <div class="two"><button type="button" class="outline" id="decline" autofocus>${T('取消')}</button><button type="button" class="${danger?'danger':'primary'}" id="accept">${esc(ok)}</button></div>`;
+   decision.returnValue='';
+   const answer=ok=>{decision.close();resolve(ok)};
+   decision.oncancel=ev=>{ev.preventDefault();answer(false)};
+   $('decline').onclick=()=>answer(false);
+   $('accept').onclick=()=>answer(true);
+   decision.showModal()
+ })
+}
+function sheet(title,body){
+ modal.innerHTML=`<div class="stack"><div class="spread"><h2>${esc(title)}</h2>${btn(T('关闭'),'close','sub')}</div>${body}<div id="err" role="alert"></div></div>`;
+ if(!modal.open)modal.showModal();modal.scrollTop=0;document.activeElement?.blur()
+}
+function persist(){
+ if(storageIssue)throw Error(T('未能读取原账本。为保护旧账，已暂停写入'));
+ try{let s=JSON.stringify(db);if(native){if(!native.save(s))throw Error()}else localStorage.setItem(key,s)}
+ catch{throw Error(T('保存失败，请检查存储空间并先导出备份'))}
+}
+function change(fn){
+ const old=clone(db);
+ try{fn();persist()}catch(e){db=old;throw e}
+}
+function go(p,{shown=12,top=0}={}){
+ clearTimeout(timer);$('toast').style.display='none';page=p;limit=shown;
+ modal.close();render();root.scrollTo(0,top)
+}
+const games=()=>db.events.filter(e=>e.kind==='cash'||e.kind==='mtt');
+
+const {pokerDay,period,totals:stats}=TS;
+const dayOf=e=>pokerDay(e.start);
+const weekdays=()=>[T('周日'),T('周一'),T('周二'),T('周三'),T('周四'),T('周五'),T('周六')];
+const weekday=day=>weekdays()[new Date(day+'T00:00Z').getUTCDay()];
+const shortDay=day=>day.slice(5).replace('-','/');
+const pct=x=>x==null?'—':(100*x).toFixed(1)+'%';
+const sessionCount=n=>I18n.en&&n===1?'1 session':n+' '+T('场');
+const handCount=n=>I18n.en&&+n===1?'1 hand':n+' '+T('手');
+const money=x=>x==null?'—':amt(x);
+const hourly=x=>x==null?'—':`<span class="${color(x)}">${x>0?'+':''}${x.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}</span>`;
+// Each group represents the same single scope. Date selection is independent.
+const gameKinds=()=>[['cash',T('限时桌')],['mtt',T('锦标赛')],['games',T('全部牌局')]];
+const stakeKinds=['1200','2300','6600','11000'].map(k=>[k,k]);
+const moneyKinds=()=>[['share',T('股份')],['expense',T('费用')],['bonus',T('奖励')],['transfer',T('个人存取')]];
+const category=()=>[...gameKinds(),...stakeKinds];
+const defaultScope=()=>page==='list'?'all':'cash';
+let monthOffset=0;
+
+let custom=['',''],summaryTab='main',showFees=true,showEV=true,showTracking=false,monthlyExtra=false,filterExpanded=false;
+const daysInOrder=a=>new Map(a.map(e=>[dayOf(e),[]]));
+function filtered(list,kind=scope,r=range){
+ const [from,to]=r==='custom'?custom:period(r);
+ const a=list.filter(e=>{
+   if(!(kind==='all'||kind===TS.kindOf(e)||(kind==='games'&&['cash','mtt'].includes(e.kind))||e.kind==='cash'&&String(e.stake)===kind))return false;
+   const day=dayOf(e);
+   return (!from||day>=from)&&(!to||day<=to)
+ }).sort((x,y)=>x.start.localeCompare(y.start));
+ return r==='last'?a.slice(-20):a
+}
+function filterMonths(){
+ const entries=page==='list'?db.events:games();
+ return [...new Set(entries.map(e=>dayOf(e).slice(0,7)))].sort().reverse()
+}
+function filterPanel(ledger,recent){
+ const groups=[
+   [T('分类'),ledger?[['all',T('全账')],...gameKinds()]:gameKinds()],
+   [T('档位'),stakeKinds]
+ ];
+ if(ledger)groups.push([T('收支'),moneyKinds()]);
+ const option=(key,[id,label])=>{
+   const selected=id===(key==='range'?range:scope);
+   return btn(esc(label),key+':'+id,selected?'on':'',`aria-pressed="${selected}"`)
+ };
+ const row=(label,buttons,cls='')=>`<div class="filterSet ${cls}" role="group" aria-label="${label}">
+   <small>${label}</small><div class="filterButtons">${buttons}</div></div>`;
+ const months=filterMonths(),paged=months.length>3;
+ const start=paged?Math.min(monthOffset,months.length-1):0;
+ const pageButton=(step,title,disabled)=>btn(step<0?'‹':'›','monthPage:'+(start+step),'monthPage',`aria-label="${T(title)}" ${disabled?'disabled':''}`);
+ const times=option('range',['last',I18n.en?'Last 20':recent])+
+   (paged?pageButton(-2,'较新月份',start===0):'')+
+   months.slice(start,start+(paged?2:3)).map(m=>option('range',[m,m])).join('')+
+   (paged?pageButton(2,'较早月份',start+2>=months.length):'');
+ return `<div class="filtersExtra" id="filterPanel">
+  ${groups.map(([label,items])=>row(label,items.map(x=>option('scope',x)).join(''))).join('')}
+  ${row(T('时间'),times,'timeFilters'+(paged?' paged':''))}
+ </div>`
+}
+function filters(){
+ const ledger=page==='list';
+ const choices=[['all',T('全部')],['today',T('本日')],['week',T('本周')],['month',T('本月')],['7',T('7天')],['30',T('30天')],['custom',T('自选')]];
+ const recent=ledger?T('近 20 笔'):T('近 20 场');
+ const scopeTitle=scope===defaultScope()?'':[...category(),...moneyKinds()].find(([k])=>k===scope)?.[1];
+ const periodTitle=range==='last'?recent:range==='custom'?custom.join(' – '):/^\d{4}-\d\d$/.test(range)?range:'';
+ const tag=(title,action)=>title?btn(esc(title)+' <span aria-hidden="true">×</span>',action,'filterTag',`aria-label="${T('清除')} ${esc(title)}"`):'';
+ const active=scopeTitle||periodTitle;
+ return `<div class="toolbar">
+  ${seg('range',range,choices,'hscroll range')}
+  ${btn(icon('filter')+T('筛选'),'filterMore','minor row '+(active||filterExpanded?'selected':''),`aria-expanded="${filterExpanded}"`)}
+ </div>
+ ${filterExpanded?filterPanel(ledger,recent):''}
+ ${active?`<div class="filterNote">${tag(scopeTitle,'resetScope')}${tag(periodTitle,'range:all')}</div>`:''}`
+}
+function dataTable(cols,lines,cls=''){
+ return `<div class="tablewrap"><table class="numbers ${cls}"><thead><tr>${cols.map(k=>`<th>${k}</th>`).join('')}</tr></thead><tbody>${lines.map(([label,...cells])=>`<tr><th>${label}</th>${cells.map(cell=>`<td>${cell}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+}
+function shareName(a){
+ const names=[...new Set(a.filter(e=>TS.kindOf(e)==='share').map(shareLabel))];
+ return esc(names.length===1?names[0]:T('股份'))
+}
+const adminAmount=n=>`<span class="purple">${signed(-n||0)}</span>`;
+const rebuyAmount=n=>n?`<span class="rebuyCount">${n}</span>`:0;
+function breakdown(){
+ const recent=range==='last';
+ const base=recent?filtered(games(),'games'):filtered(db.events,'all');
+ const buckets=['cash','mtt','games'].map(k=>stats(k==='games'?base:base.filter(e=>e.kind===k)));
+ const columns=[T('项目'),T('限时桌'),T('锦标赛'),T('合计')];
+ const covered=base.filter(e=>e.kind==='cash').map(e=>TS.orbits(e.log||[]));
+ const measured=sum(covered,o=>o.hands);
+ const rows=defs=>defs.map(([key,fn])=>[key,...buckets.map((s,i)=>fn(s,i))]);
+ const extras=!recent;
+ const totalOnly=key=>(s,i)=>i===2&&extras?amt(s[key]):'—';
+ const count=x=>x==null?'—':fmt(x);
+ let defs=summaryTab==='funds'?
+ [[T('场次 / 买入次数'),s=>s.m+' / '+(s.m+s.rebuy)],[T('本金含重购'),s=>fmt(s.buy)],[T('现金兑出'),s=>fmt(s.cash)],[T('毛利'),s=>amt(s.gross)],[T('行政费'),s=>adminAmount(s.admin)],...(buckets[2].misc?[[T('场内杂费'),s=>amt(-s.misc)]]:[]),[T('牌局净利'),s=>amt(s.net)],
+  [T('独立奖励'),totalOnly('bonus')],[T('独立费用'),totalOnly('expense')],[T('含奖费结果'),(s,i)=>i===2&&extras?amt(s.result):'—'],[shareName(base),totalOnly('share')],...(base.some(e=>TS.kindOf(e)==='transfer')?[[T('个人存取'),totalOnly('transfer')]]:[]),[T('总结果'),totalOnly('movement')]]:
+ [[T('场次'),s=>s.m],[T('小时'),s=>(s.mins/60).toFixed(2)],[T('手数/h'),s=>s.hph==null?'—':s.hph.toFixed(2)],[T('估计手数'),s=>count(s.handTotal)],
+  ...(measured?[[T('BB 已计手数'),(_,i)=>i===0?+measured.toFixed(1):'—'],[T('计圈覆盖'),(_,i)=>i===0?dur(Math.round(sum(covered,o=>o.mins))):'—']]:[]),
+  [T('每百手净利'),s=>money(s.per100)],
+  [T('净时薪'),s=>hourly(s.hr)],[T('盈利场占比'),s=>pct(s.m?s.win/s.m:null)],[T('赢 / 平 / 输'),s=>`${s.win} / ${s.tie} / ${s.loss}`],
+  [T('场均买入'),s=>count(s.m?s.buy/s.m:null)],[T('场均净利'),s=>money(s.m?s.net/s.m:null)],[T('重购次数'),s=>rebuyAmount(s.rebuy)],[T('场均重购'),s=>s.m?(s.rebuy/s.m).toFixed(2):'—'],
+  [T('重购场次'),s=>rebuyAmount(s.reGames)],[T('重购场占比'),s=>pct(s.m?s.reGames/s.m:null)],[T('平均赢局'),s=>money(s.avgWin)],[T('平均输局'),s=>money(s.avgLoss)]];
+ return `<small>${T('对比全部牌局，不限档位 ·')} ${recent?T('最近 20 场牌局'):T('所选牌日范围')}</small>${dataTable(columns,rows(defs),'wide')}
+ <small>${summaryTab==='funds'?(extras?'':T('按近 20 场查看时，独立流水无法归属，显示为 —。')):T('按每场手数/h 和时长估算，均速按时长加权。BB 计圈单列，锦标赛不估手数。')}</small>${summaryTab==='funds'&&extras?reconcile(base,buckets):''}`
+}
+
+function reconcile(base,[cash,mtt,total]){
+ const diff=total.movement-cash.net;
+ const link=(kind,label,value)=>btn(`<span>${label}</span><b>${amt(value)}　›</b>`,'flow:'+kind,'flowLink');
+ return `<div class="reconcile"><div class="spread"><h3>${T('从限时桌净利到总结果')}</h3><b>${amt(diff)}</b></div>
+ ${link('mtt',`${T('锦标赛 ·')} ${mtt.m} ${T('场 /')} ${mtt.m+mtt.rebuy} ${T('次买入')}`,mtt.net)}
+ ${link('bonus',T('独立奖励'),total.bonus)}${link('expense',T('独立费用'),total.expense)}
+ ${link('share',shareName(base),total.share)}
+ ${base.some(e=>TS.kindOf(e)==='share')?`<small>${T('收到')} ${amt(total.received)}　${T('付出')} ${amt(total.paid)}${T('，按净额计入一次。')}</small>`:''}
+ ${base.some(e=>TS.kindOf(e)==='transfer')?link('transfer',T('个人存取'),total.transfer):''}
+ <small>${T('总结果含全部流水。独立奖费与股份不计入牌桌净利和时薪。')}</small></div>`
+}
+function monthly(){
+ const cols=['month','prev'].map(r=>stats(filtered(games(),scope,r)));
+ const other=['month','prev'].map(r=>stats(filtered(db.events,'all',r)));
+ const lines=[[T('场次 / 小时'),s=>`${s.m} / ${(s.mins/60).toFixed(1)}`],[T('毛利'),s=>amt(s.gross)],[T('行政费'),s=>adminAmount(s.admin)],...(cols.some(s=>s.misc)?[[T('场内杂费'),s=>amt(-s.misc)]]:[]),[T('净利'),s=>amt(s.net)],[T('净时薪'),s=>hourly(s.hr)]];
+ if(summaryTab==='sessions')lines.push([T('赢 / 平 / 输'),s=>`${s.win} / ${s.tie} / ${s.loss}`],[T('盈利场占比'),s=>pct(s.m?s.win/s.m:null)],[T('场均净利'),s=>money(s.m?s.net/s.m:null)],[T('平均赢局'),s=>money(s.avgWin)],[T('平均输局'),s=>money(s.avgLoss)],[T('重购次数'),s=>s.rebuy],[T('重购场占比'),s=>pct(s.m?s.reGames/s.m:null)]);
+ if(summaryTab==='funds')lines.splice(1,0,[T('买入含重购'),s=>fmt(s.buy)],[T('现金兑出'),s=>fmt(s.cash)]);
+ if(monthlyExtra)lines.push([T('独立奖励'),(_,i)=>amt(other[i].bonus)],[T('独立费用'),(_,i)=>amt(other[i].expense)],[T('全牌局含奖费'),(_,i)=>amt(other[i].result)]);
+ return `<section class="monthly ${summaryTab}"><div class="spread"><h2>${T('月度对比')}</h2><small>${T('本月至今 / 上月整月')}</small></div>
+ ${dataTable([T('项目'),...['month','prev'].map(k=>I18n.month(+period(k)[0].slice(5,7)))],lines.map(([k,f])=>[k,...cols.map(f)]))}
+ ${btn(monthlyExtra?T('收起全账奖费　−'):T('查看全账奖费　＋'),'monthly','sub small')}
+ ${monthlyExtra?`<small class="explain">${T('最后三行取全部类型，含奖费结果不含股份和个人存取。')}</small>`:''}</section>`
+}
+function headline(a,s,ev){
+ return `<section class="headline"><div class="spread heading"><div class="row">${seg('summary',summaryTab,[['main',T('战绩摘要')],['funds',T('资金收支')],['sessions',T('牌局统计')]],'summaryTabs')}</div><small>NT$</small></div>
+ ${summaryTab!=='main'?breakdown():a.length?`
+ <div class="heroRow"><div><span class="label">${category().find(([k])=>k===scope)?.[1]} ${T('· 累计净利')}${a.some(e=>e.cashEstimated)?` <small class="gold">${T('含预估')}</small>`:''}</span><div class="big ${color(s.net)}">${signed(s.net)}</div></div>
+ <div class="right"><span class="label">${T('净时薪')}</span><div class="hourValue">${hourly(s.hr)}</div></div></div>
+ <div class="metrics">${stat(T('场次'),s.m)}${stat(T('总时长'),dur(s.mins))}${stat(T('盈利场占比'),pct(s.win/s.m))}${stat(T('场均净利'),amt(s.net/s.m))}</div>
+ <div class="metrics moneyRow">${stat(T('本金含重购'),fmt(s.buy))}${stat(T('实领'),fmt(s.cash))}${stat(T('毛利'),amt(s.gross))}${stat(T('行政费'),adminAmount(s.admin))}</div>
+ ${s.misc?`<small class="dim">${T('另扣场内杂费')} `+signed(-s.misc)+'</small>':''}
+ <div class="footnote"><span>${T('赢')} ${s.win}　${T('平')} ${s.tie}　${T('输')} ${s.loss}</span><span class="${s.rebuy?'rebuyCount':''}">Rebuy ${s.rebuy} ${T('次 ·')} ${pct(s.reGames/s.m)}</span></div>
+ ${evBreakdown(ev,s.net)}`:emptyRange()}
+ </section>`
+}
+function stakeTable(a){
+ const by=new Map();
+ for(const e of a){const key=nameOf(e);if(!by.has(key))by.set(key,[]);by.get(key).push(e)}
+ const rows=[...by].map(([label,g])=>[label,stats(g),g[0].stake]).sort((a,b)=>b[1].mins-a[1].mins);
+ return `<section class="stakes"><h2>${T('各档表现')}</h2>${dataTable([T('档位'),T('场 / 小时'),T('时薪'),T('净利')],rows.map(([label,s,n])=>[n?btn(fmt(n),'scope:'+n,'sub stakebtn'):esc(label),`${s.m} / ${(s.mins/60).toFixed(1)}`,hourly(s.hr),amt(s.net)]))}</section>`
+}
+function emptyRange(){return `<div class="empty">${T('这个范围没有记录')}<br>${btn(T('查看全部日期'),'range:all','sub accent')}</div>`}
+
+function home(){
+ const a=filtered(games()),s=stats(a),ev=TS.evSummary(a);
+ if(!db.events.length)return LPL.first();
+ return `${filters()}<div class="dashboard">${headline(a,s,ev)}
+ ${a.length?`<section class="trends"><div class="spread wrap"><h2>${T('盈利走势')}</h2>${seg('curve',curve,[['net',T('净利')],['gross',T('毛利')],['hour',T('时薪')]])}</div>
+ <div class="plotSettings">${ev.used?`<label class="check evControl"><input type="checkbox" id="evToggle" ${showEV?'checked':''}>All-in EV</label>`:''}
+ <label class="check"><input type="checkbox" id="costToggle" aria-label="${T('显示行政费线')}" ${showFees?'checked':''}>${curve==='hour'?T('行政费/时'):T('累计行政费')}</label>
+ ${seg('axis',axis,[['idx',T('场次')],['day',T('牌日')]],'switch')}</div>
+ <div id="plotArea"></div></section>`:''}
+ ${a.length?stakeTable(a)+`<section class="outcomes"><h2>${T('单场表现')}</h2><div class="two">${stat(T('平均赢局'),money(s.avgWin))}${stat(T('平均输局'),money(s.avgLoss))}</div></section>`:''}
+ ${monthly()}</div>`
+}
+
+function ledgerHeader(a,dayCount){
+ const count=`${dayCount} ${T('个牌日 ·')} ${a.length}`;
+ const addEntry=btn(T('＋ 其他收支'),'money',scope==='all'?'sub accent':'minor');
+ if(scope==='all')return `<div class="spread ledgerTools"><small>${count} ${T('笔')}</small>${addEntry}</div>`;
+ const s=stats(a);
+ const heading=scope==='share'?shareName(a)+T('净额'):scope==='mtt'?T('锦标赛净利'):T('所选合计');
+ return `<section class="ledgerSum"><div class="spread">
+ <div><small>${heading} · NT$</small><h2>${amt(s.movement)}</h2></div>
+ ${scope==='mtt'?btn(T('＋ 补记锦标赛'),'mttForm','minor'):addEntry}</div>
+ ${scope==='share'?`<div class="splitSum">${T('收到')} ${amt(s.received)}　${T('付出')} ${amt(s.paid)}</div>`:''}
+ ${scope==='mtt'?`<div class="splitSum">${s.m} ${T('场 ·')} <span class="${s.rebuy?'rebuyCount':''}">${s.rebuy} ${T('次重购 · 共')}</span> ${s.m+s.rebuy} ${T('次买入')}<br>${T('本金')} ${fmt(s.buy)}　<span class="purple">${T('行政费')} ${fmt(s.admin)}</span>　${T('奖金')} ${fmt(s.cash)}</div>`:''}
+ <small>${count} ${T('笔 · 台北 08:00 换日')}</small></section>`
+}
+function durationText(mins,stake,detail=false){
+ const standard=rules[stake]?.mins,duration=dur(mins);
+ if(!standard||!Number.isFinite(mins)||mins<=0||mins===standard)return duration;
+ const short=mins<standard,minutes=Math.abs(mins-standard);
+ const hint=T(short?'比标准少 {0} 分钟':'比标准超出 {0} 分钟',minutes);
+ return `<span class="timeDelta ${short?'short':'long'}" title="${hint}">${duration}<span aria-hidden="true">${short?'↓':'↑'}${detail?minutes+T('分'):''}</span><span class="srOnly">${hint}</span></span>`
+}
+function rebuyText(count){
+ if(!count)return '';
+ const label=I18n.en?count+(count===1?' rebuy':' rebuys'):T('重购')+' '+count+' '+T('组');
+ return `<span class="rebuyCount">${label}</span>`
+}
+// A self-rating is independent of the payout and table log.
+const grades=['A','B','C','D'],modifiers=['-','+'];
+const gradeOrder=grades.flatMap(g=>[g+'+',g,g+'-']);
+// Keep the letter in the original backup field so older builds can still read it.
+const gradeOf=e=>grades.includes(e?.grade)?e.grade+(modifiers.includes(e.gradeMod)?e.gradeMod:''):'';
+function setGrade(e,value){
+ if(value)e.grade=value[0];else delete e.grade;
+ if(value[1])e.gradeMod=value[1];else delete e.gradeMod
+}
+const gradeName=grade=>grade.length===1?grade+'-game':grade;
+function gradeBadge(grade){
+ return grade?`<span class="gradeMark" data-grade="${grade[0]}" aria-label="${gradeName(grade)}" title="${gradeName(grade)}">${grade}</span>`:''
+}
+function gradePicker(e,place){
+ const grade=gradeOf(e);
+ return `<div class="gradePicker" data-place="${place}" data-initial="${grade}" data-value="${grade}" data-id="${esc(e?.id)}" role="group" aria-label="${T('本场发挥')}">
+   <div class="spread"><strong>${T('本场发挥')} <span class="gradeName" data-grade="${grade[0]||''}" aria-live="polite">${gradeName(grade)}</span></strong><small role="status">${T(grade?'再点字母可清除':place==='detail'?'点选即保存':'按决策质量自评 · 选填')}</small></div>
+   <div class="gradeChoices">
+    ${grades.map(g=>btn(g,'grade:'+g,'',`data-grade="${g}" aria-label="${g}-game" aria-pressed="${g===grade[0]}"`)).join('')}
+    <i aria-hidden="true"></i>
+    ${modifiers.map(g=>btn(g==='-'?'−':'+','grade:'+g,'modifier',`data-grade="${g}" aria-label="${T(g==='-'?'减档':'加档')}" aria-pressed="${g===grade[1]}" ${grade?'':'disabled'}`)).join('')}
+   </div>
+ </div>`
+}
+function chooseGrade(g){
+ const picker=(modal.open?modal:root).querySelector('.gradePicker');
+ if(!picker)return;
+ const {place,id,value}=picker.dataset;
+ let next;
+ if(grades.includes(g))next=value[0]===g?'':g;
+ else if(value&&modifiers.includes(g))next=value[0]+(value[1]===g?'':g);
+ else return;
+ if(place==='detail'){
+   const e=db.events.find(x=>x.id===id);
+   if(!e||!['cash','mtt'].includes(e.kind))return;
+   change(()=>setGrade(e,next));
+   // Keep the sheet and unconfirmed payout edits intact.
+   if(page==='list')render()
+ }else if(place==='form')setGrade(working,next);
+ picker.dataset.value=next;
+ const label=picker.querySelector('.gradeName');
+ label.textContent=gradeName(next);label.dataset.grade=next[0]||'';
+ for(const el of picker.querySelectorAll('button')){
+   el.setAttribute('aria-pressed',String(next.includes(el.dataset.grade)));
+   el.disabled=!next&&modifiers.includes(el.dataset.grade)
+ }
+ picker.querySelector('[role="status"]').textContent=place==='detail'?
+   T(next?'已保存 · 再点字母可清除':'已清除自评'):T(next?'再点字母可清除':'按决策质量自评 · 选填')
+}
+function ledgerEntry(e){
+ const game=e.kind==='cash'||e.kind==='mtt';
+ const time=game?durationText(e.mins,e.kind==='cash'?e.stake:null):'';
+ const info=game?time+(e.n?`<span class="metaDot">·</span>${rebuyText(e.n)}`:'')
+   :esc(TS.kindOf(e)==='share'?shareDirection(e):e.note||'');
+ const next=dayOf(e)!==e.start.slice(0,10);
+ const ev=e.hands?.length?`<span class="evCount">EV ×${e.hands.length}</span>`:'';
+ return btn(`<div class="entryTime">${next?`<span class="next">${T('次日')}</span>`:''}${e.start.slice(11)}</div>
+  <div class="grow">
+   <div class="entryTitle"><b>${esc(nameOf(e))}</b>${game?gradeBadge(gradeOf(e)):''}${ev}</div>
+   ${info?`<small class="entryMeta">${info}</small>`:''}
+   ${e.arrival?`<small>${T('晚到 {0} 分钟',minuteGap(e.arrival.tableStart,e.start))}${e.arrival.position?' · '+esc(e.arrival.position):''}</small>`:''}
+   ${e.kind==='mtt'?`<small>${T('本金')} ${fmt(e.buy+e.rb)}</small>`:''}
+  </div>
+  <div class="right"><b>${e.cashEstimated?`<span class="estimateTag">${T('待确认')} <span aria-hidden="true">›</span></span>`:''}${amt(e.net)}</b>
+   ${TS.adminFee(e)?`<small class="feePaid">${T('行政费')} ${fmt(TS.adminFee(e))}</small>`:''}
+   ${TS.miscFee(e)?`<small>${T('杂费')} ${fmt(TS.miscFee(e))}</small>`:''}
+  </div>`,'entry:'+e.id,'line ledgerEntry')
+}
+function dayBreakdown(t){
+ const parts=[];
+ if(t.m)parts.push(T('牌局')+' '+signed(t.net));
+ if(t.share)parts.push(T('股份')+' '+signed(t.share));
+ if(t.bonus)parts.push(T('奖励')+' '+signed(t.bonus));
+ if(t.expense)parts.push(T('费用')+' '+signed(t.expense));
+ if(t.transfer)parts.push(T('个人存取')+' '+signed(t.transfer));
+ return parts.length>1?`<small class="dayBreakdown">${parts.join(' · ')}</small>`:''
+}
+function ledger(){
+ const a=filtered(db.events).reverse(),by=daysInOrder(a);
+ for(const e of a)by.get(dayOf(e)).push(e);
+ const all=scope==='all',show=[...by].slice(0,limit);
+ return `${filters()}${ledgerHeader(a,by.size)}
+ ${show.map(([d,g])=>{
+   const t=stats(g),summary=`${range==='last'||!all?T('所选合计'):T('当日总额')} ${amt(t.movement)}`;
+   return `<section class="day" data-day="${d}"><div class="dayHead"><div class="spread">
+     <div><h2>${d.slice(0,4)} / ${shortDay(d)}　${weekday(d)}</h2>
+       <small>${t.m?sessionCount(t.m)+' · '+dur(t.mins):g.length+` ${T('笔流水')}`}</small></div>
+     <b class="dayTotal">${summary}${g.some(e=>e.cashEstimated)?`<small>${T('含预估')}</small>`:''}</b></div>${all?dayBreakdown(t):''}</div>
+   ${g.map(ledgerEntry).join('')}</section>`
+ }).join('')||emptyRange()}${limit<by.size?btn(T('更早的牌日'),'more','full pad'):''}`
+}
+// Positive adjustment means the observed result is below All-in EV.
+function vsEV(delta){
+ if(!delta)return T('与 EV 持平');
+ return T(delta>0?'低于 EV {0}':'高于 EV {0}',fmt(Math.abs(delta)))
+}
+function evMoney(v){
+ const n=Math.abs(v)<.005?0:v;
+ return (n>0?'+':'')+n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})
+}
+function evBreakdown({delta,used,unpriced,sessions},net){
+ if(!used)return '';
+ const ev=Math.round(net+delta);
+ const items=sessions.slice().reverse().map(e=>e.hands.map((hand,i)=>{
+   const result=TS.handResult(hand,e.stake);
+   return btn(`<span class="handRead hole">${handFaces(hand.hero)}</span>
+    <span class="evWhen">${date(e.start)}${e.hands.length>1?' · #'+(i+1):''}<small>${fmt(e.stake)} · ${(hand.eq*100).toFixed(2)}%</small></span>
+    <b class="orange">${evMoney(result.delta)}</b>`,'entry:'+e.id+(e.hands.length>1?':'+i:''),'evItem')
+ }).join('')).join('');
+ return `<details class="evHelp"><summary class="fold">
+   <span>All-in EV <strong class="orange">${signed(ev)}</strong></span>
+   <span>EV Diff <strong class="${color(net-ev)}">${signed(net-ev)}</strong></span></summary>
+   <div class="spread evContext"><small>${handCount(used)} · ${T('净利 − EV')}</small><b>${vsEV(ev-net)}</b></div>
+   <div class="spread evSum"><small>${T('逐手调整 · NT$')}</small><b class="orange">${evMoney(delta)}</b></div>
+   <div class="evList">${items}</div>
+   <p>${T('按底池权益计算调整，按每码本金折算。合计后取整，不改变实领。')}</p>
+   <p>${T('区间内首手 EV 所属牌日 {0}',dayOf(sessions[0]).replaceAll('-','/'))}${unpriced?' · '+T('缺少码值的')+handCount(unpriced):''}</p></details>`
+}
+function drawPlot(){
+ const host=$('plotArea');if(!host)return;
+ const a=filtered(games()),data=TS.series(a,axis,curve);
+ if(!data.length)return;
+ const w=Math.max(265,Math.floor(host.clientWidth)),mobile=w<470,h=mobile?254:296;
+ const hour=curve==='hour',day=axis==='day';
+ const name={net:T('净利'),gross:T('毛利'),hour:T('时薪')}[curve],unit=hour?T('元/时'):T('元');
+ const points=[{day:data[0].day,n:0,v:0,cost:0,ev:data[0].ev==null?null:0,used:0},...data];
+ const end=data.at(-1),evIndex=points.findIndex((p,i)=>i>0&&p.ev!=null);
+ const amounts=v=>hour?(v>0?'+':'')+v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):signed(v);
+ const feeAmount=v=>hour?v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):fmt(v);
+ const totals=[{id:'profit',label:T(hour?'净时薪':curve==='net'?'总盈利':'总毛利'),value:end.v,color:'#70e8bf'}];
+ if(showEV&&end.ev!=null)totals.push({id:'ev',label:'All-in EV',value:end.ev,color:'#ffb468'});
+ if(showFees)totals.push({id:'fees',label:T(hour?'行政费/时':'总行政费'),value:end.cost,color:'#c5a5ff'});
+ const rail=Math.min(w*.3,Math.max(62,...totals.map(t=>amounts(t.value).length*6.8+11)));
+ const left=mobile?36:48,right=w-rail,top=mobile?24:33,bottom=h-43;
+ const key=v=>Date.parse(v+'T00:00Z')/86400000;
+ const first=key(data[0].day)-1,span=key(data.at(-1).day)-first;
+ const x=i=>left+(right-left)*(day?(key(points[i].day)-first-(i?0:1))/span:i/data.length);
+ const vals=points.flatMap(p=>[p.v,...(showFees?[p.cost]:[]),...(showEV&&p.ev!=null?[p.ev]:[])]);
+ const lo=Math.min(...vals),hi=Math.max(...vals),gap=(hi-lo||4)/4,mag=10**Math.floor(Math.log10(gap));
+ const step=([1,1.5,2,2.5,3,4,5,6,8,10].find(s=>s*mag>=gap)||10)*mag;
+ const min=Math.floor(lo/step)*step,max=lo===hi?step:Math.ceil(hi/step)*step;
+ const y=v=>top+(max-v)/(max-min)*(bottom-top);
+ const abbr=v=>Math.abs(v)>=1e6?Number((v/1e6).toFixed(1))+'M':Math.abs(v)>=1000?Number((v/1000).toFixed(1))+'k':fmt(v);
+ const line=(k,start=0)=>points.slice(start).map((p,i)=>`${i?'L':'M'}${x(start+i).toFixed(1)} ${y(p[k]??p.v).toFixed(1)}`).join(' ');
+ const axisText=(tx,ty,txt,anchor='middle',fill='#9baebd')=>`<text x="${tx}" y="${ty}" text-anchor="${anchor}" font-size="${mobile?10:11}" fill="${fill}">${txt}</text>`;
+ let grid='';
+ for(let g=min;g<=max+.000001;g+=step){
+   grid+=`<path d="M${left} ${y(g)}H${right}" stroke="${Math.abs(g)<.00001?'#546879':'#293844'}" stroke-dasharray="${g?'3 4':'none'}"/>${axisText(left-5,y(g)+4,abbr(g),'end')}`
+ }
+ const slots=Math.min(Math.floor((right-left)/49)+1,mobile?4:6,data.length);
+ let last=-Infinity;
+ for(let j=0;j<slots;j++){
+   const i=slots===1?data.length:1+Math.round((data.length-1)*j/(slots-1));
+   const px=x(i),tx=Math.min(right,Math.max(left,px));
+   if(tx-last<44||(i!==data.length&&right-tx<44))continue;
+   const p=points[i];
+   grid+=axisText(tx,bottom+18,shortDay(p.day))+(day?'':axisText(tx,bottom+34,'#'+p.n,'middle','#8298ac'));
+   last=tx;
+ }
+ const peak=points.reduce((i,p,j)=>j&&p.v>points[i].v?j:i,1);
+ const low=points.reduce((i,p,j)=>j&&p.v<points[i].v?j:i,1);
+ const dips=TS.drops(points),main=dips[0];
+ const shades=dips.filter(d=>d.amount>=main.amount*.6).slice(0,2);
+ const tint=shades.map(d=>`<rect x="${x(d.top)}" y="${top}" width="${x(d.bottom)-x(d.top)}" height="${bottom-top}" fill="#ef967c" opacity=".085"/>`).join('');
+ // The rail stays pinned to the final values while the cursor inspects other points.
+ const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
+ totals.sort((a,b)=>b.value-a.value);
+ // Pack two or three labels even when actual, EV and fees coincide.
+ const spacing=39;
+ for(let i=0;i<totals.length;i++){
+   const prev=i?totals[i-1].cy+spacing:17;
+   totals[i].cy=clamp(y(totals[i].value),prev,bottom-12-(totals.length-i-1)*spacing)
+ }
+ const ends=totals.map(({id,label,value,color,cy})=>{
+   const v=id==='fees'?feeAmount(value):amounts(value),size=Math.min(12,(rail-8)/(v.length*.61));
+   return `<g id="${id}End" text-anchor="end" fill="${color}">
+    <path d="M${right} ${y(value)}L${right+7} ${cy+3}" stroke="${color}" opacity=".7"/>
+    <circle cx="${right}" cy="${y(value)}" r="3.2" stroke="#111c24"/>
+    <text x="${w-1}" y="${cy-6}" font-size="10.5">${label}</text>
+    <text x="${w-1}" y="${cy+11}" font-weight="700" font-size="${size}">${v}</text></g>`
+ }).join('');
+ const marks=new Set(),boxes=[];
+ const curves=['v',...(showFees?['cost']:[]),...(showEV&&evIndex>0?['ev']:[])];
+ function crosses(box){
+   for(let i=1;i<points.length;i++){
+     if(x(i)<box.l||x(i-1)>box.r)continue;
+     for(const k of curves){
+       if(points[i][k]==null)continue;
+       const a=y(points[i-1][k]??points[i-1].v),b=y(points[i][k]);
+       const at=px=>a+(b-a)*clamp((px-x(i-1))/(x(i)-x(i-1)),0,1);
+       const v1=at(box.l),v2=at(box.r);
+       if(Math.max(v1,v2)>=box.t&&Math.min(v1,v2)<=box.b)return true
+     }
+   }
+   return false
+ }
+ function mark(i,above,priority=false){
+   if(!i||i===data.length||marks.has(i))return '';
+   marks.add(i);
+   const px=x(i),py=y(points[i].v),color=above?'#89efcb':'#ffb09c';
+   const label=fmt(points[i].v),size=mobile?10.5:11.5,half=label.length*size*.31+2;
+   const sign=above?-1:1;
+   if(!priority&&boxes.some(b=>Math.abs(b.px-px)<27&&Math.abs(b.py-py)<32))return '';
+   let pos;
+   for(const offset of (priority?[14,29,44,-16,-31,60,-45]:[15,26])){
+     const ty=py+sign*offset;
+     if(ty<8||ty>bottom-3)continue;
+     for(const dx of [0,-half*.65,half*.65,-half,half]){
+       const tx=clamp(px+dx,left+half-4,right-half+2);
+       const box={l:tx-half,r:tx+half,t:ty-8,b:ty+8,px,py};
+       if(boxes.some(b=>b.l<box.r&&box.l<b.r&&b.t<box.b&&box.t<b.b))continue;
+       if(crosses(box))continue;
+       pos={tx,ty,box};break
+     }
+     if(pos)break
+   }
+   if(!pos)return '';
+   const {tx,ty,box}=pos;boxes.push(box);
+   return `<g class="turn ${above?'peak':'trough'}" data-index="${i}" fill="${color}" aria-label="${T(above?'高点':'低点')} ${label}">
+    <path d="M${px} ${py}L${tx} ${ty+Math.sign(py-ty)*7}" stroke="${color}" opacity=".65"/>
+    <circle cx="${px}" cy="${py}" r="3" stroke="#122029"/>
+    <text x="${tx}" y="${ty+3.5}" text-anchor="middle" font-size="${size}">${label}</text></g>`
+ }
+ let labels='';
+ if(peak!==low){
+   labels+=mark(peak,true,true)+mark(low,false,true);
+   for(const d of shades)labels+=mark(d.top,true,true)+mark(d.bottom,false,true);
+   for(const turn of TS.turns(points)){
+     if(boxes.length>=(w<300?6:8))break;
+     labels+=mark(turn.i,turn.above)
+   }
+ }
+ const dots=showEV&&evIndex>0?points.map((p,i)=>{
+   if(!i||i===points.length-1||p.ev==null||p.used===points[i-1].used||Math.abs(y(p.v)-y(p.ev))<5)return '';
+   return `<circle class="evDot" cx="${x(i)}" cy="${y(p.ev)}" r="2.6" fill="#ffb468" stroke="#141c24"/>`
+ }).join(''):'';
+ const desc=p=>p.n?(day?p.day:`${shortDay(p.day)} · ${T('第 {0} 场',p.n)}`):T('区间起点');
+ const mainLine=line('v');
+ const overlap=points.every(p=>p.ev==null||p.v===p.ev);
+ const where=i=>!i?T('起点'):day?shortDay(points[i].day):shortDay(points[i].day)+' · #'+i;
+ host.innerHTML=`<svg class="chart" id="plot" viewBox="0 0 ${w} ${h}" tabindex="0" role="slider" aria-label="${T('累计')}${name}${T('走势，左右方向键查看')}" aria-valuemin="0" aria-valuemax="${data.length}" aria-valuenow="${data.length}">
+ <defs><linearGradient id="fade" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#62dfb5" stop-opacity=".18"/><stop offset="1" stop-color="#62dfb5" stop-opacity=".015"/></linearGradient></defs>
+ ${grid}${tint}
+ <path d="${mainLine} L${right} ${y(0)} L${left} ${y(0)} Z" fill="url(#fade)"/>
+ <path id="actualLine" d="${mainLine}" fill="none" stroke="#69e3bb" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+ ${showEV&&evIndex>0?`<path id="evLine" d="${line('ev',evIndex-1)}" stroke="#ffac54" stroke-width="2.2" stroke-dasharray="${overlap?'3 8':'5 4'}" fill="none" stroke-linejoin="round"/>`:''}
+ ${showFees?`<path id="feeLine" d="${line('cost')}" stroke="#bc9afa" stroke-width="2" stroke-dasharray="6 3" fill="none"/>`:''}
+ ${dots}<g id="cursor" pointer-events="none"></g>${labels}${ends}</svg>
+ <div class="readout" id="legend"></div>
+
+ <div class="ddrow">${main?shades.map((d,j)=>`<div><span>${j?T('次大'):T('最大')}${curve==='net'?T('回撤'):name+T('降幅')} <b class="neg">−${fmt(d.amount)} ${unit}</b></span><span>${where(d.top)} → ${where(d.bottom)}</span></div>`).join(''):T('区间内没有回撤')}</div>`;
+ const svg=$('plot');let index=data.length;
+ function at(i){
+   index=Math.max(0,Math.min(data.length,i));const p=points[index];
+   $('cursor').innerHTML=`<path stroke="#7b8e9c" stroke-dasharray="2 4" d="M${x(index)} ${top}V${bottom}"/><circle cx="${x(index)}" cy="${y(p.v)}" r="4" fill="#69e3bb" stroke="#111c24" stroke-width="1.5"/>${showEV&&p.ev!=null&&p.ev!==p.v?`<circle cx="${x(index)}" cy="${y(p.ev)}" r="3.5" fill="#ffac54"/>`:''}${showFees?`<circle cx="${x(index)}" cy="${y(p.cost)}" r="3.5" fill="#bc9afa"/>`:''}`;
+   $('legend').innerHTML=`<span>${desc(p)}</span><b class="accent">${name} ${amounts(p.v)}</b>${showEV&&p.ev!=null?`<b class="orange">EV ${amounts(p.ev)}</b>`:''}${showFees?`<b class="purple">${T(hour?'行政费/时':'行政费')} ${feeAmount(p.cost)}</b>`:''}`;
+   svg.setAttribute('aria-valuenow',index);svg.setAttribute('aria-valuetext',$('legend').textContent)
+ }
+ function point(e){
+   const rect=svg.getBoundingClientRect(),px=(e.clientX-rect.left)*w/rect.width;
+   at(points.reduce((k,p,i)=>Math.abs(px-x(i))<Math.abs(px-x(k))?i:k,0))
+ }
+ svg.onpointermove=svg.onpointerdown=point;
+ svg.onkeydown=e=>{if(['ArrowRight','ArrowLeft'].includes(e.key)){e.preventDefault();at(index+(e.key==='ArrowRight'?1:-1))}};
+ at(data.length)
+}
+window.addEventListener('resize',()=>{if(page==='home')drawPlot()});
+
+const tones=['#76e0bb','#89bafa','#c29bfb','#f8c67b','#f995a6','#65d7e3','#aace79','#b3becb','#fb715e','#fe9649','#ffde63','#87e555','#27cdac','#51a7f9','#9082ff','#ee81eb'];
+const toneNames=()=>[T('薄荷绿'),T('浅蓝'),T('浅紫'),T('杏黄'),T('粉红'),T('青蓝'),T('豆绿'),T('银灰'),T('珊瑚红'),T('橘色'),T('明黄'),T('亮绿'),T('碧绿'),T('天蓝'),T('蓝紫'),T('洋红')];
+const classes={reg:'常客',fun:'娱乐玩家',unknown:'待观察'};
+const fields=['tags','traits','actions','examples'];
+const playerNameKey=name=>name.trim().toLowerCase();
+const personById=id=>db.players.find(p=>p.id===id);
+const personByName=name=>db.players.find(p=>playerNameKey(p.name)===playerNameKey(name));
+const personAt=s=>s.playerId?personById(s.playerId):null;
+const newProfile=(name='',type='reg')=>({id:uid(),name,type,tone:type==='fun'?3:1,tags:'',traits:'',actions:'',examples:''});
+const avatar=p=>`<span class="avatar" style="--ink:${tones[p.tone]}">${esc(Array.from(p.name)[0])}</span>`;
+let personFilter='all',searchText='';
+
+// Enrich only matching source IDs. Never replace local values, hands, or notes.
+function labelsToAdd(local,source){
+ const sources=new Map(source.map(e=>[e.id,e])),changes=[];
+ for(const e of local){
+   if(!e.id.startsWith('pbt-'))continue;
+   const src=sources.get(e.id);
+   if(!src||src.kind!==e.kind||src.line!==e.line)continue;
+   const key=e.kind==='transfer'?'shareWith':e.kind==='expense'?'note':null;
+   if(key&&!e[key]&&typeof src[key]==='string'&&src[key])changes.push([e,key,src[key]])
+ }
+ return changes
+}
+function applyLabels(changes){for(const [e,k,v] of changes)e[k]=v}
+function validateSetup(book){
+ const s=book.setup;
+ if(s==null)return;
+ const ids=new Set();
+ if(book.draft||!(s.button===null||valid(s.button)&&s.button<10)||
+   !Array.isArray(s.seats)||s.seats.length!==10||s.seats.filter(x=>x.type==='me').length!==1||
+   activeCount(s.seats)<2)throw Error();
+ for(const x of s.seats){
+   if(!['me','reg','fun','unknown','out'].includes(x.type)||x.name!=null&&typeof x.name!=='string')throw Error();
+   if(!x.playerId)continue;
+   const p=book.players.find(p=>p.id===x.playerId);
+   if(!p||ids.has(p.id)||['me','out'].includes(x.type))throw Error();
+   ids.add(p.id);Object.assign(x,{name:p.name,type:p.type})
+ }
+}
+function normalizeBook(book){
+ if(![1,2].includes(book.version)||!Array.isArray(book.players))throw Error(T('未知账本格式'));
+ const legacy=book.version===1;
+ book.players=book.players.map(x=>{
+   if(legacy&&typeof x==='string'&&x.trim())return newProfile(x.trim());
+   if(!x||typeof x.id!=='string'||!/^[a-z0-9-]+$/.test(x.id)||typeof x.name!=='string'||!x.name.trim()||!Object.hasOwn(classes,x.type)||!Number.isInteger(x.tone)||!tones[x.tone]||fields.some(k=>typeof x[k]!=='string'))throw Error(T('请检查玩家档案'));
+   if(!x.handNotes)x.handNotes=x.examples?[{day:'',body:x.examples}]:[];
+   if(!Array.isArray(x.handNotes)||x.handNotes.some(m=>!m||typeof m.body!=='string'||typeof m.day!=='string'||(m.day&&!/^\d{4}-\d\d-\d\d$/.test(m.day))))throw Error(T('请检查玩家手牌记录'));
+   return x
+ });
+ if(new Set(book.players.map(p=>p.id)).size!==book.players.length)throw Error(T('重复玩家编号'));
+ if(legacy){
+   for(const e of [...book.events,book.draft].filter(Boolean))for(const l of e.log||[])for(const s of l.seats||[]){
+     if(s.name&&!s.playerId)s.playerId=book.players.find(p=>p.name===s.name)?.id
+   }
+ }
+ for(const e of book.events){
+   
+   if(e.kind==='cash'&&e.rawHph==null&&e.hph==null)TS.setPace(e)
+ }
+ validateSetup(book);HandBook.validate(book);book.version=2;return book
+}
+function mergeProfiles(incoming,records,includeSetup){
+ const map=new Map();
+ for(const p of incoming.players){
+   const old=personById(p.id)||personByName(p.name);
+   if(old)map.set(p.id,old.id);else db.players.push(p)
+ }
+ if(includeSetup){
+   db.setup=incoming.setup;
+   for(const s of db.setup.seats)if(s.playerId)s.playerId=map.get(s.playerId)??s.playerId;
+   validateSetup(db)
+ }
+ HandBook.merge(incoming,map);
+ for(const e of records){
+   for(const l of e.log||[])for(const s of l.seats||[])if(map.has(s.playerId))s.playerId=map.get(s.playerId);
+   for(const h of e.hands||[])for(const obj of [h,...(h.opponents||[])])if(map.has(obj.playerId))obj.playerId=map.get(obj.playerId)
+ }
+}
+function playerList(){
+ const frag=searchText.trim().toLowerCase();
+ const matches=db.players.filter(p=>(personFilter==='all'||p.type===personFilter)&&[p.name,...fields.map(k=>p[k]),displayTags(p.tags),...(p.handNotes||[]).map(m=>m.body)].join(' ').toLowerCase().includes(frag));
+ return matches.sort((a,b)=>a.name.localeCompare(b.name,'zh')).map(p=>{
+   const n=games().filter(e=>e.log?.some(l=>l.seats?.some(s=>s.playerId===p.id))).length;
+   return btn(`<div class="row">${avatar(p)}<div class="grow"><b>${esc(p.name)}</b><small>${T(classes[p.type])}　${T('·　同桌')} ${sessionCount(n)}</small></div><span>›</span></div>
+   ${p.tags?`<div class="tagList">${tagList(p.tags)}</div>`:''}
+   <div class="description">${esc(p.traits||p.actions||p.handNotes?.[0]?.body||T('点开编辑笔记和手牌'))}</div>`,'person:'+p.id,'profileCard')
+ }).join('')||`<div class="empty">${db.players.length?T('没有匹配的玩家'):T('还没有玩家。可以在这里建档，或在牌桌上输入昵称。')}</div>`
+}
+function tagList(tags){return pokerTags(tags).split(/[,，、\n]+/).filter(v=>v.trim()).map(t=>`<span>${esc(basicTags.includes(t.trim())?T(t.trim()):t.trim())}</span>`).join('')}
+function playersPage(){return HandBook.playerPage(playerDirectory)}
+function playerDirectory(){
+ return `<div class="spread"><div><h2>${T('玩家库')}　<small>${db.players.length} ${T('人')}</small></h2><small>${T('本机私密笔记')}</small></div>${btn(T('＋ 添加玩家'),'personEdit','primary')}</div>
+ <div class="playerSearch">${input('personSearch',T('搜索昵称、标签或笔记'),searchText,'search',`placeholder="${T('输入昵称或打法关键词')}"`)}${seg('personType',personFilter,[['all',T('全部')],['reg',T('常客')],['fun',T('娱乐玩家')],['unknown',T('待观察')]])}</div>
+ <div class="profileGrid" id="profileGrid">${playerList()}</div>`
+}
+
+const basicTags=['偏紧','偏松','主动','被动','爱跟注','常 limp','常 3-bet','常 Bluff','爱慢打','河牌大注','短码','深码'];
+const pokerTags=s=>s.replaceAll('常跛入','常 limp').replaceAll('常诈唬','常 Bluff');
+const displayTags=tags=>tagNames(pokerTags(tags)).map(t=>basicTags.includes(t)?T(t):t).join(I18n.en?', ':'，');
+const canonicalTag=t=>basicTags.find(tag=>T(tag)===t)||t;
+const tagNames=s=>[...new Set(s.split(/[,，、\n]+/).map(t=>t.trim()).filter(Boolean))];
+let editorDirty=false;
+function updateTags(){
+ const active=tagNames($('tags').value);
+ for(const el of modal.querySelectorAll('[data-tag]')){
+  const on=active.includes(el.dataset.tag);
+  el.classList.toggle('picked',on);el.setAttribute('aria-pressed',String(on))
+ }
+}
+function noteRow(item){
+ return `<div class="handMemo"><div class="spread"><input type="date" aria-label="${T('手牌日期')}" value="${esc(item.day)}">${btn(T('移除'),'removeMemo','sub small neg')}</div><textarea rows="3" aria-label="${T('手牌记录')}" placeholder="${T('位置、手牌、下注过程或印象…')}">${esc(item.body)}</textarea></div>`
+}
+function profileOptions(data){
+ return `<div class="choices">${Object.entries(classes).map(([k,l])=>`<label><input type="radio" name="ptype" value="${k}" ${data.type===k?'checked':''}><span>${T(l)}</span></label>`).join('')}</div>
+ <div><small>${T('标记颜色')}</small><div class="colors">${tones.map((c,i)=>`<label style="--ink:${c}"><input name="tone" type="radio" value="${i}" aria-label="${toneNames()[i]}" ${data.tone===i?'checked':''}><span></span></label>`).join('')}</div></div>`
+}
+function profileValues(value,id){
+ const name=value.trim();
+ if(!name)throw Error(T('请输入昵称'));
+ const same=personByName(name);
+ if(same&&same.id!==id)throw Error(T('该昵称已使用，请更换昵称'));
+ const type=modal.querySelector('[name="ptype"]:checked').value,tone=+modal.querySelector('[name="tone"]:checked').value;
+ return {name,type,tone}
+}
+function editPerson(p,seat=null){
+ Usage.begin('profile');
+ const data=p||newProfile();
+ const records=[...games(),draft()].filter(Boolean).sort((a,b)=>b.start.localeCompare(a.start));
+ const stored=records.flatMap(e=>(e.hands||[]).filter(h=>rivals(h).some(r=>r.playerId===data.id)).map(h=>({...h,start:e.start,stake:e.stake})));
+ const examples=data.handNotes||[];
+ const draftText=[data.traits,data.actions].filter(Boolean).join('\n\n');
+ editorDirty=false;
+ modal.innerHTML=`<div class="stack" id="playerEditor">
+ <div class="editHead spread">${btn(T('返回'),'close','sub')}<h2>${p?T('编辑玩家'):T('添加玩家')}</h2>${btn(T('保存'),'personSave:'+(p?.id||''),'primary smallbtn')}</div>
+ <div id="err" role="alert"></div>
+ ${seat!=null?`<div class="spread seatEditor"><small>${seat+1} ${T('号座位 ·')} ${esc(seatName(seated()[seat]))}</small>${btn(T(draft()?'换座 / 暂离 / 离桌 ›':'管理座位 ›'),'manage:'+seat,'sub small accent')}</div>`:''}
+ <div class="row">${avatar({...data,name:data.name||'♤'})}${input('personName',T('昵称'),data.name,'text',`maxlength="32" placeholder="${T('牌桌上用的名字')}"`)}</div>
+ ${profileOptions(data)}
+ <div><small>${T('常用标签 · 可多选')}</small><div class="tagPicker">${basicTags.map((t,i)=>btn(T(t),'tag:'+i,'',`data-tag="${T(t)}"`)).join('')}</div>
+ <input id="tags" aria-label="${T('已选和自定义标签')}" value="${esc(displayTags(data.tags))}" placeholder="${T('也可以自填，用逗号分隔')}"></div>
+ <label>${T('随手记')}<textarea rows="7" id="traits" placeholder="${T('想到什么就写在这里…')}">${esc(draftText)}</textarea></label>
+ <div class="spread"><h3>${T('手牌记录')}</h3>${btn(T('＋ 记一手'),'addMemo','outline smallbtn accent')}</div>
+ <div id="memos" class="stack">${examples.map(noteRow).join('')}</div>
+ ${p?HandBook.linked(p.id):''}
+ ${stored.length?`<h3>${T('关联的跑马 ·')} ${handCount(stored.length)}</h3>`+stored.map(h=>`<small>${date(h.start)} · ${h.stake}</small>`+handRows({hands:[h],stake:h.stake})).join(''):''}
+ ${p?btn(T('删除玩家'),'personDelete:'+p.id,'sub neg'):''}</div>`;
+ if(!modal.open)modal.showModal();
+ modal.scrollTop=0;document.activeElement?.blur();updateTags()
+}
+async function closeSheet(){
+ if($('runCards')){
+   const edit=runout.edit;
+   if(runValues()!==runout.initial&&!await (edit?
+     ask(T('放弃修改？'),T('未保存的更改会丢失。'),T('放弃修改'),true):
+     ask(T('放弃这手 All-in？'),T('已选的牌、码量和备注尚未记录。'),T('放弃这手'),true)))return;
+   Usage.finish('equity','left');
+   if(edit)return returnFromRun(edit)
+ }
+ if(modal.querySelector('#playerEditor')&&editorDirty&&!await ask(T('放弃玩家修改？'),T('尚未保存的标签、笔记和牌例将丢失。'),T('放弃修改'),true))return;
+ if(modal.querySelector('#value,#tGame,#nickname,#livefee,#plan,#lap,#seatedAt')){
+   const picker=modal.querySelector('.gradePicker');
+   const changed=(picker&&picker.dataset.value!==picker.dataset.initial)||[...modal.querySelectorAll('input,textarea')].some(el=>
+     el.type==='radio'?el.checked!==el.defaultChecked:el.value!==el.defaultValue);
+   if(changed&&!await ask(T('放弃修改？'),T('未保存的更改会丢失。'),T('放弃修改'),true))return
+ }
+ if($('playerEditor'))Usage.finish('profile','left');
+ modal.close()
+}
+modal.addEventListener('cancel',ev=>{ev.preventDefault();closeSheet()});
+// Native <dialog> delivers backdrop taps to the dialog itself. Require both
+// endpoints outside so a scroll or a tap on padding never dismisses a sheet.
+for(const layer of [modal,aux,$('odds'),decision]){
+ let outside=false;
+ const backdrop=e=>{
+   if(e.target!==layer)return false;
+   const rect=layer.getBoundingClientRect();
+   return e.clientY<rect.top||e.clientY>rect.bottom||e.clientX<rect.left||e.clientX>rect.right
+ };
+ layer.addEventListener('pointerdown',e=>{outside=e.isPrimary&&e.button===0&&backdrop(e)});
+ layer.addEventListener('pointercancel',()=>{outside=false});
+ layer.addEventListener('click',e=>{
+   const dismiss=outside&&backdrop(e);
+   outside=false;
+   if(!dismiss)return;
+   Usage.note('backdrop');
+   e.preventDefault();e.stopPropagation();
+   if(layer===decision)$('decline').click();
+   else if(layer===modal)closeSheet();
+   else layer.close()
+ })
+}
+modal.addEventListener('focusin',ev=>{
+ if(ev.target.id==='actualCash')ev.target.select();
+ if(ev.target.matches('.runBody input'))(ev.target.closest('label')||ev.target).scrollIntoView({block:'nearest'})
+});
+modal.addEventListener('input',ev=>{
+ if(ev.target.matches('.runBody input')){
+   const field=ev.target;
+   if(field.dataset.chip){
+     const {chip,seat}=field.dataset;
+     if(chip==='dead')runout.dead=field.value;
+     else runout.rows[+seat][chip]=field.value;
+     if(runout.manual==='legacy')runout.manual=false;
+     syncStacks();return
+   }
+   if(ev.target.dataset.side!=null)runout.sides[+ev.target.dataset.side].amount=ev.target.value;
+   runQuote();return
+ }
+ if(ev.target.id==='actualCash'){
+   const e=db.events.find(x=>x.id===ev.target.dataset.id),cash=ev.target.valueAsNumber;
+   $('actualPreview').innerHTML=confirmationPreview(e,cash);
+   syncAdjust('actualCash');
+   ev.target.setAttribute('aria-invalid',String(!valid(cash)));
+   modal.querySelector('.confirmFields button').disabled=!valid(cash);
+   return
+ }
+ if(ev.target.id==='nickname'){
+   const t=ev.target.value.trim().toLowerCase();
+   for(const el of $('seatPlayers').querySelectorAll('button'))el.hidden=!el.textContent.toLowerCase().includes(t)
+ }
+ if(!ev.target.closest('#playerEditor'))return;
+ editorDirty=true;
+ if(ev.target.id==='tags')updateTags();
+ const a=modal.querySelector('.avatar');
+ if(ev.target.name==='tone')a.style.setProperty('--ink',tones[ev.target.value]);
+ if(ev.target.id==='personName')a.textContent=Array.from(ev.target.value.trim())[0]||'♤'
+});
+function savePerson(id){
+ const p=id?personById(id):newProfile();
+ const {name,type,tone}=profileValues($('personName').value,p.id);
+ change(()=>{
+   Object.assign(p,{name,type,tone});
+   p.tags=tagNames($('tags').value).map(canonicalTag).join('，');p.traits=$('traits').value.trim();
+   p.actions='';p.examples='';
+   p.handNotes=[...modal.querySelectorAll('.handMemo')].map(el=>({day:el.querySelector('input').value,body:el.querySelector('textarea').value.trim()})).filter(m=>m.body);
+   if(!id)db.players.push(p);
+   const pending=db.setup?.seats.find(s=>s.playerId===p.id);
+   if(pending)Object.assign(pending,{name,type});
+   if(draft()){
+     const seats=clone(seated());
+     const s=seats.find(x=>x.playerId===p.id);
+     if(s&&(s.name!==name||(s.type==='away'?s.before:s.type)!==type)){
+       s.name=name;if(s.type==='away')s.before=type;else s.type=type;
+       draft().log.push({type:'seat',seats,at:Date.now(),title:'更新玩家 · '+name})
+     }
+   }
+ });
+ Usage.finish('profile');
+ searchText='';personFilter='all';go(page==='table'?'table':'players');toast(`${T('已保存')} `+name)
+}
+
+function lineup(e,type){
+ if(!e.log?.length)return null;
+ return TS.meanCount(e.log,ms(e.start),ms(e.end),s=>s.type===type);
+}
+function companions(a){
+ const players=new Map();
+ const statFor=(map,name)=>{
+  if(!map.has(name))map.set(name,{mins:0,count:0,right:0,left:0,hands:0});
+  return map.get(name)
+ };
+ for(const e of a){
+  if(!e.log?.length)continue;
+  const seen=new Set(),log=e.log,finish=ms(e.end);
+  const times=log.filter(x=>x.seats);
+  times.forEach((x,j)=>{
+   const mins=(Math.min(finish,times[j+1]?.at??finish)-Math.max(ms(e.start),x.at))/60000;
+   if(mins<=0)return;
+   const active=x.seats.filter(s=>!['out','away'].includes(s.type)),me=active.findIndex(s=>s.type==='me');
+   active.forEach((s,i)=>{
+    if(!['reg','fun','unknown'].includes(s.type)||!s.name)return;
+    const g=statFor(players,personAt(s)?.name||s.name);g.mins+=mins;
+    const who=s.playerId||s.name;if(!seen.has(who)){g.count++;seen.add(who)}
+    if(me>=0&&active.length>2){
+     if(i===(me+1)%active.length)g.left+=mins;
+     if(i===(me+active.length-1)%active.length)g.right+=mins
+    }
+   })
+  });
+ }
+ const show=(m,fn)=>[...m].sort((a,b)=>b[1].mins-a[1].mins).map(([name,g])=>`<div class="line"><div>${esc(name)}<small>${fn(g)}</small></div><b>${Math.round(g.mins)} ${T('分')}</b></div>`).join('');
+ return `<section><h2>${T('同桌玩家')}</h2>${show(players,g=>`${g.count} ${T('场 · 顺号相邻')} ${Math.round(g.left)} ${T('分 · 逆号相邻')} ${Math.round(g.right)} ${T('分')}`)||`<small>${T('在现场牌桌点座位，选玩家后开始计时。')}</small>`}
+</section>`
+}
+function runs(a){
+ let rows=[];
+ for(const e of a)if(e.kind==='cash')for(const h of e.hands||[])rows.push({...h,stake:e.stake});
+ if(!rows.length)return '';
+ return [...new Set(rows.map(h=>h.stake))].map(s=>{
+  const g=rows.filter(h=>h.stake===s);
+  let actual=0,ev=0;
+  const seq=[[0,0]];
+  for(const h of g){const r=TS.handResult(h,s);actual+=r.actualNet;ev+=r.expectedNet;seq.push([actual,ev])}
+  const lo=Math.min(...seq.flat()),hi=Math.max(...seq.flat()),y=v=>104-98*(v-lo)/(hi-lo||1);
+  const line=i=>seq.map((p,j)=>`${8+j*304/g.length},${y(p[i])}`).join(' ');
+  return `<div class="stack"><div class="spread"><b>${s} · ${handCount(g.length)}</b><small>${T('调整')} ${signed(ev-actual)} ${T('码')}</small></div><svg viewBox="0 0 320 112" style="width:100%" aria-label="${T('实线为实际，虚线为期望')}"><path d="M8 ${y(0)}H312" stroke="#687985"/><polyline points="${line(0)}" stroke="#6be1ba" stroke-width="2.3" fill="none"/><polyline points="${line(1)}" stroke="#ffac54" stroke-width="2" stroke-dasharray="5 4" fill="none"/></svg>
+  <div class="spread small"><span class="accent">${T('实线 · 净码')} ${signed(actual)}</span><span class="orange">${T('虚线 · EV')} ${signed(ev)}</span></div></div>`
+ }).join('')
+}
+function analysis(){
+ const a=filtered(games()),s=stats(a),runCharts=runs(a);
+ const types=[['stake',T('档位')],['month',T('月份')],['grade',T('发挥')],['week',T('星期')],['time',T('开场时段')],['rebuy',T('重购')],['duration',T('时长')],['reg',T('常客')],['fun',T('娱乐玩家')],['year',T('年份')]];
+ const names=weekdays(),groups=new Map();
+ for(const e of a){
+  let k=({stake:nameOf(e),month:dayOf(e).slice(0,7),year:dayOf(e).slice(0,4),week:weekday(dayOf(e)),time:['00–06','06–12','12–18','18–24'][Math.floor(+e.start.slice(11,13)/6)],rebuy:e.n?T('有重购'):T('无重购'),duration:e.mins<120?T('不足 2 时'):e.mins<150?T('2 至 2.5 时'):e.mins<180?T('2.5 至 3 时'):T('3 时及以上')})[group];
+  if(group==='grade'){
+    if(!gradeOf(e))continue;
+    k=gradeOf(e)
+  }
+  if(['fun','reg'].includes(group)){let n=lineup(e,group);k=n===null?T('未记录'):`${T('约')} `+Math.round(n)+` ${T('人')}`}
+  if(!groups.has(k))groups.set(k,[]);groups.get(k).push(e)
+ }
+ const list=[...groups].map(([k,g])=>({k,num:g.length,...stats(g)})).sort((x,y)=>group==='grade'?gradeOrder.indexOf(x.k)-gradeOrder.indexOf(y.k):group==='week'?((names.indexOf(x.k)+6)%7)-((names.indexOf(y.k)+6)%7):x.k.localeCompare(y.k,'zh',{numeric:true}));
+ const max=Math.max(1,...list.map(g=>Math.abs(g[how])));
+ const book=stats(db.events);
+
+ return `${filters()}${a.length?`<section class="stack"><div class="three">${stat(T('净时薪'),amt(s.hr))}${stat(T('盈利场次'),s.win+'/'+a.length)}${stat(T('重购场次'),rebuyAmount(s.reGames))}</div>
+ <div class="three stats">${stat(T('毛利'),amt(s.net+s.fees))}${stat(T('行政费'),`<span class="purple">${fmt(s.admin)}</span>`)}${stat(T('净利'),amt(s.net))}</div>${s.misc?`<small>${T('另扣场内杂费')} `+signed(-s.misc)+'</small>':''}
+ <small>${T('总时长')} ${dur(s.mins)}${s.handTotal?` · ${T('估计手数')} ${fmt(s.handTotal)} · ${s.hph.toFixed(2)} ${T('手/时')}`:''}</small>
+ </section>`:''}${seg('group',group,types,'chips')}
+ <section><div class="spread"><h2>${I18n.en?'':T('按')}${types.find(x=>x[0]===group)[1]}</h2>${seg('how',how,[['net',T('净利')],['hr',T('时薪')]])}</div>
+ ${group==='grade'&&a.length?`<small class="gradeTotal">${T('已自评 {0} / {1} 场 · 仅比较已评场次',sum(list,g=>g.num),a.length)}</small>`:''}
+ ${list.map(g=>`<div class="bar"><div>${group==='grade'?`<strong class="gradeName" data-grade="${g.k[0]}">${gradeName(g.k)}</strong>`:esc(g.k)}<br><small>${sessionCount(g.num)} · ${(g.mins/60).toFixed(1)}h</small></div><div class="track"><i style="width:${Math.abs(g[how])/max*50}%;${g[how]<0?'right':'left'}:50%;background:var(${g[how]<0?'--red':'--accent'})"></i></div><div class="right">${amt(g[how])}</div></div>`).join('')||`<p class="empty">${T(group==='grade'&&a.length?'补记时选本场发挥，也可以点明细里的牌局补评。':'暂无匹配的牌局')}</p>`}
+ ${['reg','fun'].includes(group)?`<small>${T('按在桌时间加权后取整，只计已标注者。未知身份不能推断为娱乐玩家。')}</small>`:''}</section>
+ ${runCharts?`<section class="stack"><h2>${T('场内跑马 · 筹码')}</h2>${runCharts}<small>${T('各档单独累计已录手牌的净码和预期净码，按场次及记录顺序排列。不折算台币。')}</small></section>`:''}${companions(a)}
+ <section class="stack"><h2>${T('全部账本 · 不随筛选变化')}</h2><div class="two">${stat(T('牌局净利'),amt(sum(games(),e=>e.net)))}${stat(T('独立奖费'),amt(book.bonus+book.expense))}${stat(shareName(db.events),amt(book.share))}${stat(T('总结果'),amt(book.movement))}</div>${btn(T('查看所有流水'),'all','outline')}</section>`
+}
+
+
+function render(){
+ if(page==='notebook'){root.innerHTML=HandBook.view();return}
+ if(page!=='list'&&['all','expense','bonus','transfer','share'].includes(scope))scope='cash';
+ const links=[['home',T('总览')],['list',T('明细')],['new',T('记账')],['table',T('牌桌')],['players',T('玩家库')]];
+ const title=editing?T('编辑牌局'):T('结算牌局');
+ const bars=links.map(([p,l])=>p==='new'?btn(icon('plus'),'new','add',`aria-label="${T('添加牌局')}" title="${T('记账')}"`):
+   btn(icon(p)+`<span>${l}</span>`,'nav:'+p,(page===p?'focus ':'')+(p==='table'&&draft()?'running':''),`aria-label="${l}" ${page===p?'aria-current="page"':''}`)).join('');
+ root.innerHTML=`<div class="shell ${page}"><header><div class="brand row"><b>♠</b><h1>${T('牌账')}</h1></div>
+ ${page==='form'?`<h2>${title}</h2>${btn(T('返回'),'cancel','sub')}`:`
+ <div class="row actions">${draft()&&page!=='table'?btn(T('牌桌进行中'),'nav:table','pill') : ''}
+ ${btn(icon('odds')+T('算牌'),'odds','row sub analytics',`aria-label="${T('算牌')}"`)}
+ ${btn(icon('stats')+T('分析'),'nav:stats','row sub analytics'+(page==='stats'?' accent':''),`aria-label="${T('分析')}"`)}
+ ${window.tsGuide?btn('<span>?</span>','guide','sub guideButton',`aria-label="${T('问题与答复')}" title="${T('问题与答复 ·')} ${window.tsGuide.length} ${T('项')}"`):''}
+ ${btn(icon('settings'),'settings','sub',`aria-label="${T('账本与备份')}" title="${T('账本与备份')}"`)}</div>`}</header>
+ <main>${storageIssue?`<p class="neg">${T('本机账本读取失败，已暂停写入。请勿卸载。')}</p>`:''}
+ ${({home,table,stats:analysis,list:ledger,players:playersPage,form})[page]()}
+ </main>${page==='form'?'':`<nav aria-label="${T('底部导航')}">${bars}</nav>`}</div>`;
+ if(page==='form')preview();
+ if(page==='table')mountWheel();
+ if(page==='home')drawPlot()
+}
+const stakes=[[2300,'2,300'],[6600,'6,600'],[11000,'11,000']];
+function lastStake(){
+ const last=db.events.reduce((prev,e)=>e.kind==='cash'&&rules[e.stake]&&(!prev||e.start>prev.start)?e:prev,null);
+ return last?.stake||2300
+}
+function fresh(stake,live=false){
+ const r=rules[stake],t=clock();
+ return {id:uid(),kind:'cash',game:'',stake,hph:TS.defaultHph,start:live?t:shift(t,-r.mins),end:live?shift(t,r.mins):t,buy:r.buy,entry:r.fee,misc:0,cash:'',chips:'',rebuys:[],note:'',hands:[],log:[]}
+}
+let sessionOrigin;
+function leaveSession(saved){
+ Usage.finish(mode==='live'?'settle':mode,saved?'completed':'left',saved);
+ scope=sessionOrigin.scope;
+ go(sessionOrigin.page,sessionOrigin);
+ sessionOrigin=null;working=null
+}
+function begin(e,kind){
+ Usage.begin(kind==='live'?'settle':kind,kind==='edit'?e:null);
+ sessionOrigin={page,scope,shown:limit,top:root.scrollTop};
+ mode=kind;editing=kind==='edit';working=clone(e);working.hph=TS.handRate(e);
+ // Newly appended hands belong only to this form until the session is saved.
+ sessionOrigin.storedHands=new WeakSet(kind==='new'?[]:working.hands||[]);
+ if(editing&&!e.rebuys){
+  working.rebuys=Array.from({length:e.n},()=>({buy:e.buy,fee:e.fee/(1+e.n)}));
+  working.entry=e.fee/(1+e.n);working.misc=0;working.chips='';working.hands??=[];working.log??=[];working.note??='';
+  if(e.rawMins!==e.mins)working.end=shift(e.start,e.mins);
+ }
+ go('form')
+}
+function trackingPanel(d,orbit){
+ const title=orbit?T('BB 计圈 · All-in EV'):'All-in EV';
+ const summary=title+(d.hands.length?' · '+handCount(d.hands.length):'');
+ return `<div class="tracking">
+ ${btn(`<span>${T('选记')}</span><span>${summary}</span><i aria-hidden="true"></i>`,'tracking','spread sub full',`aria-expanded="${showTracking}"`)}
+ ${showTracking?`<div class="stack">
+ ${orbit?counter(d,orbit):''}
+ ${btn(T('＋ 记跑马'),'hand','outline full')}
+ ${handRows(d,orbit?'live':'form')}</div>`:''}</div>`
+}
+function adjustButtons(field,value){
+ return [-100,100].map(n=>btn(n<0?'−100':'+100',`adjust:${field}:${n}`,'adjustPayout',
+   `aria-label="${T(n<0?'实领减 100 元':'实领加 100 元')}" ${valid(value)&&valid(value+n)?'':'disabled'}`)).join('')
+}
+function syncAdjust(field){
+ const cash=$(field).valueAsNumber;
+ for(const el of document.querySelectorAll(`[data-do^="adjust:${field}:"]`))
+   el.disabled=!valid(cash)||!valid(cash+Number(el.dataset.do.split(':')[2]))
+}
+function form(){
+ const d=working,r=rules[d.stake];
+ return `<div class="stack quickForm">
+ ${mode==='new'?seg('stake',d.stake,stakes):`<h2>${esc(nameOf(d))} · ${mode==='edit'?T('修订'):T('现场结算')}</h2>`}
+ ${d.line&&d.rawMins!==d.mins?`<p class="gold small">${T('原钟点冲突，保留开场时间，按校正时长估算结束时间。请核对起止日期后保存。')}</p>`:''}
+ <div class="spread"><small>${T('本金')} ${fmt(d.buy)}${r?` ${T('· 每组')} `+fmt(r.chips)+` ${T('码')}`:''}</small>${btn('','duration','pill durationKey',`id="duration" title="${T('修改时长')}"`)}</div>
+ <div class="fastTime">
+ ${input('start',T(d.arrival?'入座时间 · 台北':'开始时间'),d.start,'datetime-local')}
+ ${input('end',T('结束时间 · 台北'),d.end,'datetime-local')}
+ </div>
+ <div class="row timeAdjust">${btn(T('−5 分'),'shift:-5','grow')}${btn(T('现在'),'now','grow')}${btn(T('＋5 分'),'shift:5','grow')}</div>
+ ${d.arrival?`<details class="arrivalForm"><summary id="arrivalLabel"></summary>
+ ${input('tableStart',T('牌局开场时间 · 台北'),d.arrival.tableStart,'datetime-local')}
+ <small>${T('时长和时薪均从入座起算，含等牌时间。')}</small></details>`:''}
+ <div class="two cashFields">${input('chips',T('结算码量 · 可空'),d.chips)}${input('cash','<span id="cashTitle"></span>',d.cash)}</div>
+ <div class="payoutKeys">${btn(T('打光'),'zero','sub small','id="bust"')}${btn('','cashAction','small accent','id="cashAction" hidden')}${adjustButtons('cash',d.cash)}</div>
+ <div id="quote" hidden></div>
+ <small id="diff"></small>
+ ${gradePicker(d,'form')}
+ <div class="spread"><h3 class="${d.rebuys.length?'rebuyCount':''}">${T('重购')} ${d.rebuys.length} ${T('组')}</h3>${btn(T('＋ 加一组'),'rebuy','outline smallbtn')}</div>
+ ${d.rebuys.map((x,i)=>`<div class="row"><div class="grow"><small>${T('第')} ${i+1} ${T('组 · 本金')} ${fmt(x.buy)}${x.at?' · '+clock(x.at).slice(11):''}</small>${d.stake===2300?btn(T('第三阶段 200'),'discount:'+i,'sub small'):d.stake===6600?btn(T('最后 50 分 400'),'discount:'+i,'sub small'):''}</div><div style="width:30%">${input('r'+i,T('实付行政费'),x.fee)}</div>${btn(T('移除'),'unbuy:'+i,'sub neg small')}</div>`).join('')}
+ <details class="quickExtras" ${sessionOrigin.extra?'open':''}>
+ <summary class="fold"><span>${T('费用、手数与备注')}</span><span id="extraInfo"></span></summary>
+ <div class="stack">
+ <div class="two">${input('entry',T('首购行政费'),d.entry)}${input('misc',T('另付杂费'),d.misc)}</div>
+ <div class="paceRow">
+  <label for="hph">${T('手数/h')}</label>
+  <input id="hph" type="number" step="any" min="0" inputmode="decimal" value="${esc(d.hph)}">
+  <div class="pacePresets">${[25,28,30].map(v=>btn(v,'pace:'+v,'','aria-pressed="false"')).join('')}</div>
+  <output id="paceEstimate" for="start end hph"></output>
+ </div>
+ <label>${T('牌局备注')}<textarea id="note" rows="2" placeholder="${T('桌况、位置或想复盘的决策')}">${esc(d.note)}</textarea></label>
+ </div></details>
+ ${trackingPanel(d)}
+ <div class="saveDock"><div class="spread"><div><small id="pnlTitle"></small><h1 id="pnl">—</h1></div>
+ ${btn(T('保存牌局'),'save','primary')}</div><small id="formula"></small><small id="warn" class="gold"></small></div>
+ </div>`
+}
+function collect(){
+ const d=working;
+ sessionOrigin.extra=root.querySelector('.quickExtras').open;
+ for(const k of ['start','end','note'])d[k]=$(k).value;
+ if(d.arrival){
+   d.arrival.tableStart=$('tableStart').value;
+   if(d.start&&d.log[0])d.log[0].at=ms(d.start)
+ }
+ for(const k of ['cash','chips','entry','misc','hph'])d[k]=$(k).value===''?'':Number($(k).value);
+ d.rebuys.forEach((x,i)=>x.fee=$('r'+i).value===''?'':Number($('r'+i).value));
+ return d
+}
+const valid=n=>Number.isSafeInteger(n)&&n>=0&&n<1e10;
+// Recalculate only while the payout still belongs to the chip field.
+function suggestCash(){
+ const cash=$('cash'),chips=$('chips').valueAsNumber;
+ if(!working.cashEstimated&&(cash.value!==''||cash.validity.badInput))return;
+ const estimate=TS.estimateCash(working.stake,chips);
+ working.cash=estimate??'';cash.value=working.cash;
+ if(estimate===null)delete working.cashEstimated;
+ else working.cashEstimated=true
+}
+// Show the unrounded conversion separately from any actual payout.
+const moneyValue=n=>n.toLocaleString('en-US',{maximumFractionDigits:2});
+const cashGap=n=>n===0?T('与码面值一致'):T(n>0?'比码面多 {0} 元':'比码面少 {0} 元',moneyValue(Math.abs(n)));
+function quoteSteps(q){
+ return `<div class="quoteSteps">
+   ${stat(T('码面值'),moneyValue(q.face))}
+   ${stat(T('扣 {0} 元后',q.deduction),moneyValue(q.after))}
+   ${stat(T('整百预估'),fmt(q.estimate))}
+ </div>`
+}
+function previewCash(d){
+ const q=TS.cashQuote(d.stake,d.chips),estimate=q?.estimate??null;
+ const steps=$('quote');
+ steps.hidden=estimate===null||!d.chips;
+ steps.innerHTML=steps.hidden?'':quoteSteps(q);
+ const auto=d.cashEstimated&&d.chips>0,offer=d.cash===''&&d.chips>0&&estimate!==null;
+ const action=$('cashAction'),diff=$('diff');
+ $('cashTitle').textContent=auto?T('预估实领 NT$'):`${T('实领 NT')}$ ${T('· 已含名次奖')}`;
+ $('cash').classList.toggle('estimated',!!auto);
+ $('pnlTitle').textContent=T(auto?'预估净利':'本场净利');
+ root.querySelector('[data-do="save"]').textContent=T(auto?'按估算保存':'保存牌局');
+ action.hidden=!auto&&!offer;
+ action.textContent=auto?T('确认实领'):T('用估算');
+ syncAdjust('cash');
+ diff.classList.toggle('gold',!!auto);
+ if(auto||offer){
+   diff.textContent=T(auto?'待确认，暂按预估计入':'预估实领')+(auto?'':' '+fmt(estimate))
+ }else if(q&&valid(d.cash)){
+   const delta=estimate===null?null:d.cash-estimate;
+   diff.textContent=cashGap(d.cash-q.face)+(delta===null||!d.chips?'':' · '+
+     (delta===0?T('与预估一致'):T(delta>0?'比预估多 {0} 元':'比预估少 {0} 元',fmt(Math.abs(delta)))))
+ }else{
+   diff.textContent=T(d.stake!==6600?'码量和实领分开记':d.chips>200000?'超过 20 万码，请填实领':'20 万码内自动估算实领')
+ }
+}
+function durationSheet(){
+ const end=working.end,m=(ms(end)-ms(working.start))/60000;
+ if(!Number.isFinite(ms(end))){$('end').focus();return toast(T('请先填写结束时间'))}
+ sheet(T('修改时长'),`<div class="spread"><small>${T('固定结束时间')}</small><b>${esc(end.replace('T',' '))}</b></div>
+ <div class="three timePresets">${[30,60,90,120,150,180].map(n=>btn(n<60?n+T('分'):dur(n),'useMinutes:'+n,n===m?'on':'' )).join('')}</div>
+ <div class="spread">${input('sessionMinutes',T('总分钟数'),Number.isInteger(m)&&m>0?m:'','number','max="1440"')}
+ <div class="durationStart"><small>${T('开始时间')}</small><b id="proposedStart" class="accent"></b></div></div>
+ ${btn(T('应用时长'),'useMinutes','primary')}`);
+ const field=$('sessionMinutes');
+ field.min=1;
+ field.onfocus=()=>field.select();
+ field.oninput=()=>{
+   const n=field.valueAsNumber,ok=Number.isInteger(n)&&n>=1&&n<=1440;
+   $('proposedStart').textContent=ok?shift(end,-n).replace('T',' '):'—';
+   modal.querySelector('[data-do="useMinutes"]').disabled=!ok
+ };
+ field.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();applyMinutes(field.valueAsNumber)}};
+ field.oninput()
+}
+function applyMinutes(n){
+ if(!Number.isInteger(n)||n<1||n>1440||page!=='form'||!$('sessionMinutes'))return;
+ $('start').value=shift(working.end,-n);
+ modal.close();preview()
+}
+function preview(){
+ const d=collect(),r=rules[d.stake],m=(ms(d.end)-ms(d.start))/60000,c=TS.calc(d);
+ $('duration').innerHTML=Number.isFinite(m)&&m>0?durationText(m,d.stake,true):T('核对时间');
+ $('paceEstimate').textContent=m>0&&TS.validHph(d.hph)?'≈ '+handCount(fmt(TS.estimatedHands({mins:m,hph:d.hph}))):'—';
+ $('extraInfo').textContent=fmt(c.fee)+' · '+d.hph+'/h'+(d.note.trim()?' · ✓':'');
+ for(const el of root.querySelectorAll('.pacePresets button'))el.setAttribute('aria-pressed',String(+el.textContent===d.hph));
+ if(d.arrival)$('arrivalLabel').textContent=validArrival(d)?arrivalText(d):T('请核对入座时间和已过分钟数');
+ $('pnl').innerHTML=valid(d.cash)?amt(c.net):T('待填实领');
+ $('formula').textContent=`${valid(d.cash)?fmt(d.cash):T('实领')} ${T('− 本金')} ${fmt(d.buy+c.rb)} ${T('− 行政费')} ${fmt(c.fee-d.misc)}${d.misc?` ${T('− 杂费')} `+fmt(d.misc):''}`;
+ previewCash(d);
+ let msg=[];
+ if(r&&m>r.mins+10)msg.push(`${T('超过标准')} `+(m-r.mins)+` ${T('分钟')}`);
+ if(games().some(e=>e.id!==d.id&&e.start<d.end&&e.end>d.start))msg.push(T('与其他牌局时间重叠'));
+ $('warn').textContent=msg.join(' · ')
+}
+async function finish(){
+ preview();const d=working;
+ if(!TS.validHph(d.hph)||!valid(d.entry)||!valid(d.misc))root.querySelector('.quickExtras').open=true;
+ if(!TS.validHph(d.hph)){$('hph').focus();throw Error(T('请填写大于 0 的每小时手数'))}
+ if(![d.cash,d.entry,d.misc,...d.rebuys.map(x=>x.fee)].every(valid)||d.chips!==''&&!valid(d.chips))throw Error(T('请核对实领、码量和费用，金额请填非负整数'));
+ const mins=(ms(d.end)-ms(d.start))/60000;
+ if(!Number.isInteger(mins)||mins<=0||mins>1440)throw Error(T('请核对开始、结束日期和时长'));
+ if(!validArrival(d)||d.arrival&&d.log.slice(1).some(x=>x.at<ms(d.start)))throw Error(T('请核对入座时间和已过分钟数'));
+ if($('warn').textContent&&!await ask(T('核对时间'),$('warn').textContent+T('。仍要按当前时间保存吗？'),T('仍然保存')))return;
+ if(d.hph>=100&&!await ask(T('核对手数/h'),T('确认每小时打 {0} 手吗？',d.hph),T('仍然保存')))return;
+ let e={...d,...TS.calc(d),mins};
+ TS.setPace(e);
+ if(!e.chips)delete e.cashEstimated;
+ const original=editing&&db.events.find(x=>x.id===e.id);
+ if(original&&(original.chips!==e.chips||original.cash!==e.cash||e.cashEstimated))delete e.payoutException;
+ 
+ if(e.line){e.flags=['已在本机修改，原账见第 '+e.line+' 行'];e.sourceMins??=e.rawMins;e.rawMins=mins}
+ change(()=>{if(editing)db.events=db.events.map(x=>x.id===d.id?e:x);else db.events.push(e);if(mode==='live')db.draft=null});
+ Usage.note(e.cashEstimated?'savedEstimate':'savedActual');
+ leaveSession(e);toast(`${T(e.cashEstimated?'已保存预估净利':'已保存　本场')} `+signed(e.net)+` ${T('元')}`)
+}
+const seatTypes={me:'本人',reg:'常客',fun:'娱乐',unknown:'待观察',away:'暂离',out:'空位'};
+const storedSeatName=s=>s.anonymous&&s.type==='unknown'?'有人':(s.type==='away'&&s.name?'暂离·':'')+(s.name||seatTypes[s.type]);
+const seatName=s=>s.name?(s.type==='away'?T('暂离·'):'')+s.name:T(storedSeatName(s));
+const seated=()=>draft()?TS.tableAt(draft().log):plan.seats;
+// Screen coordinates run clockwise, starting just right of the dealer at 12 o'clock.
+// Offsets relative to each seat place the dealer disk on the felt, even for a dead BTN.
+const dealerOffsets=[[-24,83],[-31,47],[-31,9],[9,-30],[81,-24],[19,-24],[91,-30],[131,9],[131,47],[124,83]];
+function buttonChip(i,withBets=false){
+ const [x,y]=!withBets&&(i===4||i===5)?[50,-41]:dealerOffsets[i];
+ return `<i class="btnChip" style="left:${x}%;top:${y}%" aria-hidden="true">D</i>`
+}
+const seatsPos=[[72,11],[90.6,30],[90.6,57],[78.5,80],[59.5,89],[40.5,89],[21.5,80],[9.4,57],[9.4,30],[28,11]];
+function logEvent(ev){
+ change(()=>draft().log.push({...ev,at:Date.now()}));go('table')
+}
+
+const anonymous=()=>({type:'unknown',anonymous:true});
+const numbers=Array.from({length:9},(_,i)=>i+2);
+function fillPlan(count,me=0){
+ const seats=Array.from({length:10},()=>({type:'out'}));
+ seats[me]={type:'me'};
+ for(let i=1;i<count;i++)seats[(me+i)%10]=anonymous();
+ return {seats,button:null}
+}
+let plan=fillPlan(8),planTool='people';
+const activeCount=seats=>seats.filter(TS.inPlay).length;
+const meIndex=seats=>seats.findIndex(s=>s.type==='me');
+// A saved lineup is not a session. It has no clock, blind counter or seat log.
+function savePlan(next,player){
+ if(activeCount(next.seats)<2)throw Error(T('至少保留两人'));
+ change(()=>{
+   if(player&&!personById(player.id))db.players.push(player);
+   db.setup=next
+ });
+ plan=next;modal.close();render()
+}
+function resizePlan(n){
+ const {seats,button}=plan,me=meIndex(seats);
+ const fixed=seats.map((s,i)=>s.playerId||i===me||i===button&&TS.inPlay(s));
+ if(fixed.filter(Boolean).length>n)throw Error(T('请先移走多出的玩家或调整 BTN'));
+ const next=seats.map((s,i)=>fixed[i]?s:{type:'out'});
+ const free=next.flatMap((s,i)=>s.type==='out'&&(i!==button||n===10)?[i]:[]);
+ while(activeCount(next)<n)next[free.splice(Math.floor(Math.random()*free.length),1)[0]]=anonymous();
+ savePlan({seats:next,button})
+}
+function changePlan(i){
+ const next=clone(plan),{seats,button}=next,me=meIndex(seats);
+ if(planTool==='people'){
+   if(i===me){planTool='me';render();return}
+   seatNo=i;
+   const p=personAt(seats[i]);
+   if(p)editPerson(p,i);else seatSheet(i);
+   return
+ }
+ if(planTool==='fill'){
+   if(i===me)throw Error(T('请先点「我坐哪」调整本人位置'));
+   seats[i]=seats[i].type==='out'?anonymous():{type:'out'};
+ }else if(planTool==='me'){
+   [seats[i],seats[me]]=[seats[me],seats[i]];
+   planTool='people'
+ }else{
+   next.button=button===i?null:i;planTool='people'
+ }
+ savePlan(next)
+}
+function felt(seats,button,setup,sub,advance=''){
+ return `<div class="felt ${setup?'setupFelt':''}">
+ <div class="oval"><div><b>${activeCount(seats)} ${T('人在桌')}</b><small>${esc(sub)}</small>${advance}</div></div>
+ <div class="dealerMark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2q0-6 8-6t8 6v2"/></svg>${T('荷官')}</div>
+ ${seats.map((s,i)=>{
+   const p=personAt(s),name=seatName(s),marked=i===button;
+   const label=I18n.seat(i+1)+' '+name+(marked?` ${setup?T('· 起始 BTN'):'· BTN'}`:'');
+   return btn(`<small>${I18n.seat(i+1)}</small><span>${esc(name)}</span>${marked?buttonChip(i):''}`,
+     (setup?'arrange:':'seat:')+i,'seat '+s.type+(p?' linked':''),
+     `aria-label="${esc(label)}" style="${p?'--player:'+tones[p.tone]+';':''}left:${seatsPos[i][0]}%;top:${seatsPos[i][1]}%"`)
+ }).join('')}</div>`
+}
+function openingHint(seats,start){
+ if(!start)return T('选起始 BTN 可推算首段手数。跳过则从首次 BB 开始计圈。');
+ const {button,dead,first}=TS.dealAt(seats,start.button);
+ const bb=T(start.hands?'开场 BB 在 {0} 号 · 你到 BB 前打 {1}':'开场 BB 在 {0} 号 · 你从 BB 开始，首圈按整圈计',start.bb+1,handCount(start.hands));
+ if(!dead)return bb;
+ return '<b>'+T('首手 BTN {0} 号（空位） → 下一手 BTN {1} 号',button+1,first+1)+'</b><br>'+bb
+}
+// Actual seating is always the session start. The table clock affects
+// the planned finish and rebuy window, never the player's duration.
+let late=null;
+const minuteGap=(a,b)=>(ms(b)-ms(a))/60000;
+const lateChoices=[10,15,30,60];
+function lateTimes(){
+ const start=late.at;
+ return {start,tableStart:shift(start,-late.minutes)}
+}
+function lateControls(){
+ const {start,tableStart}=lateTimes();
+ const custom=!lateChoices.includes(late.minutes);
+ return `<div class="lateClock">
+ <div class="spread"><small>${T('已开场（分钟）')}</small>${btn(T('开场 {0} · 入座 {1} ›',tableStart.slice(11),start.slice(11)),'lateEdit','sub')}</div>
+ ${seg('elapsed',custom?'custom':late.minutes,[...lateChoices.map(n=>[n,n]),['custom',custom?late.minutes+' ✎':T('自填')]],'lateChoices')}</div>`
+}
+function lateEditor(){
+ const {start}=lateTimes();
+ sheet(T('晚到入座'),`${input('seatedAt',T('入座时间 · 台北'),start,'datetime-local')}
+ ${input('elapsedMins',T('入座时已开场几分钟'),late.minutes,'number','max="179"')}
+ <small id="clockPreview"></small>${btn(T('保存'),'lateSave','primary')}`);
+ const update=()=>{
+   const n=$('elapsedMins').valueAsNumber,s=$('seatedAt').value;
+   $('clockPreview').textContent=s&&valid(n)&&n>0&&n<180?T('牌局开场 {0} · 个人计时从入座开始',date(shift(s,-n))):T('请填 1～179 分钟')
+ };
+ $('elapsedMins').oninput=$('seatedAt').oninput=update;update()
+}
+function lateHint(seats,entry){
+ const {seat,position,mode,opening}=entry;
+ if(!position)return `<div class="openingHint">${T('点入座时的 BTN 判断位置，跳过则只记时间和座号。')}</div>`;
+ const special=mode!=='direct';
+ const desc=T('我在 {0} 号 · {1}',seat+1,position);
+ let hint=openingHint(seats,opening);
+ if(mode==='wait')hint=opening?
+   T('首手 CO · BTN {0} 号 · 到 BB 前打 {1}',opening.button+1,handCount(opening.hands)):
+   T('当前人数没有 CO，拿牌后请设置首手 BTN。');
+ return `<div class="arrivalHint">
+   <div class="spread"><b>${desc}</b>${special?seg('post',mode,[['wait',T('等到 CO')],['post',T('补 SB + BB')]],'seg lateMode'):''}</div>
+   <div class="openingHint">${hint}</div>
+ </div>`
+}
+function arrivalText(d){
+ const a=d.arrival,mins=minuteGap(a.tableStart,d.start);
+ if(a.button==null)return T('晚到 {0} 分钟',mins)+' · '+I18n.seat(a.seat+1);
+ const mode=a.mode==='wait'?T('等到 CO'):a.mode==='post'?T('补 SB + BB'):T('直接入局');
+ const btnInfo=T(' · 入座 BTN {0} 号',a.button+1);
+ return T('晚到 {0} 分钟',mins)+' · '+T('我在 {0} 号 · {1}',a.seat+1,a.position||T('未设'))+btnInfo+' · '+mode
+}
+function arrivalSummary(d){
+ if(!d.arrival)return '';
+ return `<div class="arrivalSummary"><b>${T('开场 {0} · 入座 {1}',date(d.arrival.tableStart),date(d.start))}</b><small>${esc(arrivalText(d))}</small></div>`
+}
+function setupTable(){
+ const {seats,button}=plan,me=meIndex(seats),first=TS.opening(seats,button);
+ const help=planTool==='people'?T('点座位安排玩家，长按选人'):planTool==='me'?T('点你坐的位置'):planTool==='btn'?T(late?'点入座时的 BTN':'点第一手的 BTN，空位也可以'):T('点座位切换空位和有人');
+ return `<div class="spread hbLaunchRow"><div class="row"><h2>${T('开桌')}</h2>${HandBook.entry()}</div>${seg('timing',late?'late':'normal',[['normal',T('准时')],['late',T('晚到入座')]],'seg lateMode')}</div>
+ ${late?lateControls():''}
+ <div class="spread setupLabel"><b>${T('起始人数')}</b><small>${T('含本人 · 无需填写昵称')}</small></div>
+ ${seg('count',activeCount(seats),numbers.map(n=>[n,n]),'seatNumbers')}
+ ${felt(seats,button,true,help)}
+ ${seg('tool',planTool,[['people',T('排玩家')],['fill',T('调空位')],['me',`${T('我坐哪 ·')} ${me+1}${T('号')}`],['btn',T(late?'入座 BTN':'起始 BTN')+(first?' · '+(button+1)+T('号'):'')]],'seg seatModes')}
+ ${late?lateHint(seats,TS.lateEntry(seats,button,late.post)):`<div class="openingHint">${openingHint(seats,first)}</div>`}
+ <div class="spread setupLabel"><b>${T(late?'选择档位开桌':'选档开桌才计时')}</b>${btn(T('离桌补记 ›'),'new','sub small accent')}</div>
+ <div class="stack stakeOptions${late?' lateStakes':''}">${stakes.map(([k,title])=>{
+    const left=rules[k].mins-(late?.minutes||0);
+    if(late){
+      const time=left>0?T('剩 {0} 分钟',left):T('已结束');
+      return btn(`<b>${title}</b><span>${I18n.chips(rules[k].chips)}</span><span>${time}</span>`,'start:'+k,'outline',left<=0?'disabled':'')
+    }
+    const time=rules[k].mins+' '+T('分钟　›');
+    return btn(`<div class="spread"><b>${title}</b><span>${I18n.chips(rules[k].chips)} · ${time}</span></div>`,'start:'+k,'outline',left<=0?'disabled':'')
+ }).join('')}</div>`
+}
+function startGame(i){
+ const e=fresh(i,true),{seats,button}=plan;
+ let first=TS.opening(seats,button);
+ if(late){
+   const {start,tableStart}=lateTimes();
+   if(start>clock()||late.minutes>=rules[i].mins)throw Error(T('请核对入座时间和已过分钟数'));
+   const {opening,...entry}=TS.lateEntry(seats,button,late.post);
+   e.arrival={...entry,tableStart};first=opening;
+   e.start=start;e.end=shift(tableStart,rules[i].mins)
+ }
+ const title=`${late?'入座':'开桌'} · ${activeCount(seats)} 人 · 本人 ${meIndex(seats)+1} 号`+(button!=null?` · BTN ${button+1} 号`:'');
+ e.log.push({type:'seat',at:late?ms(e.start):Date.now(),title,seats:clone(seats),opening:first});
+ change(()=>{db.draft=e;delete db.setup});
+ Usage.note('tableStarted');
+ late=null;plan=fillPlan(activeCount(seats),meIndex(seats));planTool='people';go('table')
+}
+const initialDeal=d=>d.log.filter(e=>e.opening).at(-1)?.opening;
+// D can be advanced visually before the first BB tap. A deal never counts as a BB.
+function dealMarker(log){
+ let opening,button,no=1,seats,atDeal;
+ for(const ev of log){
+   if(ev.seats)seats=ev.seats;
+   if(ev.opening){
+     opening=ev.opening;button=opening.button;no=1;atDeal=seats
+   }else if(ev.type==='deal'){button=ev.button;no=ev.no;atDeal=seats}
+   else if(ev.type==='bb')return null;
+ }
+ if(!opening||!atDeal)return null;
+ // Lock the blinds when a hand starts, but skip new vacancies when moving D.
+ const deal=TS.dealAt(atDeal,button);
+ if(!deal||(!deal.dead&&no===1))return {button};
+ const sub=T('第 {0} 手 · SB {1} · BB {2}',no,deal.sb+1,deal.bb+1);
+ const next=no<=(opening.hands||opening.n)?TS.dealAt(seats,button)?.first:null;
+ return {button,no,sub,next}
+}
+function sizeFor(d){
+ const n=activeCount(TS.tableAt(d.log));
+ return d.wheel?.active===n&&numbers.includes(d.wheel?.n)?d.wheel.n:Math.max(2,n)
+}
+function counter(d,o){
+ const first=initialDeal(d),initial=!o.taps,partial=initial&&first&&first.hands>0;
+ const label=partial?`${T('我到 BB 了 · 记')} ${handCount(first.hands)}`:initial&&!first?T('我到 BB 了 · 记起点'):T('我到 BB 了 · 完成一圈');
+ const info=initial?(partial?T(d.arrival?.mode==='wait'?'从首手开始计，跳过的牌不计':'按开场座位计算，不含当前 BB'):first?T('开场已在 BB，下次到 BB 时点一次'):T('可先点座位补设起始 BTN')):`${T('已记')} ${handCount(+o.hands.toFixed(1))}`+(o.full?' · '+(I18n.en&&o.full===1?'1 orbit':o.full+` ${T('个整圈')}`):` ${T('· 开场首段')}`)+(o.hph&&o.mins>=3?' · '+o.hph.toFixed(1)+` ${T('手/时')}`:'');
+ const left=initial&&(!first||partial)?`<div class="openingCount"><small>${T(d.arrival?'首手 BTN':'起始 BTN')}</small><b>${first?(first.button+1)+` ${T('号')}`:T('未设')}</b></div>`:
+ `<div class="wheelFrame"><small>${T('本圈人数')}</small><div id="wheel" role="group" aria-label="${T('本圈人数，左右滑动')}">${numbers.map(n=>btn(n,'roll:'+n,n===sizeFor(d)?'centered':'',`aria-label="${n} ${T('人')}"`)).join('')}</div></div>`;
+ return `<div class="counterRow">${left}${btn(label,'bb','primary')}</div>
+ <div class="spread counterInfo"><small>${info}</small>${o.laps.length?btn(T('校正上段'),'fix','sub small accent'):initial?btn(T('设置 BTN'),'opening','sub small accent'):`<small>${T('滑动调整人数')}</small>`}</div>`
+}
+function mountWheel(){
+ const w=$('wheel');if(!w)return;
+ const d=draft(),buttons=[...w.children],step=buttons[1].offsetLeft-buttons[0].offsetLeft;
+ const position=()=>Math.min(10,Math.max(2,2+Math.round(w.scrollLeft/step)));
+ let last=sizeFor(d),timer;
+ const highlight=()=>{
+   last=position();
+   buttons.forEach((b,i)=>{b.classList.toggle('centered',i+2===last);b.setAttribute('aria-pressed',String(i+2===last))})
+ };
+ function remember(){
+   if(!w.isConnected||d!==draft()||decision.open)return;
+   const n=position();
+   if(n!==sizeFor(d))try{change(()=>d.wheel={active:activeCount(seated()),n})}catch(e){toast(T(e.message))}
+ }
+ w.setCount=n=>{w.scrollLeft=(n-2)*step;highlight();remember()};
+ w.readCount=position;
+ w.scrollLeft=(last-2)*step;highlight();
+ w.addEventListener('scroll',()=>{highlight();clearTimeout(timer);timer=setTimeout(remember,160)},{passive:true});
+ w.onwheel=ev=>{if(Math.abs(ev.deltaY)>Math.abs(ev.deltaX)){ev.preventDefault();w.setCount(Math.max(2,Math.min(10,last+Math.sign(ev.deltaY))))}};
+ w.onkeydown=ev=>{if(['ArrowLeft','ArrowRight'].includes(ev.key)){ev.preventDefault();w.setCount(Math.max(2,Math.min(10,last+(ev.key==='ArrowLeft'?-1:1))))}}
+}
+function openingSheet(){
+ const seats=seated();
+ sheet(T(draft().arrival?'首手 BTN':'起始 BTN'),`<small>${T('首手从 BTN 顺时针下一位在座玩家开始发牌。BTN 在空位时，下一手才移到这位玩家。你在')} ${meIndex(seats)+1} ${T('号。')}</small>
+ <div class="two">${seats.map((s,j)=>btn(`${j+1} ${T('号 ·')} ${esc(seatName(s))}`,'openBtn:'+j,initialDeal(draft())?.button===j?'on':'')).join('')}</div>`)
+}
+async function logBlind(d){
+ const prev=d.log.filter(x=>x.type==='bb').at(-1),first=initialDeal(d),at=Date.now();
+ const partial=!prev&&first?.hands>0;
+ const hands=partial?first.hands:!prev&&!first?null:($('wheel')?.readCount()??sizeFor(d));
+ if(prev&&at-prev.at<180000&&!await ask(T('确认完成一圈？'),`${T('距上次 BB 不足 3 分钟，本圈将计')} ${hands} ${T('手。')}`,T('记录这一圈')))return;
+ const title=hands==null?'BB · 起点':partial?'BB · 开场首段':'BB · 完成一圈';
+ change(()=>{
+   if(hands&&!partial)d.wheel={active:activeCount(seated()),n:hands};
+   d.log.push({type:'bb',at,title,hands,partial})
+ });go('table')
+}
+function logLabel(ev){
+ return esc(logTitle(ev))+(ev.type==='bb'&&ev.hands?` · ${ev.corrected?`${T('校正为')} `:''}${handCount(ev.hands)}`:'')
+}
+function table(){
+ const d=draft();if(!d)return setupTable();
+ const seats=seated(),o=TS.orbits(d.log);
+ const count=t=>seats.filter(s=>s.type===t).length;
+ const marker=dealMarker(d.log);
+ const advance=marker?.next!=null?btn(T('下一手 · BTN {0} 号 ›',marker.next+1),'nextDeal','nextDeal'):'';
+ const text=o.taps?`${T('已记')} ${handCount(+o.hands.toFixed(1))}`:marker?.sub||T('长按座位选玩家');
+ return `<div class="spread tableTitle hbLaunchRow"><div class="row"><h2>${fmt(d.stake)} ${T('限时')}</h2>${HandBook.entry()}</div><span class="pill">${T('●　进行中')}</span></div>
+ <div class="spread"><small>${T('限时桌　·')}　${d.start.slice(11)} ${T(d.arrival?'入座':'开场')}</small>${btn(`${T('预计')} `+d.end.slice(11)+` ${T('结束 ›')}`,'planned','sub small')}</div>
+ ${d.arrival?`<small class="arrivalLive">${esc(arrivalText(d))}</small>`:''}
+ ${felt(seats,marker?.button,false,text,advance)}
+ <div class="tableCounts"><span>${T('常客')} <b>${count('reg')}</b></span><span>${T('娱乐')} <b>${count('fun')}</b></span><span>${T('未分类')} <b>${count('unknown')}</b></span><span>${T('空位')} <b>${count('out')}</b></span></div>
+ <div class="stack liveTools">
+ <div class="two">${btn('Rebuy · '+d.rebuys.length+` ${T('组')}`,'livebuy',d.rebuys.length?'rebuyCount':'')}${btn(T('结束并结算'),'settle','primary')}</div>
+ ${trackingPanel(d,o)}
+ <div class="spread"><h3>${T('现场记录')}</h3>${d.log.length>1?btn(T('撤回最后一条'),'undo','sub'):''}</div>
+ ${d.log.slice().reverse().map(ev=>`<small>${clock(ev.at).slice(11)}　${logLabel(ev)}</small>`).join('')}
+ ${btn(T('放弃本场草稿'),'discard','sub neg')}</div>`
+}
+function seatSheet(i){
+ seatNo=i;const s=seated()[i];
+ sheet(`${i+1} ${T('号 ·')} ${seatName(s)}`,`${personAt(s)?btn(`${T('编辑笔记 ·')} `+esc(personAt(s).name),'person:'+s.playerId,'outline accent'):''}<div class="three">${btn(T('我坐这里'),'set:me')}${btn(T('换座'),'swap')}${btn(T('设为空位'),'set:out')}${btn(T('有人 · 匿名'),'set:anon')}${btn(T('娱乐'),'set:fun')}${btn(T('待观察'),'set:unknown')}${draft()?btn(s.type==='away'?T('回座'):T('暂离'),'set:away'):''}${!draft()||!TS.orbits(draft().log).taps?btn(T(!draft()&&late?'入座 BTN':draft()?.arrival?'首手 BTN':'起始 BTN'),'openBtn:'+i):''}</div>
+ <div class="row"><input id="nickname" placeholder="${T('可选，输入昵称或搜索玩家')}" maxlength="32"></div><div class="two">${btn(T('常客入座'),'set:reg','primary')}${btn(T('娱乐入座'),'set:guest','outline')}</div>
+ <b>${T('从玩家库入座')}</b><div class="row wrap" id="seatPlayers">${db.players.map(p=>btn(`<i style="color:${tones[p.tone]}">●</i> ${esc(p.name)} · ${T(classes[p.type])}`,'player:'+p.id,'smallbtn')).join('')||`<small>${T('尚无玩家档案')}</small>`}</div><small>${T('留空可匿名入座。已在桌的玩家将与目标座位交换。')}</small>`)
+}
+
+
+// The same picker links a profile to a hand snapshot or to the current table.
+// Seat data only changes after a profile is tapped or a new one is saved.
+function openSeatPool(i,seats,assign){
+ const s=seats[i],current=personAt(s),taken=new Map();
+ seats.forEach((seat,j)=>{if(seat.playerId)taken.set(seat.playerId,j)});
+ const action=(key,text,cls='',more='')=>`<button type="button" data-pool="${key}" class="${cls}" ${more}>${text}</button>`;
+ const title=I18n.seat(i+1)+' · '+T('从玩家库入座');
+ sheet(title,`<div id="seatPool">
+   <div class="stack" id="poolPicker">
+    ${current||s.name?`<div class="spread poolCurrent"><b>${esc(current?.name||s.name)}</b>${action('anon',T('改为匿名'),'sub small')}</div>`:''}
+    <div class="row poolSearch"><input type="search" maxlength="32" id="poolQuery" aria-label="${T('搜索昵称或标签')}" placeholder="${T('搜索昵称或标签')}">
+     ${action('new','＋ '+T('新建玩家'),'hbLaunch smallbtn')}</div>
+    <div class="poolList" id="poolList"></div>
+   </div>
+   <div id="poolCreate" class="stack" hidden>
+    <div class="spread">${action('back','‹ '+T('玩家库'),'sub small accent')}<b>${T('新建玩家')}</b></div>
+    ${input('poolName',T('昵称'),'','text',`maxlength="32" placeholder="${T('牌桌上用的名字')}"`)}
+    ${profileOptions({type:'unknown',tone:1})}
+    ${action('save',T('新建并入座'),'primary full')}
+   </div>
+ </div>`);
+ const query=$('poolQuery'),name=$('poolName');
+ const people=db.players.slice().sort((a,b)=>Number(taken.has(a.id))-Number(taken.has(b.id))||a.name.localeCompare(b.name,'zh'));
+ function showMatches(){
+   const key=playerNameKey(query.value);
+   $('poolList').innerHTML=people.filter(p=>!key||playerNameKey([p.name,p.tags,displayTags(p.tags),T(classes[p.type])].join(' ')).includes(key)).map(p=>{
+     const at=taken.get(p.id);
+     const desc=[T(classes[p.type]),displayTags(p.tags)].filter(Boolean).join(' · ');
+     return action('pick:'+p.id,`${avatar(p)}<span class="grow"><b>${esc(p.name)}</b><small>${esc(desc)}</small></span>
+      <small>${at==null?'＋':at===i?'✓':I18n.seat(at+1)}</small>`,'row poolEntry',at==null?'':'disabled')
+   }).join('')||`<div class="empty">${T(db.players.length?'没有匹配的玩家':'尚无玩家档案')}</div>`
+ }
+ showMatches();query.oninput=showMatches;
+ $('seatPool').onclick=e=>{
+   const control=e.target.closest('[data-pool]');
+   if(!control||control.disabled)return;
+   const [k,id]=control.dataset.pool.split(':');
+   $('err').textContent='';
+   if(k==='new'||k==='back'){
+     $('poolPicker').hidden=k==='new';$('poolCreate').hidden=k!=='new';
+     modal.scrollTop=0;
+     if(k==='new'){
+       name.value=query.value.trim()||(!current&&s.name)||'';
+       name.focus()
+     }
+     return
+   }
+   try{
+     let p=null;
+     if(k==='save'){
+       const values=profileValues(name.value);
+       p={...newProfile(values.name,values.type),...values,handNotes:[]}
+     }else if(k==='pick'){
+       p=personById(id);
+       if(!p||taken.has(p.id))throw Error(T('这位玩家已在其他座位'))
+     }else if(k!=='anon')return;
+     assign(p);
+     modal.close()
+   }catch(err){toast(err.message)}
+ }
+}
+function holdSeat(el){
+ const i=Number(el.dataset.do.split(':').pop());
+ if(el.closest('.hbTable'))return HandBook.pickPlayer(i);
+ const seats=seated();
+ if(seats[i].type==='me')return seatSheet(i);
+ openSeatPool(i,seats,p=>{
+   seatNo=i;
+   setSeat(p?.type||'anon',p?.name||'',p)
+ })
+}
+// A held pointer can release over a newly opened bottom sheet. Ignore that
+// compatibility click, but never swallow the user's next tap or keyboard click.
+(()=>{
+ let press=null,suppress=false;
+ function cancel(){
+   if(press)clearTimeout(press.timer);
+   press=null
+ }
+ function open(el){
+   cancel();
+   if(!el.isConnected||document.querySelector('dialog[open]'))return;
+   suppress=true;
+   try{holdSeat(el)}catch(err){toast(err.message)}
+ }
+ document.addEventListener('pointerdown',e=>{
+   cancel();
+   if(!e.isPrimary)return;
+   suppress=false;
+   const el=e.target.closest('.felt button.seat');
+   if(!el||e.button!==0)return;
+   press={id:e.pointerId,x:e.clientX,y:e.clientY,timer:setTimeout(()=>open(el),480)}
+ },true);
+ document.addEventListener('pointermove',e=>{
+   if(press&&e.pointerId===press.id&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>10){
+     cancel();suppress=true
+   }
+ },true);
+ for(const event of ['pointercancel','pointerup','scroll'])document.addEventListener(event,cancel,true);
+ window.addEventListener('blur',cancel);
+ root.addEventListener('contextmenu',e=>{
+   const el=e.target.closest('.felt button.seat');
+   if(!el)return;
+   e.preventDefault();
+   if(e.button===2&&e.pointerType!=='touch')open(el)
+ });
+ document.addEventListener('click',e=>{
+   if(!suppress||!e.detail)return;
+   suppress=false;e.preventDefault();e.stopImmediatePropagation()
+ },true)
+})();
+
+function setSeat(type,name='',profile=null){
+ const seats=clone(seated()),i=seatNo;
+ 
+ const player=profile||(name?(personByName(name)||newProfile(name,type)):null);
+ if(player)type=player.type;
+ const j=seats.findIndex(s=>type==='me'?s.type==='me':player&&s.playerId===player.id);
+ if(j>=0&&j!==i)return swapSeats(j);
+ if(seats[i].type==='me'&&type!=='me')throw Error(T('请先把本人移到另一个座位'));
+ if(type==='away'){
+  const p=seats[i];
+  if(p.type==='out')throw Error(T('这里已经是空位'));
+  seats[i]=p.type==='away'?{...p,type:p.before||'unknown'}:{...p,type:'away',before:p.type}
+ }else seats[i]=type==='anon'?anonymous():{type,name:player?.name||name,playerId:player?.id};
+ if(!draft())return savePlan({...plan,seats},player);
+ change(()=>{if(player&&!personById(player.id))db.players.push(player);draft().log.push({type:'seat',seats,at:Date.now(),title:`${i+1} 号 · ${storedSeatName(seats[i])}`})});go('table')
+}
+function swapSeats(j){
+ const seats=clone(seated()),i=seatNo;
+ [seats[i],seats[j]]=[seats[j],seats[i]];
+ if(!draft())return savePlan({...plan,seats});
+ logEvent({type:'seat',seats,title:`${i+1} 号与 ${j+1} 号换座`})
+}
+
+function rivals(h){return h.opponents||[{cards:h.villain,playerId:h.playerId}]}
+const streetName=n=>T(['翻前','','','翻牌','转牌','河牌'][n]);
+const poolName=i=>i?T('边池 {0}',i):T('主池');
+function potTable(pots,people,dead,cost){
+ const rows=TS.playerEV(pots,dead);
+ // For manually specified pots, report gross payouts if equal matched layers
+ // don't explain Hero's entered cost. Do not guess opponents' net costs.
+ const netKnown=dead>=0&&dead<pots[0].amount&&Math.abs(rows[0].paid-cost)<1e-7&&
+   rows.every(r=>r.cells.every(c=>!c||Number.isInteger(c.contribution)));
+ const sameStreet=pots.every(p=>p.boardCount===pots[0].boardCount);
+ const table=net=>`<div class="evGrid"><table><thead><tr><th>${T('玩家')}</th>
+    ${pots.map((p,i)=>`<th>${poolName(i)}${sameStreet?'':`<small>${streetName(p.boardCount)}</small>`}<small>${fmt(p.amount)}</small></th>`).join('')}
+    ${pots.length>1?`<th>${T('合计')}</th>`:''}</tr></thead>
+    <tbody>${rows.map((r,i)=>`<tr><th>${esc(people[i])}</th>
+    ${r.cells.map(c=>c?`<td>${net?amt(Math.round(c.net)||0):fmt(c.payout)}<small>${equityPct(c.share)}</small></td>`:
+      `<td class="dim" aria-label="${T('不参与')}">—</td>`).join('')}
+    ${pots.length>1?`<td>${net?amt(Math.round(r.net)||0):fmt(r.expected)}</td>`:''}</tr>`).join('')}</tbody></table></div>`;
+ const skip=rows[0].cells.filter(c=>!c).length;
+ return `<div class="evByPot"><div class="spread wrap"><b>${T(netKnown?'各家净 EV · 码':'预期分回 · 码')}</b>
+   <small>${sameStreet?streetName(pots[0].boardCount):''}</small></div>
+   ${table(netKnown)}
+   ${skip?`<small>${T('我不参与')} · ${pots.map((p,i)=>rows[0].cells[i]?'':poolName(i)).filter(Boolean).join('、')}</small>`:''}
+   ${netKnown?`<details><summary>${T('预期分回 · 码')}</summary>${table(false)}</details>`:`<small>${T('手填金额无法还原各家成本，仅列预期分回。')}</small>`}</div>`
+}
+function poolRows(h){
+ if(!h.pots&&!h.chipNotes?.autoSplit)return '';
+ const players=rivals(h),people=[T('我'),...players.map((x,i)=>personById(x.playerId)?.name||T('对手')+' '+(i+1))];
+ const pots=h.pots||[{amount:h.pot,eligible:people.map((_,i)=>i),boardCount:TS.cards(h.board||'').length,
+   equities:[h.eq,...players.map(p=>p.eq)]}];
+ if(!h.pots&&pots[0].equities.some(eq=>!Number.isFinite(eq)))return '';
+ return potTable(pots,people,h.chipNotes?.dead??0,h.cost)
+}
+function handFaces(cards){
+ try{
+   return TS.cards(cards).map(c=>`<span class="cardText ${Odds.suitClass(c)}" aria-label="${H.notation(c)}">${Odds.face(c)}</span>`).join(' ')
+ }catch{return esc(cards)}
+}
+const equityPct=eq=>(eq*100).toFixed(2)+'%';
+// Older multiway records store Hero's equity only. Reconstruct opponent
+// shares from the saved cards without changing the ledger or Hero's result.
+async function fillSeatEquity(id,h,opponents){
+ const row=$(id);
+ if(!row)return;
+ try{
+   const players=[h.hero,...opponents.map(o=>o.cards)].map(s=>({cards:TS.cards(s)}));
+   if(players.some(r=>r.cards.length!==2))return;
+   const x=await H.calculate(players,TS.cards(h.board||''),10000,()=>{if(!row.isConnected)throw Error()});
+   if(!row.isConnected||!x.exact||Math.abs(x.results[0].eq-h.eq)>.0001)return;
+   row.querySelectorAll('.seatEquity').forEach((node,j)=>{if(j)node.textContent=equityPct(x.results[j].eq)})
+ }catch{/* Old notes may lack complete cards. Leave the missing values blank. */}
+}
+function handRows(e,context=''){
+ return (e.hands||[]).map((h,i)=>{
+   const opponents=rivals(h),res=TS.handResult(h,e.stake);
+   const commands=context?btn(icon('pencil')+T('编辑'),`editHand:${context}:${i}:${e.id}`,'sub editEV',`aria-label="${T('编辑此手')}"`)+
+     btn(icon('trash')+T('删除此手'),`dropHand:${context}:${i}:${e.id}`,'sub removeEV'):'';
+   const total=opponents.length+1,id='equity-'+uid();
+   const seat=(name,cards,eq,j=0)=>{
+     const stack=h.chipNotes?.stacks[j],invested=h.chipNotes?.invested[j];
+     return `<div class="showSeat"><small>${esc(name)}</small><span class="hole">${handFaces(cards)}</span><b class="seatEquity">${Number.isFinite(eq)?equityPct(eq):'—'}</b>
+       ${stack!=null?`<small class="blue">${T('码量')} ${fmt(stack)}</small>`:''}
+       ${invested!=null&&!h.chipNotes.autoSplit?`<small>${T('投入')} ${fmt(invested)}</small>`:''}</div>`
+   };
+   const vs=opponents.map((r,j)=>seat(personById(r.playerId)?.name||T('对手')+' '+(j+1),r.cards,total===2?1-h.eq:r.eq,j+1)).join('');
+   if(total>2&&opponents.some(o=>!Number.isFinite(o.eq)))queueMicrotask(()=>fillSeatEquity(id,h,opponents));
+   return `<article class="handRead showdown">
+    <div class="row evHandHead"><div class="spread showHead"><b>${e.hands.length>1?'#'+(i+1)+' · ':''}${h.pots?T('主池'):esc(T(h.street))} · ${total} ${T('人')}</b><span>${T('可争底池')} <b class="blue">${fmt(h.pot)}</b> ${T('码')}</span></div>${commands}</div>
+    <div class="showSeats" id="${id}" style="--players:${Math.min(total,4)}">${seat(T('我'),h.hero,h.pots?.[0].equities[0]??h.eq)}${vs}</div>
+    ${h.board?`<div class="showBoard"><small>${T('公共牌')}</small><span class="hole">${handFaces(h.board)}</span></div>`:''}
+    ${poolRows(h)}
+    <div class="three showResult">${stat(T('实际净码'),amt(res.actualNet))}${stat(T('预期净码'),signed(res.expectedNet))}${stat(T('调整码量'),`<span class="orange">${signed(res.chips)}</span>`)}</div>
+    <details class="handMath"><summary class="fold"><span>${T('底池明细')}</span>${res.delta==null?'':`<b class="orange">${T('EV 调整')} ${evMoney(res.delta)} ${T('元')}</b>`}</summary>
+     <div class="two">${stat(T('本人净投入'),fmt(h.cost))}${stat(T(h.pots?'加权权益':'我的权益'),equityPct(h.eq))}${stat(T('实际分回'),fmt(h.got))}${stat(T('预期分回'),fmt(res.expected))}</div>
+     ${h.chipNotes?.dead?`<small>${T('额外死钱')} ${fmt(h.chipNotes.dead)} ${T('码')}</small>`:''}
+     <p>${T('预期分回按完整权益计算。调整码量等于预期分回减去实际分回。')}</p>
+     ${res.delta==null?'':`<p>${T('每 {0} 码折 {1} 元，仅用于估算 EV。',fmt(rules[e.stake].chips),fmt(rules[e.stake].buy))}</p>`}
+    </details>
+    ${h.note?`<p class="showNote">${esc(h.note)}</p>`:''}
+    </article>`
+ }).join('')
+}
+function pairedRunLog(e,index){
+ const h=e.hands[index];
+ // Live hands have a paired log entry. Backfilled hands can have none.
+ // Match by occurrence as older imports can share a timestamp.
+ if(h.at!=null&&e.log?.length){
+   const ordinal=e.hands.slice(0,index).filter(x=>x.at===h.at).length;
+   let seen=0;
+   const logIndex=e.log.findIndex(x=>x.type==='hand'&&x.at===h.at&&seen++===ordinal);
+   return logIndex
+ }
+ return -1
+}
+function removeEVHand(e,index){
+ const logIndex=pairedRunLog(e,index);
+ if(logIndex>=0)e.log.splice(logIndex,1);
+ e.hands.splice(index,1)
+}
+const runTarget=(context,id)=>context==='saved'?db.events.find(e=>e.id===id&&e.kind==='cash'):
+  context==='live'?draft():context==='form'?working:null;
+async function dropHand(context,index,id){
+ const target=()=>runTarget(context,id);
+ const e=target(),h=e?.hands?.[index];
+ if(!h||e.id!==id||decision.open)return;
+ const pending=context==='form'&&!sessionOrigin.storedHands.has(h);
+ const saved=()=>context!=='form'?target():mode==='live'?draft():db.events.find(x=>x.id===id&&x.kind==='cash');
+ const stored=pending?null:saved();
+ const cards=[h.hero,...rivals(h).map(o=>o.cards)];
+ const preview=`<div class="handRead evDeletePreview">${cards.map(c=>`<span class="hole">${handFaces(c)}</span>`).join('<small>vs</small>')}</div>`;
+ const summary=`${e.start.replace('T',' ')} · #${index+1} · ${T('可争底池')} ${fmt(h.pot)}`;
+ const isSettled=context==='saved'||context==='form'&&mode==='edit'&&!pending;
+ const impact=isSettled&&stored?TS.evSummary([{...stored,hands:[h]}]):null;
+ const effect=impact?(impact.used?T('本场 EV 变化 {0} 元，实际净利不变。',evMoney(-impact.delta)):T('仅供复盘，删除不影响总览 EV。')):'';
+ const note=pending?T('只移除这手未保存的记录。'):[effect,T('确认后立即删除，保留牌局和其他手牌。')].filter(Boolean).join('\n');
+ if(!await ask(T('删除这手 All-in EV？'),summary+'\n'+note,T('删除此手'),true,preview))return;
+ if(target()!==e||e.hands[index]!==h)return;
+ const top=modal.scrollTop,scroll=root.scrollTop;
+ const expanded=root.querySelector('.evHelp')?.open;
+ if(!pending){
+   // Only touch this hand in storage. Do not commit other pending form edits.
+   if(!stored||stored!==saved()||stored.id!==id||JSON.stringify(stored.hands?.[index])!==JSON.stringify(h))
+     throw Error(T('手牌已变动，请重新打开牌局。'));
+   change(()=>removeEVHand(stored,index))
+ }
+ if(context==='form')removeEVHand(e,index);
+ render();
+ const list=root.querySelector('.evHelp');
+ if(expanded&&list)list.open=true;
+ root.scrollTop=scroll;
+ const message=pending?T('已移除未保存的手牌'):T('已删除 1 手 All-in EV');
+ if(context==='saved'){detail(e,message);modal.scrollTop=top}
+ else toast(message)
+}
+function handSummary(e){
+ if(!e.hands?.length)return '';
+ const adj=TS.adjustment(e);
+ return `<div class="evSession"><div class="spread wrap"><b>All-in EV · ${handCount(e.hands.length)}</b>
+ ${adj.used?`<span>${T('调整后净利')} <b class="orange">${signed(e.net+adj.delta)}</b></span>`:`<small>${T('仅供复盘')}</small>`}</div></div>`
+}
+// The saved fee already includes each rebuy fee and any miscellaneous costs.
+const netAtPayout=(e,cash)=>cash-e.buy-e.rb-e.fee;
+function confirmationPreview(e,cash){
+ if(!valid(cash))return `<span class="neg">${T('实领须为非负整数')}</span>`;
+ const q=TS.cashQuote(e.stake,e.chips);
+ return `<span>${cashGap(cash-q.face)}</span><span>${T('确认后净利')} <b>${amt(netAtPayout(e,cash))}</b></span>`
+}
+function pendingCash(e){
+ return `<div class="pendingCash">
+   <div class="spread"><strong>${T('结算')} · ${fmt(e.chips)} ${T('码')}</strong><span class="gold">${T('待确认')}</span></div>
+   ${quoteSteps(TS.cashQuote(e.stake,e.chips))}
+   <div class="confirmFields">
+     ${input('actualCash',T('实领 NT$ · 可修改'),e.cash,'number',`data-id="${esc(e.id)}" aria-describedby="actualPreview"`)}
+     ${btn(T('确认实领'),'confirmCash:'+e.id,'primary')}
+   </div>
+   <div class="row confirmAdjust">${adjustButtons('actualCash',e.cash)}</div>
+   <output id="actualPreview" for="actualCash">${confirmationPreview(e,e.cash)}</output>
+ </div>`
+}
+function confirmCash(e){
+ const field=$('actualCash');
+ if(!modal.open||!field||!e?.cashEstimated||e.kind!=='cash'||field.dataset.id!==e.id)return;
+ const cash=field.valueAsNumber;
+ if(!valid(cash)){field.focus();return}
+ change(()=>{
+   e.cash=cash;e.net=netAtPayout(e,cash);
+   delete e.cashEstimated;
+   
+ });
+ modal.close();render();toast(T('已确认实领 {0} 元',fmt(cash)))
+}
+function settlementCheck(e){
+ const check=TS.payoutDetail(e);
+ if(!check)return '';
+ const {face,estimate,gap,difference}=check;
+ if(e.chips===0&&e.cash===0)return `<small>${T('结算')} 0 ${T('码')} · ${T('打光')}</small>`;
+ if(e.cashEstimated)return pendingCash(e);
+ const label=difference===null?T('码面值')+' '+moneyValue(face)
+   :difference===0?T('与预估一致'):T(difference>0?'比预估多 {0} 元':'比预估少 {0} 元',fmt(Math.abs(difference)));
+ return `<details class="payCheck">
+   <summary class="fold"><span>${T('结算')} <strong class="blue">${fmt(e.chips)}</strong> ${T('码')}${e.payoutException?` <em class="outlier">${T('特例')}</em>`:''}</span><b>${label}</b></summary>
+   ${estimate===null?'':quoteSteps(TS.cashQuote(e.stake,e.chips))}
+   <div class="two">
+    ${stat(T('实领 − 码面值'),(gap>0?'+':'')+moneyValue(gap))}
+    ${difference===null?'':stat(T('实领 − 预估'),signed(difference))}
+   </div>
+   <p>${T('本场净利')}　${fmt(e.cash)} − ${fmt(e.buy+e.rb)} − ${fmt(TS.adminFee(e))}${TS.miscFee(e)?' − '+fmt(TS.miscFee(e)):''} = ${signed(e.net)}</p>
+   ${e.chips>0&&difference!=null?`<div class="spread exceptionRow"><small>${T('特例只从估算统计中排除，盈亏照常计入。')}</small>${btn(T(e.payoutException?'恢复常规':'标为特例'),'outlier:'+e.id,'smallbtn')}</div>`:''}
+ </details>`
+}
+const H=Holdem;
+let runout,picking,linkIndex;
+function editRun(context,index,id){
+ const e=runTarget(context,id),h=e?.hands?.[index];
+ if(!h||e.id!==id||decision.open)return;
+ const edit={context,index,id,original:JSON.stringify(h),top:modal.scrollTop,actual:$('actualCash')?.value,
+   pending:context==='form'&&!sessionOrigin.storedHands.has(h)};
+ handSheet(context==='saved'?e:null,edit)
+}
+function returnFromRun(edit,notice=''){
+ const e=runTarget(edit.context,edit.id);
+ if(!e||edit.context!=='saved'){
+   modal.close();if(notice)toast(notice);return
+ }
+ detail(e,notice);
+ if(edit.actual!=null&&$('actualCash')){
+   $('actualCash').value=edit.actual;
+   $('actualCash').dispatchEvent(new Event('input',{bubbles:true}))
+ }
+ modal.scrollTop=edit.top;
+ const card=modal.querySelectorAll('.showdown')[edit.index];
+ if(card&&notice){
+   const status=modal.querySelector('.runNotice');
+   if(status)card.before(status);
+   const top=card.getBoundingClientRect().top-modal.getBoundingClientRect().top;
+   if(top<36||top+card.offsetHeight>modal.clientHeight)modal.scrollTop+=top-44
+ }
+}
+function runValues(){
+ const s=runout;
+ return JSON.stringify([s.rows.map(r=>[r.cards,r.playerId||'',r.stack||'']),s.dead,s.board,s.sides,s.mainStreet,!!s.split,
+   ...['pot','cost','got','handnote'].map(k=>$(k).value)])
+}
+function handSheet(saved,edit=null){
+ const session=saved||(page==='form'?working:draft()),h=edit?session.hands[edit.index]:null;
+ const read=c=>{try{return TS.cards(c||'')}catch{return []}};
+ const board=read(h?.board),layers=h?.pots;
+ const rows=h?[{cards:read(h.hero)},...rivals(h).map(o=>({cards:read(o.cards),playerId:o.playerId||''}))]:[{cards:[]},{cards:[]}];
+ const sides=(layers||[]).slice(1).map(p=>({eligible:p.eligible.slice(),amount:String(p.amount),street:p.boardCount===board.length?null:p.boardCount}));
+ rows.forEach((r,i)=>{
+   r.stack=String(h?.chipNotes?.stacks[i]??'');
+   r.invested=String(h?.chipNotes?.invested[i]??'')
+ });
+ runout={rows,board,seats:TS.tableAt(session?.log||[]),version:0,edit,sides,stake:session?.stake,dead:String(h?.chipNotes?.dead??''),
+   manual:h&&rows.every(r=>+r.stack>0)?(h.chipNotes?.autoSplit==null?'legacy':!h.chipNotes.autoSplit):false,
+   mainStreet:layers&&layers[0].boardCount!==board.length?layers[0].boardCount:null};
+ Usage.begin('equity');
+ sheet(edit?T('编辑跑马')+' · #'+(edit.index+1):'All-in EV',`<div class="stack runBody">
+ ${edit?`<small class="accent">${T(edit.pending?'随牌局一起保存':'只更新此手，实际净利不变。')}</small>`:saved?`<small>${date(saved.start)} · ${saved.stake} ${T('限时 · 保留原场次金额和时间')}</small>`:''}
+ <div class="spread runIntro"><small>${T('只选 All-in 时已发的牌')}</small>${btn(T('打开算牌 ›'),'odds:hand','sub small accent')}</div>
+ <div id="runCards"></div>
+ <div id="splitPreview"></div>
+ <div id="runEquity" aria-live="polite"></div>
+ <div class="potEntry">${input('pot','<span id="potLabel"></span>',layers?.[0].amount??h?.pot??'')}${btn(T('＋ 边池'),'sideAdd','outline smallbtn accent','id="sideAdd"')}</div>
+ <div id="potLayers"></div>
+ <div class="two"><div id="matchedCost" hidden></div>${input('cost',T('本人净投入'),h?.cost??'')}${input('got','<span id="gotLabel"></span>',h?.got??'')}</div>
+ <div id="playerResults"></div>
+ <div id="runQuote" role="status" hidden></div>
+ ${input('handnote',T('位置与备注 · 可选'),h?.note||'','text')}
+ <small>${T('请扣除未跟注退回的码量。未知底牌可记在牌局备注。')}</small></div>
+ ${btn(T(edit?'保存修改':'计算权益并记录'),'equity','primary',`id="compute" data-session="${saved?.id||''}" disabled`)}`);
+ drawRun();runout.initial=runValues();previewEquity()
+}
+function runName(i){
+ return i?personById(runout.rows[i].playerId)?.name||T('对手')+' '+i:T('我')
+}
+function chipField(k,i,value,title){
+ const label=i===''?title:runName(i)+' '+title;
+ return `<label class="quickChips"><span>${title}</span>
+  <input id="${k}${i}" type="number" min="0" step="1" inputmode="numeric" data-chip="${k}" data-seat="${i}" aria-label="${esc(label)} · ${T('选填')}" placeholder="${T('选填')}" value="${esc(value)}"></label>`
+}
+function chipNotes(){
+ const read=v=>v==null||v===''?null:Number(v);
+ // Preserve the optional contribution notes in 0.8.7 backups. Never use them
+ // to calculate a stack split or demand that the user enter them again.
+ const stacks=runout.rows.map(r=>read(r.stack)),invested=runout.rows.map(r=>read(r.invested)),dead=read(runout.dead);
+ return [...stacks,...invested,dead].some(v=>v!=null)?{stacks,invested,dead,autoSplit:!!runout.split}:null
+}
+function stackPlan(){
+ const s=runout,stacks=s.rows.map(r=>r.stack?Number(r.stack):null);
+ return TS.splitPots(stacks,Number(s.dead||0))
+}
+function syncStacks(redraw=false){
+ const s=runout,available=stackPlan(),plan=s.manual?null:available;
+ const before=JSON.stringify(poolLayers());
+ if(plan){
+   // Keep manual entries intact if the last stack is cleared or the user switches back.
+   if(!s.split)s.previous={pot:$('pot').value,cost:$('cost').value,mainStreet:s.mainStreet,sides:s.sides};
+   $('pot').value=plan.pots[0].amount;$('cost').value=plan.cost;
+   s.sides=plan.pots.slice(1).map((p,i)=>({eligible:p.eligible,amount:String(p.amount),
+      street:i===plan.pots.length-2?null:s.sides[i]?.street??null}));
+   if(!s.sides.length)s.mainStreet=null
+ }else if(s.split){
+   const old=s.previous;
+   $('pot').value=old.pot;$('cost').value=old.cost;
+   s.mainStreet=old.mainStreet;s.sides=old.sides;
+   if(s.mainStreet>=s.board.length)s.mainStreet=null;
+   for(const p of s.sides)if(p.street>=s.board.length)p.street=null;
+   s.previous=null
+ }
+ s.split=plan;
+ $('cost').readOnly=!!plan;
+ $('cost').closest('label').hidden=!!plan;
+ $('matchedCost').hidden=!plan;
+ if(plan)$('matchedCost').innerHTML=`<small>${T('本人有效码量')}</small><b class="blue">${fmt(plan.cost)}</b>`;
+ $('pot').closest('.potEntry').hidden=!!plan;
+ const box=$('splitPreview');
+ if(plan){
+   const refund=plan.refund?`<small class="gold">${esc(T('退回 {0} {1} 码',runName(plan.refundSeat),fmt(plan.refund)))}</small>`:'';
+   box.innerHTML=`<div class="spread"><b class="accent">${T('自动分池')}</b>
+      ${btn(T('改为手填'),'poolMode:manual','sub')}</div>
+     <div class="splitAmounts">${plan.pots.map((p,i)=>`<span>${poolName(i)} <b class="blue">${fmt(p.amount)}</b></span>`).join('')}</div>
+     <div class="splitAmounts">${refund}${+s.dead?`<small>${T('Pot 死钱')} ${fmt(+s.dead)} · ${T('只进主池')}</small>`:''}</div>`
+ }else{
+   box.innerHTML=`<div class="spread"><small>${T(+s.dead?'手填底池须包含死钱':'填齐码量后自动分池')}</small>
+    ${available?btn(T('按码量分池'),'poolMode:auto','sub accent'):''}</div>`
+ }
+ if(redraw)return;
+ drawPools();
+ if(before!==JSON.stringify(poolLayers()))previewEquity();
+ else{showPoolShares();runQuote()}
+}
+function poolLayers(){
+ const {rows,board,sides,mainStreet}=runout;
+ return [{eligible:rows.map((_,i)=>i),boardCount:mainStreet??board.length},
+   ...sides.map(p=>({eligible:p.eligible.slice(),boardCount:p.street??board.length}))]
+}
+function drawPools(){
+ const {rows,board,sides,split}=runout,active=sides.length>0;
+ $('sideAdd').hidden=rows.length<3||sides.length>=rows.length-2;
+ $('potLabel').textContent=T(active?'主池码量 · 不含边池':rows.length>2?'底池码量 · 含本人投入':'可争总池码量 · 含本人投入，扣除未跟注退回');
+ $('gotLabel').textContent=T(active?'本人实分合计':'实际分回码量');
+ const layers=poolLayers();
+ const streetBar=(k)=>!board.length||k===sides.length?'':`<div class="lockStreet"><small>${split?poolName(k)+' ':''}${T('锁定时')}</small>
+   ${[0,3,4,5].filter(n=>n<=board.length).map(n=>btn(streetName(n),'lockPot:'+k+':'+n,n===layers[k].boardCount?'on':'')).join('')}</div>`;
+ if(split){
+   $('potLayers').innerHTML=sides.map((_,i)=>streetBar(i)).join('');
+   return
+ }
+ $('potLayers').innerHTML=active?`${streetBar(0)}
+ <small>${T('逐池填码量，点选能争该池的人。公共牌选到最后一池锁定时。')}</small>
+ ${sides.map((p,i)=>`<div class="sideBox">
+  <div class="sideTop"><b>${poolName(i+1)}${i===sides.length-1?`<small> · ${streetName(board.length)}</small>`:''}</b><input id="side${i}" type="number" inputmode="numeric" min="1" data-side="${i}" value="${esc(p.amount)}" placeholder="${T('码量')}" aria-label="${poolName(i+1)}">
+    ${btn('×','sideRemove:'+i,'sub neg',`aria-label="${T('移除边池')} ${i+1}"`)}</div>
+  <div class="poolSeats">${rows.map((r,j)=>{
+    const label=runName(j);
+    return btn(esc(label),'sideSeat:'+i+':'+j,'',`aria-pressed="${p.eligible.includes(j)}" ${layers[i].eligible.includes(j)?'':'disabled'}`)
+  }).join('')}</div>${streetBar(i+1)}<small class="poolShare" id="poolShare${i}"></small></div>`).join('')}`:'';
+}
+function mapRunRows(origins){
+ for(const p of runout.previous?.sides||runout.sides)p.eligible=origins.flatMap((old,j)=>p.eligible.includes(old)?[j]:[])
+}
+function changePool(k,i,j){
+ const s=runout,ps=s.sides;
+ if(k==='sideAdd'){
+   if(ps.length>=s.rows.length-2)return;
+   ps.push({eligible:[],amount:'',street:null})
+ }else if(k==='sideRemove'){
+   // When the last side pot goes away, do not leak later cards into the remaining pot.
+   if(i===ps.length-1)s.board=s.board.slice(0,poolLayers()[i].boardCount);
+   ps.splice(i,1);
+   if(!ps.length)s.mainStreet=null;
+   else ps.at(-1).street=null;
+   drawRun();previewEquity();return
+ }else if(k==='lockPot'){
+   const n=j===s.board.length?null:j;
+   if(i===0)s.mainStreet=n;else ps[i-1].street=n
+ }else{
+   const a=ps[i].eligible;
+   if(a.includes(j))for(const p of ps.slice(i))p.eligible=p.eligible.filter(x=>x!==j);
+   else if(poolLayers()[i].eligible.includes(j)){a.push(j);a.sort((x,y)=>x-y)}
+ }
+ drawPools();previewEquity();
+ if(k==='sideAdd')$('side'+(ps.length-1)).scrollIntoView({block:'center'})
+}
+function runNumbers(){
+ const read=id=>$(id).valueAsNumber;
+ const data={pot:read('pot'),cost:read('cost'),got:read('got')};
+ if(!valid(data.pot)||!data.pot)return null;
+ if(runout.sides.length){
+   if(!runout.result?.pots)return null;
+   data.pots=runout.result.pots.map((p,i)=>({...p,amount:runout.split?runout.split.pots[i].amount:i?read('side'+(i-1)):data.pot}));
+   if(!data.pots.every(p=>valid(p.amount)&&p.amount>0))return null;
+   const t=TS.potTotals(data.pots);data.pot=t.pot;data.eq=t.eq
+ }else data.eq=runout.result?.results[0].eq;
+ return data
+}
+function runQuote(){
+ const s=runout,box=$('runQuote');
+ $('runEquity').hidden=!!(s.result&&s.split);
+ $('playerResults').innerHTML='';
+ box.hidden=true;box.textContent='';
+ if(!s.result||(!s.sides.length&&!s.edit&&!s.split))return;
+ const d=runNumbers();
+ if(!d)return;
+ if(d.pots||s.split){
+   const pots=d.pots||[{...s.result.pots[0],amount:d.pot}];
+   $('playerResults').innerHTML=potTable(pots,s.rows.map((_,i)=>runName(i)),Number(s.dead||0),d.cost);
+ }
+ const validPayout=valid(d.got)&&d.got<=d.pot;
+ const r=TS.handResult(d,s.stake);
+ const delta=validPayout&&r.delta!=null?evMoney(r.delta):'—';
+ box.hidden=false;
+ const old=s.edit&&rules[s.stake]?evMoney(TS.handResult(JSON.parse(s.edit.original),s.stake).delta):'';
+ box.innerHTML=`<div class="spread wrap"><small>${T('可争底池')} <b>${fmt(d.pot)}</b></small><small>${T('预期分回')} <b>${fmt(r.expected)}</b></small></div>
+ <div class="spread wrap"><span>${T('EV 调整')} · NT$</span><b class="orange">${old&&old!==delta?old+' → ':''}${delta}</b></div>`
+}
+function faces(a,n){
+ return Array.from({length:n},(_,i)=>a[i]==null?'<i class="miniCard blankCard">＋</i>':`<i class="miniCard ${Odds.suitClass(a[i])}">${Odds.face(a[i])}</i>`).join('')
+}
+function drawRun(){
+ const {rows,board}=runout;
+ if(runout.mainStreet>=board.length)runout.mainStreet=null;
+ for(const p of runout.sides)if(p.street>=board.length)p.street=null;
+ syncStacks(true);drawPools();
+ $('runCards').innerHTML=rows.map((r,i)=>{
+   const name=i?`${T('对手')} `+i:T('我的手牌'),person=personById(r.playerId);
+   const id=i===0?'hero':i===1?'villain':'villain'+i;
+   return `<div class="runRow">
+    ${btn(`<span>${name}</span>${faces(r.cards,2)}`,'pick:'+i,'cardField',`id="${id}" aria-label="${name}" value="${H.describe(r.cards)}"`)}
+    ${chipField('stack',i,r.stack,T('码量'))}
+    ${i?btn(esc(person?.name||T(I18n.en?'关联':'关联玩家'))+' ›','link:'+i,'linkName sub '+(person?'accent':''),`aria-label="${name}${T('关联玩家')}"`):'<small>Hero</small>'}
+    ${i&&rows.length>2?btn('×','minusRival:'+i,'sub removeRival',`aria-label="${T('移除对手')} ${i}"`):''}</div>`
+ }).join('')+`<div class="spread addRival"><small>${rows.length} ${T('人同池')}</small>${btn(T('＋ 添加对手'),'plusRival','outline smallbtn accent',rows.length>=10?'disabled':'')}</div>
+ <div class="runRow runBoard">
+ ${btn(`<span>${T('公共牌')}<small>${board.length?`${T('已发')} `+board.length+` ${T('张')}`:T('翻前留空')}</small></span>${faces(board,5)}`,'pick:-1','cardField community',`id="board" value="${H.describe(board)}"`)}
+ ${chipField('dead','',runout.dead,T('Pot 死钱'))}</div>`
+}
+function pickCards(i){
+ const board=i<0;
+ picking={i,cards:[...(board?runout.board:runout.rows[i].cards)],max:board?5:2};
+ drawPicker();aux.showModal();aux.scrollTop=0;document.activeElement?.blur()
+}
+function drawPicker(){
+ const {i,cards,max}=picking;
+ const taken=picking.used??runout.rows.flatMap((r,j)=>j===i?[]:r.cards).concat(i<0?[]:runout.board);
+ const name=picking.title??(i<0?T('公共牌'):i===0?T('我的手牌'):`${T('对手')} `+i);
+ const guided=picking.fixed!=null;
+ const ok=guided?cards.length===max:i<0?[0,3,4,5].includes(cards.length):[0,2].includes(cards.length);
+ aux.innerHTML=`<div class="spread"><h2 id="auxTitle">${esc(name)}</h2>${btn(T('取消'),'auxClose','sub')}</div>
+ <div class="spread pickedLine"><div class="row">${Array.from({length:max},(_,j)=>btn(faces(cards.slice(j,j+1),1),'unpick:'+j,'pickSlot',cards[j]==null||j<picking.fixed?'disabled':'')).join('')}</div>
+ ${btn(T('清空'),'clearCards','sub')}</div>
+ <small>${guided?T('选满自动继续，取消会保留已记的行动。'):i<0?T('翻前留空，翻牌 3 张、转牌 4 张、河牌 5 张'):T('选满两张自动返回。点上面的牌可移除。')}</small>
+ ${Odds.keyboard([...taken,...cards],'choose:')}
+ ${guided?'':btn(cards.length?`${T('完成 ·')} `+cards.length+` ${T('张')}`:T('确认留空'),'applyPick','primary full',ok?'':'disabled')}`;
+}
+function applyPick(){
+ const {i,cards}=picking;
+ if(picking.done){const {done,after}=picking;done(cards.slice());aux.close();after?.();return}
+ if(i<0)runout.board=cards;else runout.rows[i].cards=cards;
+ aux.close();drawRun();previewEquity()
+}
+function linkPlayer(i){
+ linkIndex=i;
+ const roster=new Map(runout.seats.map((s,j)=>[s.playerId,j+1]));
+ const current=runout.rows[i].playerId,others=runout.rows.filter((_,j)=>j!==i).map(r=>r.playerId);
+ const players=db.players.slice().sort((a,b)=>(roster.get(a.id)||11)-(roster.get(b.id)||11)||a.name.localeCompare(b.name,'zh'));
+ aux.innerHTML=`<div class="spread"><h2 id="auxTitle">${T('关联对手')} ${i}</h2>${btn(T('取消'),'auxClose','sub')}</div>
+ ${players.length?`<input type="search" id="rivalSearch" placeholder="${T('查找玩家昵称')}" aria-label="${T('查找玩家昵称')}">`:`<small>${T('玩家库暂无档案，可以直接匿名记录。')}</small>`}
+ <div class="stack rivalList">${btn(T('不关联'),'opponent:','outline')}
+ ${players.map(p=>btn(`<i style="color:${tones[p.tone]}">●</i> ${roster.has(p.id)?roster.get(p.id)+` ${T('号 ·')} `:''}${esc(p.name)}${others.includes(p.id)?` ${T('· 已关联')}`:''}`,'opponent:'+p.id,current===p.id?'accent':'',others.includes(p.id)?'disabled':'')).join('')}</div>`;
+ if($('rivalSearch'))$('rivalSearch').oninput=ev=>{
+   for(const b of aux.querySelectorAll('.rivalList button'))b.hidden=!b.textContent.toLowerCase().includes(ev.target.value.trim().toLowerCase())
+ };
+ aux.showModal();aux.scrollTop=0;document.activeElement?.blur()
+}
+function openRunOdds(){
+ const state=runout;
+ Odds.open([...state.rows.map(r=>H.describe(r.cards)),H.describe(state.board)],(cards,origins)=>{
+   state.board=TS.cards(cards.at(-1));
+   mapRunRows(cards.slice(0,-1).map((_,i)=>origins[i]));
+   state.rows=cards.slice(0,-1).map((s,i)=>({...state.rows[origins[i]],cards:TS.cards(s)}));
+   drawRun();previewEquity()
+ })
+}
+function showPoolShares(){
+ const s=runout,layers=poolLayers();
+ if(s.split)return;
+ s.sides.forEach((p,i)=>{
+   const el=$('poolShare'+i),prev=layers[i],curr=layers[i+1];
+   const shares=s.result?.pots?.[i+1].equities;
+   el.classList.toggle('accent',!!shares);
+   el.textContent=shares?shares[0]==null?T('我不参与'):T('我的权益')+' '+equityPct(shares[0]):
+     p.eligible.length<2?T('请至少选两人'):p.eligible.length>=prev.eligible.length?T('请排除短码玩家'):
+     curr.boardCount<prev.boardCount?T('边池不能早于上一池锁定'):''
+ })
+}
+function previewEquity(){
+ const state=runout,id=++state.version,box=$('runEquity');
+ state.result=null;
+ const ready=state.rows.every(r=>r.cards.length===2),layers=poolLayers();
+ $('compute').disabled=true;runQuote();showPoolShares();
+ if(!ready){box.textContent=T('点手牌选两张，补齐后自动计算权益');return}
+ if(!TS.validLayers(layers,state.rows.length,state.board.length)){box.textContent=T('请核对各池玩家和锁定街道');return}
+ const current=()=>state===runout&&id===state.version&&modal.open&&box===$('runEquity');
+ box.textContent=T('计算权益中…');
+ H.calculatePots(state.rows,state.board,layers,p=>{
+   if(!current())throw Error(T('已取消'));
+   box.textContent=`${T('枚举中')} `+Math.round(p*100)+'%'
+ }).then(r=>{
+   if(!current())return;
+   state.result=r;
+   box.innerHTML=`<div class="spread"><span>${T(state.sides.length?'主池权益':'我的权益')}</span><b class="accent">${equityPct(r.results[0].eq)}</b></div><div class="equitySet">${r.results.slice(1).map((s,j)=>`<small>${T('对手')} ${j+1} · ${equityPct(s.eq)}</small>`).join('')}</div>`;
+   showPoolShares();runQuote();
+   $('compute').textContent=T(state.edit?'保存修改':'记录这手 All-in');$('compute').disabled=false
+ }).catch(e=>{if(current())box.textContent=T(e.message)})
+}
+function updateRun(edit,h,title){
+ const {context,index,id,original,pending}=edit;
+ const target=runTarget(context,id);
+ const stored=context!=='form'?target:mode==='live'?draft():runTarget('saved',id);
+ const matches=e=>e?.id===id&&JSON.stringify(e.hands?.[index])===original;
+ if(!matches(target)||!pending&&!matches(stored))throw Error(T('手牌已变动，请重新打开牌局。'));
+ const replace=e=>{
+   const log=pairedRunLog(e,index);
+   // Keep the original timestamp, metadata and form object identity (WeakSet).
+   const hand=e.hands[index];
+   if(!h.pots)delete hand.pots;
+   if(!h.chipNotes)delete hand.chipNotes;
+   Object.assign(hand,h);
+   if(log>=0)e.log[log].title=title
+ };
+ if(!pending)change(()=>replace(stored));
+ if(context==='form')replace(target);
+ Usage.finish('equity');
+ const top=root.scrollTop,expanded=root.querySelector('.evHelp')?.open;
+ render();
+ const list=root.querySelector('.evHelp');
+ if(expanded&&list)list.open=true;
+ root.scrollTop=top;
+ returnFromRun(edit,T(pending?'已更新，随牌局一起保存':'已更新此手 All-in EV'))
+}
+async function recordHand(){
+ const {rows,board,result,edit}=runout;
+ if(!modal.open||!$('compute')||!result?.exact)throw Error(T('请先选择每位玩家的两张底牌'));
+ const values=runNumbers();
+ if(!values||![values.pot,values.cost,values.got].every(valid)||values.cost>values.pot||values.got>values.pot)
+   throw Error(T('请核对可争池、净投入和实分码量'));
+ const opponents=rows.slice(1).map((r,j)=>({cards:H.describe(r.cards),playerId:r.playerId||'',eq:result.results[j+1].eq}));
+ const me=result.results[0];
+ const h={...values,hero:H.describe(rows[0].cards),opponents,villain:opponents[0].cards,board:H.describe(board),note:$('handnote').value.trim(),playerId:opponents[0].playerId,
+   count:result.count,wins:Math.round(me.win*result.count),ties:Math.round(me.tie*result.count),street:['翻前','','','翻牌','转牌','河牌'][result.pots[0].boardCount]};
+ const notes=chipNotes();
+ if(notes){
+   if(!validChipNotes(notes,rows.length))throw Error(T('码量请填非负整数或留空'));
+   h.chipNotes=notes
+ }
+ if(!validHand(h))throw Error(T('请核对各池玩家和锁定街道'));
+ const b=$('compute');
+ const title=`${rows.length} 人 · ${h.street} · 权益 ${(100*h.eq).toFixed(2)}% · 调整 ${signed(TS.handResult(h,runout.stake).chips)} 码`;
+ if(edit)return updateRun(edit,h,title);
+ h.at=Date.now();
+ if(b.dataset.session){
+   const event=db.events.find(e=>e.id===b.dataset.session&&e.kind==='cash');
+   if(!event)throw Error(T('未找到原牌局'));
+   change(()=>{(event.hands??=[]).push(h)});
+   Usage.finish('equity');
+   modal.close();render();
+   const {delta}=TS.handResult(h,event.stake);
+   if(delta!=null)return toast(T('已计入 {0} 牌日 · EV 调整 {1} 元',dayOf(event).replaceAll('-','/'),evMoney(delta)))
+ }else if(page==='form'){working.hands.push(h);Usage.finish('equity');modal.close();render()}
+ else{change(()=>{draft().hands.push(h);draft().log.push({type:'hand',at:h.at,title})});Usage.finish('equity');go('table')}
+ toast(logTitle({type:'hand',title}))
+}
+function sessionHeader(e){
+ const o=TS.orbits(e.log||[]),end=shift(e.start,e.mins),misc=TS.miscFee(e);
+ const day=end.slice(0,10)===e.start.slice(0,10)?'':T('次日')+' ';
+ const times=`${e.start.slice(11)} – ${day}${end.slice(11)}`;
+ return `<div class="sessionHead">
+  <div class="sessionTime"><span>${esc(e.start.slice(0,10).replaceAll('-','/'))}</span><b>${esc(times)}</b>${e.kind==='cash'?btn(durationText(e.mins,e.stake,true),'duration:'+e.id,'pill durationKey',`title="${T('修改时长')}"`):`<span>${dur(e.mins)}</span>`}</div>
+  <div class="sessionHero">
+   <small>${T(e.cashEstimated?'预估净利':'本场净利')} · NT$</small>
+   <div class="big">${amt(e.net)}</div>
+  </div>
+  <div class="sessionMoney">
+   ${stat(T('本金含重购'),fmt(e.buy+e.rb))}
+   ${stat(T('行政费'),signed(-TS.adminFee(e)||0))}
+   ${stat(T(e.cashEstimated?'预估实领':'实领'),fmt(e.cash))}
+   ${stat(T('毛利'),amt(e.net+e.fee))}
+  </div>
+  <div class="sessionMeta">
+   ${e.n?rebuyText(e.n):'<span>Rebuy <b>0</b></span>'}
+   ${misc?`<span>${T('场内杂费')} <b class="purple">${signed(-misc)}</b></span>`:''}
+   ${e.kind==='cash'?`<span>${T('估计手数')} <b>${fmt(TS.estimatedHands(e))}</b> · ${TS.handRate(e)} ${T('手/时')}</span>`:''}
+  </div>
+  ${o.laps.length?`<small>${T('BB 已计')} ${+o.hands.toFixed(1)} ${T('手 ·')} ${o.full} ${T('整圈')}${o.hph&&o.mins>=3?' · '+o.hph.toFixed(1)+' '+T('手/时'):''} ${T('· 覆盖')} ${Math.round(o.mins)} ${T('分钟')}</small>`:''}
+  ${gradePicker(e,'detail')}
+  ${settlementCheck(e)}
+ </div>`
+}
+function detail(e,notice=''){
+ sheet(nameOf(e),`${e.mins?sessionHeader(e):`<small>${esc(e.start.replace('T',' '))}</small><div class="big">${amt(e.net)}</div>`}
+ ${arrivalSummary(e)}
+ ${TS.kindOf(e)==='share'?`<b>${esc(shareDirection(e))}</b><small>${T('股份结算仅影响总结果，不影响牌局净利。')}</small>`:''}
+ ${e.kind==='mtt'?`<small>${T('首购')} ${fmt(e.buy)} ${T('＋ 重购本金')} ${fmt(e.rb)} ${T('＋ 总行政费')} ${fmt(e.fee)}${T('，合计实付')} ${fmt(e.buy+e.rb+e.fee)} ${T('元。')}</small>${btn(T('编辑锦标赛'),'mttForm:'+e.id,'outline')}`:''}
+ ${e.line?`<small>${T('PBT 原行')} ${e.line}　${esc((e.flags||[]).map(translateFlag).join(' · '))}</small>`:''}
+ ${e.note?`<p>${esc(e.note)}</p>`:''}
+ ${notice?`<small class="accent runNotice" role="status">${esc(notice)}</small>`:''}
+ ${handSummary(e)}${handRows(e,e.kind==='cash'?'saved':'')}
+ ${e.log?.length?`<details><summary>${T('阵容与现场记录')}</summary>${e.log.map(x=>`<p class="small">${clock(x.at).slice(11)}　${logLabel(x)}</p>${x.seats?`<small>${x.seats.map((s,i)=>(i+1)+' '+esc(seatName(s))).join(' · ')}</small>`:''}`).join('')}</details>`:''}
+ ${e.kind==='cash'?`<div class="sessionActions two">${btn(T('补录跑马 · All-in EV'),'runFor:'+e.id,'outline')}${btn(T('编辑牌局'),'edit:'+e.id,'outline')}</div>`:''}${btn(T(e.kind==='cash'?'删除整场牌局':'删除这笔'),'delete:'+e.id,'sub neg')}`)
+}
+
+
+function guideRows(value=''){
+ const needle=value.trim().toLowerCase();
+ let previous='',html='';
+ for(const [n,group,q,a] of (window.guideLocales?.[I18n.current]||window.tsGuide)){
+   if(needle&&![n,group,q,a].join(' ').toLowerCase().includes(needle))continue;
+   if(group!==previous){html+=`<h3>${esc(group)}</h3>`;previous=group}
+   html+=`<article><b><span>${n}</span> ${esc(q)}</b><p>${esc(a)}</p></article>`
+ }
+ return html||`<p class="empty">${T('没有匹配的条目，试试「场次」「玩家」或「费用」。')}</p>`
+}
+function openGuide(){
+ sheet(`${T('问题与答复 ·')} `+window.tsGuide.length+` ${T('项')}`,`<div class="guideSearch">${input('guideQuery',T('查找功能、计算口径或待核实的问题'),'','search',`placeholder="${T('例如 重购、回撤、EV')}"`)}</div><div id="guideResults">${guideRows()}</div>`);
+ $('guideQuery').oninput=e=>{$('guideResults').innerHTML=guideRows(e.target.value);modal.scrollTop=0}
+}
+
+function tournament(e){
+ sheet(e?T('编辑锦标赛'):T('补记锦标赛'),`<small>${T('本金与行政费分开填。重购算同场再次买入。')}</small>
+ ${input('tGame',T('赛事名称'),e?.game||'','text',`placeholder="${T('锦标赛')}"`)}
+ ${input('tStart',T('开场时间'),e?.start||clock(),'datetime-local')}
+ <div class="two">${input('tMins',T('时长（分钟）'),e?.mins)}${input('tBuy',T('首购本金'),e?.buy)}</div>
+ <div class="two">${input('tN',T('重购次数'),e?.n??0)}${input('tRb',T('重购本金合计'),e?.rb??0)}</div>
+ <div class="two">${input('tFee',T('行政费合计'),e?.fee)}${input('tCash',T('实领奖金'),e?.cash??0)}</div>
+ ${gradePicker(e,'tournament')}
+ ${input('tNote',T('备注'),e?.note||'','text')}
+ <div id="tResult" class="spread"></div>${btn(T('保存锦标赛'),'mttSave:'+(e?.id||''),'primary')}`);
+ const update=()=>{const a=['tCash','tBuy','tRb','tFee'].map(k=>$(k).valueAsNumber);
+ $('tResult').innerHTML=a.every(valid)?`<span>${T('本场净利')}</span>`+amt(a[0]-a[1]-a[2]-a[3]):''};
+ modal.querySelectorAll('input').forEach(el=>el.oninput=update);update()
+}
+function saveTournament(e){
+ const [mins,buy,n,rb,fee,cash]=['tMins','tBuy','tN','tRb','tFee','tCash'].map(k=>$(k).valueAsNumber);
+ const start=$('tStart').value;
+ if(![mins,buy,n,rb,fee,cash].every(valid)||!mins||mins>525600||n>500||!Number.isFinite(ms(start)))throw Error(T('请核对时间和各项金额，无行政费填 0'));
+ if((n===0)!==(rb===0))throw Error(T('请核对重购次数与重购本金'));
+ const item={game:$('tGame').value.trim()||'锦标赛',start,end:shift(start,mins),mins,buy,n,rb,fee,cash,net:cash-buy-rb-fee,note:$('tNote').value.trim()};
+ const grade=modal.querySelector('.gradePicker').dataset.value;
+ change(()=>{
+   const game=e||{id:uid(),kind:'mtt'};
+   Object.assign(game,item);
+   if(grade!==gradeOf(game))setGrade(game,grade);
+   if(!e)db.events.push(game)
+ });
+ modal.close();render();toast(`${T('已保存锦标赛')} `+signed(item.net)+` ${T('元')}`)
+}
+
+let replaceBook=false;
+function viewPrefs(){return {curve,axis,showFees,showEV,showTracking,monthlyExtra,group,how}}
+function saveView(){change(()=>db.view=viewPrefs())}
+function configureBook(){
+ plan=db.setup||fillPlan(8);planTool='people';late=null;
+ HandBook.reset();
+ I18n.set(db.language || LPL.locale);
+ const v=db.view||{};
+ curve=['net','gross','hour'].includes(v.curve)?v.curve:'net';
+ axis=v.axis==='day'?'day':'idx';showFees=v.showFees!==false;showEV=v.showEV!==false;showTracking=v.showTracking===true;monthlyExtra=!!v.monthlyExtra;
+ group=['stake','month','grade','week','time','rebuy','duration','reg','fun','year'].includes(v.group)?v.group:'stake';
+ how=v.how==='hr'?'hr':'net';
+ Odds.configure(db.odds,data=>{
+   try{change(()=>db.odds=data)}catch(e){toast(T(e.message))}
+ })
+}
+function inventory(book){
+ const hands=[...book.events,book.draft].filter(Boolean).reduce((n,e)=>n+(e.hands?.length||0),0);
+ return `${book.events.length} ${T('笔流水 ·')} ${book.players.length} ${T('位玩家 ·')} ${hands} ${T('手跑马')}${HandBook.counts(book)}${book.draft?` ${T('· 1 张进行中牌桌')}`:book.setup?T(' · 开桌前座位'):''}`
+}
+function estimateHistory(){
+ const check=TS.payoutCheck(db.events);
+ const excluded=db.events.filter(e=>e.payoutException&&e.chips>0&&TS.payoutDetail(e)?.difference!=null);
+ if(!check&&!excluded.length)return '';
+ return `<div class="estimateHistory" id="estimateHistory"><b>${T('6,600 档 · 实领核对')}</b>
+ ${check?`<small>${T('已核对 {0} 场，估中 {1} 场',check.count,check.hits)}</small>
+ <small>${T('平均实领与码面差')} NT$${signed(check.avgGap)} · ${T('平均绝对误差')} NT$${fmt(check.avgError)}</small>`:''}
+ ${excluded.length?`<small class="gold">${T('另有 {0} 场特例，未计入误差',excluded.length)}</small>`:''}
+ <small>${T('只计有结算码量、未打光、20 万码以内且实领已确认的牌局。')}</small></div>`
+}
+function settings(){
+ sheet(T('账本与备份'),`<div class="languagePicker"><h3>${T('界面语言 · Language')}</h3>${seg('language',I18n.current,I18n.choices)}</div><h3>${T('本机账本')}</h3><div class="box"><b>${inventory(db)}</b><br><small>${T('备份涵盖全部已保存数据，包括玩家分类、颜色、标签、笔记、手牌历史、牌桌与座位变动、算牌设置。临时试算离开后清空。筛选不影响导出。')}</small></div>
+ ${Usage.entry()}
+ <small>${T('账本只存在本机，不会自动同步。备份含账目和玩家笔记，请妥善保管。')}</small>
+ ${btn(T('导出完整备份 · JSON'),'export','primary')}<small id="fileStatus" role="status" hidden></small>${btn(T('合并导入历史或备份'),'import','outline')}${btn(T('从完整备份恢复整本'),'restore','outline')}<small>${T('合并时保留本地同名玩家和同编号记录。整本恢复会替换本机数据，请先导出当前备份。')}</small>${btn(T('玩家库'),'players','outline')}
+ ${LPL.help()}
+ <details><summary>${T('结算口径')}</summary>${estimateHistory()}<p class="dim">${T('现金兑出已含名次奖励。扣除各组本金、实付行政费和场内杂费后得到净利。6600 档不超过 20 万码时，按每 10 万码 6,000 元折算，减 66 元后四舍五入到整百。实领有差异请直接修改。6600 最后 50 分钟重购行政费默认 400。限时桌沿用 PBT 分类。跑马支持 2～10 人。按各池锁定时已知的牌枚举，只有本人能争的池计入 EV。橙线按每码本金估算，实际结算不变。')}</p></details>`)
+}
+function exportFile(){
+ if(storageIssue)throw Error(T('本机账本读取失败，已暂停导出以免生成空备份'));
+ saveView();
+ // Use the actual Taipei export time, even before the 08:00 poker-day boundary.
+ const [day,hour,minute]=clock().split(/[T:]/);
+ const filename=T('牌账备份 {0} {1}时{2}分.json',day,hour,minute);
+ if(native){$('fileStatus').hidden=true;native.exportFile(filename);return}
+ const s=JSON.stringify(db);
+ return LPL.exportJSON(filename,s)
+ a.href=u;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(u),2000)
+}
+
+function validOrbit(x){
+ if(x.type==='deal')return valid(x.button)&&x.button<10&&valid(x.no)&&x.no>=2&&x.no<=11;
+ if(x.type==='bb'&&x.hands!=null&&!valid(x.hands))return false;
+ if(x.opening==null)return true;
+ const {n,button,me,bb,hands}=x.opening;
+ return numbers.includes(n)&&[button,me,bb].every(k=>Number.isInteger(k)&&k>=0&&k<10)&&valid(hands)&&(hands<n||(n===2&&hands===2))
+}
+function validLog(log){
+ return Array.isArray(log)&&log.every(v=>v&&validOrbit(v)&&validTime(v.at)&&typeof v.title==='string'&&(!v.seats||(v.seats.length===10&&v.seats.every(s=>Object.hasOwn(seatTypes,s.type)&&(!s.name||typeof s.name==='string')))))
+}
+const validTime=t=>Number.isSafeInteger(t)&&t>0&&t<1e14;
+
+function validChipNotes(notes,n){
+ const ok=x=>x===null||valid(x);
+ return ok(notes.dead)&&[notes.stacks,notes.invested].every(a=>Array.isArray(a)&&a.length===n&&a.every(ok))
+}
+function validHand(h){
+ if(!h||![h.pot,h.cost,h.got].every(valid)||!Number.isFinite(h.eq)||h.eq<0||h.eq>1)return false;
+ if(!TS.validPots(h))return false;
+ if(h.chipNotes!=null&&!validChipNotes(h.chipNotes,1+rivals(h).length))return false;
+ if(!h.opponents)return true;
+ if(!Array.isArray(h.opponents)||h.opponents.length<1||h.opponents.length>9)return false;
+ if(h.opponents.some(o=>o.eq!=null&&(!Number.isFinite(o.eq)||o.eq<0||o.eq>1)))return false;
+ const hands=[h.hero,...h.opponents.map(o=>o.cards)].map(TS.cards),board=TS.cards(h.board);
+ const all=hands.flat().concat(board);
+ return hands.every(a=>a.length===2)&&[0,3,4,5].includes(board.length)&&new Set(all).size===all.length
+}
+function validArrival(e){
+ const a=e.arrival;
+ if(a==null)return true;
+ const gap=minuteGap(a.tableStart,e.start);
+ const original=e.log?.[0]?.seats;
+ if(!Array.isArray(original)||original.length!==10||!rules[e.stake]||e.kind!=='cash'||
+    typeof a.tableStart!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(a.tableStart)||
+    !valid(gap)||gap<1||gap>=rules[e.stake].mins||
+    !(a.button===null||valid(a.button)&&a.button<10))return false;
+ const check=TS.lateEntry(original,a.button,a.mode==='post');
+ return check.seat>=0&&a.seat===check.seat&&a.position===check.position&&a.mode===check.mode
+}
+function validGame(e){
+ return e&&/^[a-z0-9-]+$/.test(e.id)&&typeof e.id==='string'&&Number.isSafeInteger(e.net)&&['cash','mtt','bonus','expense','transfer'].includes(e.kind)&&
+ (e.hph==null||TS.validHph(e.hph))&&
+ (e.payoutException==null||typeof e.payoutException==='boolean')&&
+ (!e.cashEstimated||e.cashEstimated===true&&e.kind==='cash'&&e.cash===TS.estimateCash(e.stake,e.chips))&&
+ (e.line==null||valid(e.line))&&(e.stake==null||valid(e.stake))&&(!e.grade||grades.includes(e.grade))&&
+ (e.gradeMod==null||grades.includes(e.grade)&&modifiers.includes(e.gradeMod))&&
+ [e.buy,e.cash,e.fee,e.mins,e.rb,e.n].every(valid)&&e.cash-e.buy-e.fee-e.rb===e.net&&e.n<=500&&
+ [e.start,e.end].every(t=>typeof t==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(t)&&Number.isFinite(ms(t)))&&
+ (!['cash','mtt'].includes(e.kind)||e.mins>0)&&
+ (e.kind!=='cash'||[1200,2300,6600,11000].includes(e.stake))&&
+ (!e.hands||Array.isArray(e.hands)&&e.hands.every(validHand))&&
+ (!e.log||validLog(e.log))&&validArrival(e)&&(!e.flags||Array.isArray(e.flags))&&(!e.rebuys||Array.isArray(e.rebuys)&&e.rebuys.every(r=>r&&valid(r.fee)&&valid(r.buy)&&(!r.at||validTime(r.at))))
+}
+window.receiveLedger=async function(s){
+ const replace=replaceBook;replaceBook=false;
+ try{
+  if(!s||s.length>12000000)throw Error();
+  const incoming=JSON.parse(s);
+  if(![1,2].includes(incoming.version)||!Array.isArray(incoming.events)||!incoming.events.every(validGame)||
+   !Array.isArray(incoming.players)||
+   (incoming.draft&&(incoming.draft.hph!=null&&!TS.validHph(incoming.draft.hph)||!/^[a-z0-9-]+$/.test(incoming.draft.id)||![2300,6600,11000].includes(incoming.draft.stake)||!validLog(incoming.draft.log)||!validArrival(incoming.draft)||!Number.isFinite(ms(incoming.draft.start))||!Number.isFinite(ms(incoming.draft.end))||!TS.tableAt(incoming.draft.log).length||!Array.isArray(incoming.draft.hands)||!incoming.draft.hands.every(validHand)||!Array.isArray(incoming.draft.rebuys)||!rules[incoming.draft.stake])))throw Error();
+
+  if(incoming.odds!=null&&!Odds.validState(incoming.odds))throw Error();
+  if(new Set(incoming.events.map(e=>e.id)).size!==incoming.events.length)throw Error();
+  if(replace&&(!Object.hasOwn(incoming,'draft')||incoming.version!==2))throw Error();
+  normalizeBook(incoming);
+  if(replace){
+    if(!await ask(T('替换本机账本？'),`${T('整本恢复会替换本机全部记录、玩家与现场草稿。')}\n${T('当前')}　${inventory(db)}\n${T('备份')}　${inventory(incoming)}\n${T('请先另存当前备份。确定替换吗？')}`,T('替换账本'),true))return;
+    change(()=>db=incoming);configureBook();
+    scope='cash';summaryTab='main';filterExpanded=false;range='all';personFilter='all';searchText='';go('home');
+    toast(T('已恢复整本备份'));return
+  }
+
+  const ids=new Set(db.events.map(e=>e.id)),fresh=[];
+  for(let e of incoming.events){if(!ids.has(e.id)){fresh.push(e);ids.add(e.id)}}
+  const labels=labelsToAdd(db.events,incoming.events);
+  const canDraft=!!incoming.draft&&!draft()&&!db.setup&&!ids.has(incoming.draft.id);
+  const canSetup=!!incoming.setup&&!db.setup&&!draft();
+  const moreHands=HandBook.incoming(incoming).length;
+  const extra=(moreHands?T('新增独立手牌 {0} 手。',moreHands):'')+
+   (incoming.pokerDraft?T(!db.pokerDraft&&!db.pokerHands?.some(h=>h.id===incoming.pokerDraft.id)?'同时恢复手牌草稿。':'保留本机记录，跳过传入的手牌草稿。'):'');
+  if(!await ask(T('合并导入'),`${T('将新增')} ${fresh.length} ${T('笔，跳过')} ${incoming.events.length-fresh.length} ${T('笔同标识记录')}${labels.length?`${T('，补齐其中')} `+labels.length+` ${T('笔缺少的股份对象或费用备注')}`:''}${T('，合并玩家档案，同名或同编号优先保留本地版本。')}${canDraft?T('另恢复一张进行中的牌桌。'):canSetup?T('另恢复开桌前的座位。'):incoming.draft||incoming.setup?T('保留本机牌桌安排。'):''}${extra}${T('保留本机已有记录，继续吗？')}`,T('合并导入')))return;
+  change(()=>{applyLabels(labels);
+    if(!db.language&&incoming.language)db.language=incoming.language;
+    if(!db.view&&incoming.view)db.view=incoming.view;
+    if(!db.odds&&incoming.odds)db.odds=incoming.odds;
+    mergeProfiles(incoming,canDraft?[...fresh,incoming.draft]:fresh,canSetup);db.events.push(...fresh);if(canDraft)db.draft=incoming.draft});configureBook();
+  scope='cash';range='all';go('home');toast(`${T('已新增')} `+fresh.length+` ${T('笔')}`+(moreHands?' · '+T('独立手牌 {0} 手',moreHands):''))
+ }catch{toast(T('导入失败，请核对文件格式和可用空间'))}
+};
+$('import').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;
+ try{await window.receiveLedger(await f.text())}
+ catch{toast(T('导入失败，请核对文件格式和可用空间'))}
+ finally{e.target.value=''}
+};
+window.notifyLedger=msg=>{
+ const status=$('fileStatus');
+ if(!modal.open||!status){toast(T(msg));return}
+ status.textContent=T(msg);
+ status.className=msg.startsWith('已')?'accent':'neg';
+ status.hidden=false;status.scrollIntoView({block:'nearest'})
+};
+function back(){
+ if(decision.open){$('decline').click();return true}
+ if(aux.open){aux.close();return true}
+ if($('odds').open){$('odds').close();return true}
+ if(modal.open){closeSheet();return true}
+ if(page==='notebook'){HandBook.back();return true}
+ if(filterExpanded&&$('filterPanel')){filterExpanded=false;render();return true}
+ if(page==='form'){ask(T('离开结算页？'),T('未保存的更改会丢失。')+(mode==='live'?T('现场草稿仍会保留。'):''),T('离开'),true).then(ok=>{if(ok)leaveSession()});return true}
+ if(page!=='home'){go('home');return true}return false
+}
+window.ledgerBack=()=>{Usage.note('systemBack');return back()};
+async function act(action){
+ const [k,v]=action.split(':'),i=Number(v),d=draft(),find=()=>db.events.find(e=>e.id===v);
+ if(page==='form'&&!modal.open)collect();
+ switch(k){
+ case 'hb':return HandBook.handle(v,...action.split(':').slice(2));
+ case 'nav':
+   if(v==='players'&&page!=='players')HandBook.reset();
+   if(v==='list'&&page!=='list'){scope='all'}
+   if((v==='home'||v==='stats')&&page==='list'){scope='cash'}
+   filterExpanded=false;go(v);break;
+ case 'flow':scope=v;filterExpanded=false;go('list');break;
+ case 'resetScope':scope=defaultScope();filterExpanded=false;limit=12;summaryTab='main';render();break;
+ case 'odds':if(v==='hand')openRunOdds();else Odds.open();break;
+ case 'auxClose':aux.close();break;
+ case 'pick':pickCards(i);break;
+ case 'unpick':picking.cards.splice(i,1);drawPicker();break;
+ case 'clearCards':picking.cards.length=picking.fixed??0;drawPicker();break;
+ case 'applyPick':applyPick();break;
+ case 'link':linkPlayer(i);break;
+ case 'plusRival':if(runout.rows.length<10){runout.rows.push({cards:[]});drawRun();previewEquity()}break;
+ case 'minusRival':if(runout.rows.length>2){
+   mapRunRows(runout.rows.map((_,j)=>j).filter(j=>j!==i));
+   runout.rows.splice(i,1);drawRun();previewEquity()
+ }break;
+ case 'sideAdd':case 'sideRemove':case 'sideSeat':case 'lockPot':
+   changePool(k,i,Number(action.split(':')[2]));break;
+ case 'poolMode':
+   runout.manual=v==='manual';
+   if(runout.manual&&runout.split&&!runout.previous.pot&&!runout.previous.sides.length){
+     runout.previous={pot:$('pot').value,cost:$('cost').value,mainStreet:runout.mainStreet,sides:runout.sides}
+   }
+   syncStacks();break;
+ case 'close':closeSheet();break;
+ case 'guide':openGuide();break;
+ case 'settings':settings();break;
+ case 'usage':await Usage.handle(v);break;
+ case 'language':
+   if(I18n.choices.some(([key])=>key===v)){
+     change(()=>db.language=v);I18n.set(v);render();settings()
+   }
+   break;
+ case 'restore':case 'import':replaceBook=k==='restore';native?native.importFile():$('import').click();break;
+ case 'tryWeb':LPL.openWeb();break;
+ case 'export':await exportFile();break;
+
+ case 'players':HandBook.reset();go('players');break;
+ case 'personType':personFilter=v;render();break;
+ case 'person':editPerson(personById(v));break;
+ case 'tag':{
+   const tag=T(basicTags[i]),t=tagNames($('tags').value);
+   $('tags').value=(t.includes(tag)?t.filter(x=>x!==tag):[...t,tag]).join(I18n.en?', ':'，');
+   editorDirty=true;updateTags();break
+ }
+ case 'addMemo':{
+   $('memos').insertAdjacentHTML('afterbegin',noteRow({day:page==='table'&&d?dayOf(d):pokerDay(clock()),body:''}));
+   const box=$('memos').querySelector('textarea');box.focus();box.scrollIntoView({block:'center'});break
+ }
+ case 'personEdit':editPerson(personById(v));break;
+ case 'personSave':savePerson(v);break;
+ case 'personDelete':{
+   const p=personById(v);
+   if(await ask(T('删除玩家？'),`${T('将删除「')}${p.name}${T('」的档案和笔记。已记录的阵容快照和手牌仍保留。')}`,T('删除玩家'),true)){
+     change(()=>{
+       db.players=db.players.filter(x=>x.id!==v);
+       if(db.setup)db.setup.seats=db.setup.seats.map(s=>s.playerId===v?anonymous():s)
+     });go(page==='table'?'table':'players')
+   }
+   break
+ }
+
+ case 'runFor':handSheet(find());break;
+ case 'summary':summaryTab=v;render();break;
+ case 'monthly':monthlyExtra=!monthlyExtra;saveView();render();break;
+ case 'filterMore':
+   filterExpanded=!filterExpanded;
+   if(filterExpanded)monthOffset=Math.max(0,Math.floor(filterMonths().indexOf(range)/2)*2);
+   render();break;
+ case 'monthPage':monthOffset=Math.max(0,i);render();break;
+ case 'scope':scope=v;filterExpanded=false;limit=12;summaryTab='main';render();break;
+ case 'range':
+   if(v==='custom'){
+     const dates=range==='custom'?custom:period('30');
+     sheet(T('选择牌日区间'),`${input('firstDay',T('开始牌日'),dates[0],'date')}${input('lastDay',T('结束牌日'),dates[1],'date')}<small>${T('含首尾两天，次日 08:00 前的牌局归到前一天。')}</small>${btn(T('应用区间'),'applyDates','primary')}`)
+   }else{range=v;limit=12;filterExpanded=false;render()}
+   break;
+ case 'applyDates':{
+   const a=$('firstDay').value,b=$('lastDay').value;
+   if(!a||!b||a>b)throw Error(T('请选择有效的起止日期'));
+   range='custom';custom=[a,b];limit=12;filterExpanded=false;modal.close();render();break
+ }
+ case 'curve':curve=v;saveView();render();break;
+ case 'axis':axis=v;saveView();render();break;
+ case 'group':group=v;saveView();render();break;
+ case 'how':how=v;saveView();render();break;
+ case 'more':limit+=12;render();break;
+ case 'all':scope=range='all';filterExpanded=false;go('list');break;
+ case 'entry':{
+   detail(find());
+   const index=action.split(':')[2];
+   if(index!=null)modal.querySelectorAll('.showdown')[+index]?.scrollIntoView({block:'center'});
+   break
+ }
+ case 'confirmCash':confirmCash(find());break;
+ case 'outlier':{
+   const e=find(),top=modal.scrollTop;
+   change(()=>e.payoutException=!e.payoutException);
+   detail(e);modal.querySelector('.payCheck').open=true;modal.scrollTop=top;break
+ }
+ case 'edit':begin(find(),'edit');break;
+ case 'duration':
+   if(v){
+     const actual=$('actualCash')?.value;
+     begin(find(),'edit');
+     if(actual!=null&&actual!==$('cash').value){$('cash').value=actual;delete working.cashEstimated;preview()}
+   }
+   durationSheet();break;
+ case 'useMinutes':applyMinutes(v?i:$('sessionMinutes').valueAsNumber);break;
+ case 'delete':{
+   const e=find(),game=e.kind==='cash';
+   const message=`${date(e.start)} · ${nameOf(e)} · ${signed(e.net)} ${T('元。删除后无法撤销。')}`+
+     (e.hands?.length?'\n'+T('本场的 All-in EV 记录也会全部删除。'):'');
+   if(await ask(T(game?'删除整场牌局？':'删除这笔记录？'),message,T(game?'删除整场':'删除记录'),true)){
+     change(()=>db.events=db.events.filter(e=>e.id!==v));modal.close();render()
+   }
+   break
+ }
+ case 'mttForm':tournament(find());break;
+ case 'mttSave':saveTournament(find());break;
+ case 'money':sheet(T('其他收支'),`<div class="moneyType">${[['expense',T('独立费用')],['bonus',T('独立奖励')],['in',T('存入')],['out',T('取出')]].map(([k,t])=>`<label><input type="radio" name="kind" value="${k}" ${k==='expense'?'checked':''}><span>${t}</span></label>`).join('')}</div>${input('value',T('金额'))}${input('when',T('发生时间'),clock(),'datetime-local')}${input('memo',T('备注'),'','text')}<small>${T('名次奖已包含在实领中，请勿重复记账。')}</small>${btn(T('保存'),'saveMoney','primary')}`);break;
+ case 'saveMoney':{
+  let start=$('when').value,t=modal.querySelector('[name=kind]:checked').value,n=+$('value').value;
+  if(!valid(n)||!n||!Number.isFinite(ms(start)))throw Error(T('请填正确的金额和时间'));
+  const net=['out','expense'].includes(t)?-n:n;
+  change(()=>db.events.push({id:uid(),start,end:start,mins:0,kind:['in','out'].includes(t)?'transfer':t,n:0,rb:0,fee:0,cash:Math.max(0,net),buy:Math.max(0,-net),net,note:$('memo').value}));return act('all')
+ }
+ case 'new':if(d)sheet(T('已有进行中的牌桌'),`${btn(T('结算现场牌桌'),'settle','primary')}${btn(T('另补记一场'),'separate','outline')}`);else begin(fresh(lastStake()),'new');break;
+ case 'separate':begin(fresh(lastStake()),'new');break;
+ case 'adjust':{
+   const field=$(v),n=Number(action.split(':')[2]);
+   if(!field||!valid(field.valueAsNumber)||!valid(field.valueAsNumber+n))break;
+   field.value=field.valueAsNumber+n;
+   field.dispatchEvent(new Event('input',{bubbles:true}));break
+ }
+ case 'stake':if(working.stake!==i){
+  if(working.rebuys.length&&!await ask(T('切换档位？'),T('重购费用和本金会按新档位重新计算。'),T('切换档位')))return;
+  const w=working;working={...w,stake:i,buy:rules[i].buy,entry:rules[i].fee,start:shift(w.end,rules[i].mins*-1),rebuys:w.rebuys.map(()=>({buy:rules[i].buy,fee:rules[i].fee}))};
+  suggestCash();render()
+ }break;
+ case 'shift':case 'now':{
+  const end=k==='now'?clock():shift(working.end,i),delta=(ms(end)-ms(working.end))/60000;
+  $('end').value=end;if(mode==='new'&&Number.isFinite(delta))$('start').value=shift(working.start,delta);preview();break
+ }
+ case 'pace':$('hph').value=i;preview();break;
+ case 'grade':chooseGrade(v);break;
+ case 'tracking':showTracking=!showTracking;saveView();render();break;
+ case 'cashAction':
+   if(working.cashEstimated)delete working.cashEstimated;
+   else suggestCash();
+   preview();break;
+ case 'zero':if(working.stake===6600)working.cashEstimated=true;$('cash').value=0;$('chips').value=0;preview();break;
+ case 'rebuy':working.rebuys.push({buy:working.buy,fee:rules[working.stake]?.fee??200});render();break;
+ case 'discount':working.rebuys[i].fee=working.stake===2300?200:400;render();break;
+ case 'unbuy':{const r=working.rebuys.splice(i,1)[0];if(r.at)working.log=working.log.filter(x=>!(x.type==='buy'&&x.at===r.at));render();break}
+ case 'save':await finish();break;
+ case 'cancel':back();break;
+ case 'timing':
+   if(v==='late')late??={minutes:15,at:clock(),post:false};
+   else late=null;
+   planTool='people';render();break;
+ case 'elapsed':
+   if(v==='custom'){lateEditor();break}
+   late.minutes=i;render();break;
+ case 'lateEdit':lateEditor();break;
+ case 'lateSave':{
+   const at=$('seatedAt').value,minutes=$('elapsedMins').valueAsNumber;
+   if(!valid(minutes)||minutes<1||minutes>179)throw Error(T('请填 1～179 分钟'));
+   if(!Number.isFinite(ms(at))||at>clock())throw Error(T('入座时间不能晚于现在'));
+   Object.assign(late,{at,minutes});modal.close();render();break
+ }
+ case 'post':late.post=v==='post';render();break;
+ case 'count':resizePlan(i);break;
+ case 'tool':planTool=v;render();break;
+ case 'arrange':changePlan(i);break;
+ case 'start':startGame(i);break;
+ case 'seat':{
+   seatNo=i;const p=personAt(seated()[i]);if(p)editPerson(p,i);else seatSheet(i);break
+ }
+ case 'manage':
+   if(editorDirty&&!await ask(T('转到座位管理？'),T('编辑中的修改尚未保存。可以先取消并保存笔记。'),T('放弃修改'),true))return;
+   seatSheet(i);break;
+ case 'opening':openingSheet();break;
+ case 'nextDeal':{
+   const marker=dealMarker(d.log);
+   if(marker?.next==null)return;
+   const no=marker.no+1,button=marker.next;
+   logEvent({type:'deal',no,button,title:'第 '+no+' 手 · BTN '+(button+1)+' 号'});break
+ }
+ case 'openBtn':{
+   if(!d){savePlan({...plan,button:i});break}
+   const first=TS.opening(seated(),i);
+   if(!first||TS.orbits(d.log).taps)throw Error(T('请先核对在座人数和 BTN'));
+   logEvent({type:'opening',opening:first,title:'起始 BTN '+(i+1)+' 号 · '+first.n+' 人'});break
+ }
+ case 'roll':$('wheel').setCount(i);break;
+ case 'set':setSeat(v==='guest'?'fun':v,['reg','guest'].includes(v)?$('nickname').value.trim():'');break;
+ case 'player':{const p=personById(v);setSeat(p.type,p.name);break}
+ case 'swap':sheet(T('选择目标座位'),`<div class="two">${seated().map((s,j)=>seatNo===j?'':btn((j+1)+' · '+esc(seatName(s)),'swapWith:'+j)).join('')}</div>`);break;
+ case 'swapWith':swapSeats(i);break;
+
+ case 'planned':sheet(T('计划结束时间'),`${arrivalSummary(d)}${input('plan',T('用于判断重购阶段'),d.end,'datetime-local')}${btn(T('保存'),'planSave','primary')}`);break;
+ case 'planSave':if(!(ms($('plan').value)>ms(d.start)))throw Error(T('请核对结束时间'));change(()=>d.end=$('plan').value);go('table');break;
+ case 'bb':await logBlind(d);break;
+ case 'fix':sheet(T('校正最近一段'),`${input('lap',T('实际完成手数'),Math.round(TS.orbits(d.log).laps.at(-1).hands))}${btn(T('保存校正'),'lapSave','primary')}`);break;
+ case 'lapSave':{
+   const n=+$('lap').value;if(!valid(n)||!n)throw Error(T('请输入正整数'));
+   change(()=>Object.assign(d.log.filter(x=>x.type==='bb').at(-1),{hands:n,corrected:true}));go('table');break
+ }
+ case 'undo':if(await ask(T('撤回上一条？'),logTitle(d.log.at(-1)),T('撤回'),true)){change(()=>{let ev=d.log.pop();if(ev.type==='buy')d.rebuys.pop();if(ev.type==='hand')d.hands.pop()});render()}break;
+ case 'livebuy':{
+  const t=Math.ceil((ms(d.end)-Date.now())/60000);
+  sheet(T('重购一组'),`<h3>${T('本金')} ${fmt(d.buy)} · ${fmt(rules[d.stake].chips)} ${T('码')}</h3><small>${t>=0?`${T('预计剩余')} `+t+` ${T('分钟')}`:T('已过预计结束时间，请核对费用')}${d.stake===6600&&t<=50&&t>=0?` ${T('· 第三阶段')}`:''}</small>${input('livefee',T('实付行政费'),TS.fee(d.stake,t))}${d.stake===2300?btn(T('第三阶段 200'),'third','outline'):''}${input('before',T('重购前剩余码量 · 可空'))}${btn(T('确认重购'),'saveBuy','primary')}`);break
+ }
+ case 'third':$('livefee').value=200;break;
+ case 'saveBuy':{
+  const fee=+$('livefee').value,left=$('before').value===''?null:+$('before').value,at=Date.now();
+  if(!$('livefee').value||!valid(fee)||left!==null&&!valid(left))throw Error(T('核对行政费和码量'));
+  change(()=>{d.rebuys.push({buy:d.buy,fee,left,at});d.log.push({type:'buy',at,title:'重购 · 行政费 '+fee+(left===null?'':' · 余 '+left+' 码')})});go('table');break
+ }
+ case 'opponent':runout.rows[linkIndex].playerId=v;aux.close();drawRun();showPoolShares();runQuote();break;
+ case 'hand':handSheet();break;
+ case 'editHand':{
+   const [,,index,id]=action.split(':');
+   editRun(v,Number(index),id);break
+ }
+ case 'equity':await recordHand();break;
+ case 'dropHand':{
+   const [,,index,id]=action.split(':');
+   await dropHand(v,Number(index),id);break
+ }
+ case 'settle':{let w=clone(d);w.end=clock();begin(w,'live');break}
+ case 'discard':if(await ask(T('放弃本场草稿？'),T('本场的座位、计圈、重购和跑马记录将一并删除。已结算的牌局会保留。'),T('放弃草稿'),true)){change(()=>db.draft=null);render()}break;
+ }
+}
+document.addEventListener('click',async ev=>{
+ const key=ev.target.closest('#aux [data-od]')?.dataset.od;
+ if(key?.startsWith('choose:')){
+   const p=picking;
+   if(p.cards.length===p.max)p.cards=[];
+   p.cards.push(+key.split(':')[1]);
+   try{if((p.max===2||p.fixed!=null)&&p.cards.length===p.max)applyPick();else drawPicker()}catch(e){aux.close();toast(T(e.message))}
+   return
+ }
+ const a=ev.target.closest('[data-do]');if(!a)return;
+ if(a.dataset.do==='removeMemo'){
+   const row=a.closest('.handMemo');
+   if(!row.querySelector('textarea').value.trim()||await ask(T('移除手牌记录？'),T('保存玩家后生效。'),T('移除'),true)){row.remove();editorDirty=true}
+   return
+ }
+ act(a.dataset.do).catch(e=>{Usage.note('actionError');toast(T(e.message))})
+});
+
+document.addEventListener('input',ev=>HandBook.inputEvent(ev.target));
+document.addEventListener('change',ev=>{
+
+ if(ev.target.id==='evToggle'){showEV=ev.target.checked;drawPlot();try{saveView()}catch(e){toast(T(e.message))}}
+ if(ev.target.id==='costToggle'){showFees=ev.target.checked;drawPlot();try{saveView()}catch(e){toast(T(e.message))}}
+});
+root.addEventListener('input',ev=>{
+ if(ev.target.id==='personSearch'){searchText=ev.target.value;$('profileGrid').innerHTML=playerList();return}
+ if(page!=='form')return;
+ if(ev.target.id==='cash')delete working.cashEstimated;
+ if(ev.target.id==='chips')suggestCash();
+ if(ev.target.id==='end'&&mode==='new'&&ev.target.value&&working.end&&working.start){
+  $('start').value=shift(working.start,(ms(ev.target.value)-ms(working.end))/60000)
+ }
+ preview()
+});
+try{normalizeBook(db);configureBook()}catch{storageIssue=true;db=blank()}
+render();
+Usage.init();
+LPL.start()

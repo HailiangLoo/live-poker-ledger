@@ -1,0 +1,9 @@
+*.p12
+*.jks
+*.keystore
+*.apk
+*.log
+*.json
+.local/
+.build/
+*.zip

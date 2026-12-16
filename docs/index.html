@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1015">
+<title>Live Poker Ledger</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Poker Ledger">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png">
+<link rel="icon" href="./icon-192.png">
+<link rel="stylesheet" href="ui.css">
+</head>
+<body>
+<div id="root"></div>
+<dialog id="sheet"></dialog>
+<dialog id="odds" aria-labelledby="oddsTitle"></dialog>
+<dialog id="decision" aria-labelledby="decisionTitle" aria-describedby="decisionText"></dialog>
+<dialog id="aux" aria-labelledby="auxTitle"></dialog>
+<div role="status" id="toast"></div>
+<input type="file" id="import" accept=".json,application/json" hidden>
+<script src="i18n.js"></script>
+<script src="core.js"></script>
+<script src="odds.js"></script>
+<script src="hands.js"></script>
+<script src="usage.js"></script>
+<script src="pwa.js"></script>
+<script src="ui.js"></script>
+</body></html>
