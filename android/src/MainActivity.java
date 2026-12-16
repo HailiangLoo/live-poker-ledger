@@ -2,6 +2,8 @@ package local.tamsui.ledger;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.res.Configuration;
+import android.view.View;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.util.AtomicFile;
@@ -13,6 +15,7 @@ import java.nio.charset.StandardCharsets;
 
 public class MainActivity extends Activity {
     private WebView view;
+    private FrameLayout frame;
     private AtomicFile book,usage;
     private static final int OPEN=71, SAVE=72, SAVE_USAGE=73, LIMIT=12000000;
     private static final String HOME="file:///android_asset/index.html";
@@ -22,13 +25,9 @@ public class MainActivity extends Activity {
         book=new AtomicFile(new File(getFilesDir(),"ts-ledger.json"));
         usage=new AtomicFile(new File(getFilesDir(),"usage.json"));
         view=new WebView(this);
-        FrameLayout frame=new FrameLayout(this);
+        frame=new FrameLayout(this);
         frame.addView(view,FrameLayout.LayoutParams.MATCH_PARENT,FrameLayout.LayoutParams.MATCH_PARENT);
-        int dark=Color.rgb(11,16,21);
-        frame.setBackgroundColor(dark);
-        view.setBackgroundColor(dark);
-        getWindow().setNavigationBarColor(dark);
-        getWindow().setStatusBarColor(dark);
+        setAppearance(!nightMode());
         if(android.os.Build.VERSION.SDK_INT>=35) {
             // Keep fixed controls and dialogs inside the WebView's usable viewport.
             frame.setOnApplyWindowInsetsListener((v,insets)->{
@@ -52,6 +51,25 @@ public class MainActivity extends Activity {
         view.addJavascriptInterface(new Bridge(),"Ledger");
         setContentView(frame);
         view.loadUrl(HOME);
+    }
+
+    private boolean nightMode(){
+        return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES;
+    }
+    private void setAppearance(boolean light){
+        int color=light?Color.rgb(241,245,247):Color.rgb(11,16,21);
+        frame.setBackgroundColor(color);
+        view.setBackgroundColor(color);
+        getWindow().setNavigationBarColor(color);
+        getWindow().setStatusBarColor(color);
+        View decor=getWindow().getDecorView();
+        int flags=View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+        int old=decor.getSystemUiVisibility();
+        decor.setSystemUiVisibility(light?old|flags:old&~flags);
+    }
+    @Override public void onConfigurationChanged(Configuration config){
+        super.onConfigurationChanged(config);
+        if(view!=null)view.evaluateJavascript("window.ledgerThemeChanged?.()",null);
     }
 
     private String readData(AtomicFile file) {
@@ -78,6 +96,10 @@ public class MainActivity extends Activity {
     }
 
     public class Bridge {
+        @JavascriptInterface public boolean isNightMode(){return nightMode();}
+        @JavascriptInterface public void applyAppearance(boolean light){
+            runOnUiThread(()->setAppearance(light));
+        }
         @JavascriptInterface public String load(){return readData(book);}
         @JavascriptInterface public boolean save(String s){return writeData(book,s);}
         @JavascriptInterface public String loadUsage(){return readData(usage);}

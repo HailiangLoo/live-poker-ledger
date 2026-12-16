@@ -22,9 +22,19 @@ const LPL = (() => {
  async function start(){
    if (window.Ledger) return;
    if (!('serviceWorker' in navigator) || !isSecureContext) return refresh('online');
+   // WebKit decides whether a Home Screen app qualifies. Backups remain essential.
+   if(installed && navigator.storage?.persist){
+     (async()=>{try{if(!await navigator.storage.persisted())await navigator.storage.persist()}catch{}})()
+   }
    const slow = setTimeout(()=>refresh('online'),18000);
    try {
-     await navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'});
+     const reg=await navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'});
+     function watchWorker(){
+       reg.installing?.addEventListener('statechange',()=>{if(reg.waiting)readyNote()});
+       if(reg.waiting)readyNote()
+     }
+     reg.addEventListener('updatefound',watchWorker);
+     watchWorker();
      await navigator.serviceWorker.ready;
      refresh('ready')
    } catch {refresh('online')}
@@ -56,15 +66,54 @@ const LPL = (() => {
     <small>${label('iPhone 扫码后，在 Safari 里点分享，选「添加到主屏幕」。','iPhone 掃碼後，在 Safari 點分享，選「加入主畫面」。','Scan with iPhone, open in Safari and choose Share, then Add to Home Screen.')}</small></div>
     <img src="./install.png" alt="QR" width="108" height="108"></section>`:''}`
  }
- function help(){
-   return `<div class="lplStatus"><b>Live Poker Ledger · 0.8.9</b>${status()}</div>
-     <small>${label('时间按台北当地时间显示。请定期导出备份，尤其在清理数据或换设备前。','時間按臺北當地時間顯示。請定期匯出備份，尤其在清除資料或更換裝置前。','Times are shown in Taipei time. Export regularly, especially before clearing data or changing devices.')}</small>
-     ${apple&&!installed?`<details><summary>${label('添加到主屏幕','加入主畫面','Add to Home Screen')}</summary>${instructions()}</details>`:''}`
+ let updateNote='';
+ function showUpdate(msg){
+   updateNote=msg;
+   const node=document.getElementById('updateNote');
+   if(node){node.hidden=!msg;node.textContent=msg}
  }
- async function exportJSON(name,bytes) {
+ function readyNote(){
+   showUpdate(label('新版已就绪。保存后关闭所有牌账窗口，再从原图标打开。','新版已就緒。儲存後關閉所有牌帳視窗，再從原圖示開啟。','Update ready. Save, close all ledger windows and reopen the original icon.'))
+ }
+ async function checkUpdate(){
+   const button=document.querySelector('[data-do="updateWeb"]');
+   if(button)button.disabled=true;
+   showUpdate(label('检查中…','檢查中…','Checking…'));
+   try{
+     const reg=await navigator.serviceWorker.getRegistration();
+     if(!reg)throw Error();
+     if(!reg.waiting&&!reg.installing)await reg.update();
+     if(reg.waiting)return readyNote();
+     const worker=reg.installing;
+     if(worker){
+       await new Promise((resolve,reject)=>{
+         const timer=setTimeout(()=>done(false),30000);
+         function done(ok){clearTimeout(timer);worker.removeEventListener('statechange',watch);ok?resolve():reject()}
+         function watch(){
+           if(worker.state==='redundant')done(false);
+           else if(!['installing','parsed'].includes(worker.state))done(true)
+         }
+         worker.addEventListener('statechange',watch);watch()
+       });
+       return readyNote()
+     }
+     showUpdate(label('未发现新版本。','未發現新版本。','No updates found.'))
+   }catch{showUpdate(label('无法检查更新，请联网后重试。','無法檢查更新，請連網後再試。','Connect to the internet and try again.'))}
+   finally{if(button)button.disabled=false}
+ }
+ function help(){
+   return `<div class="versionPanel"><div class="lplStatus"><b>Live Poker Ledger · 0.9.0</b>${status()}</div>
+     ${window.Ledger?'':`<div class="spread"><small>${label('更新请保留原图标和网站数据。','更新請保留原圖示和網站資料。','Keep the original icon and website data.')}</small>${btn(label('检查更新','檢查更新','Check for updates'),'updateWeb','sub')}</div><small id="updateNote" role="status" ${updateNote?'':'hidden'}>${updateNote}</small>`}
+     ${apple&&!installed?`<details><summary>${label('添加到主屏幕','加入主畫面','Add to Home Screen')}</summary>${instructions()}</details>`:''}</div>`
+ }
+ function backupHelp(){
+   if(!apple||window.Ledger)return '';
+   return `<div class="backupHint"><small>${label('在分享菜单选「储存到文件」，建议存入 iCloud 云盘。恢复时从「文件」选取 JSON。','在分享選單點「儲存到檔案」，建議存入 iCloud 雲碟。還原時從「檔案」選取 JSON。','Choose Save to Files in the share sheet. Save in iCloud Drive, then select the JSON in Files to restore.')}</small>${btn(label('直接下载 JSON','直接下載 JSON','Download JSON'),'downloadJSON','sub')}</div>`
+ }
+ async function exportJSON(name,bytes,download=false) {
    const file=new File([bytes],name,{type:'application/json'});
-   if (navigator.share && navigator.canShare?.({files:[file]})) {
-     try { await navigator.share({files:[file]}); return }
+   if (!download && navigator.share) {
+     try { if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file]}); return} }
      catch(e) {if(e.name==='AbortError')return}
    }
    const a=document.createElement('a'),src=URL.createObjectURL(file);
@@ -72,5 +121,5 @@ const LPL = (() => {
    const container=document.querySelector('dialog[open]')||document.body;
    container.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(src),60000)
  }
- return {start,locale,first,help,exportJSON,openWeb:()=>{tryWeb=true;render();root.scrollTop=0}}
+ return {start,locale,first,help,backupHelp,checkUpdate,exportJSON,openWeb:()=>{tryWeb=true;render();root.scrollTop=0}}
 })();

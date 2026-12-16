@@ -1,7 +1,13 @@
 'use strict';
 // A hand is a review note, separate from timed sessions, bankroll movements and EV.
 const HandBook=(()=>{
- const levels=[[200,400,400],[300,600,600],[400,800,800]];
+ // Each tuple is [SB, BB, BBA]. Unknown antes must be reviewed before use.
+ const presets={
+   2300:[[100,200,200],[200,300,300]],
+   6600:[[200,400,400],[300,600,600],[400,800,800]],
+   11000:[[500,1000,null],[600,1200,null]]
+ };
+ let setupStep='',selectedStake=null;
  const streets=['Preflop','Flop','Turn','River'];
  const moves=['Fold','Check','Call','Bet','Raise','All-in','Limp'];
  const stages=[0,3,4,5];
@@ -83,6 +89,9 @@ const HandBook=(()=>{
  function start(h){
    Usage.begin('editor');
    hand=clone(h||db.pokerDraft||fresh());
+   selectedStake=hand.stake;
+   const known=[hand.sb,hand.bb,hand.level,hand.ante].some(n=>n!=null);
+   setupStep=known||handBy(hand.id)||hand.lines.some(row=>row.length)?'':presets[selectedStake]?'blinds':'stake';
    street=Math.max(0,stages.indexOf(hand.board.length),...hand.lines.map((a,i)=>a.length?i:0));
    actor=null;tool=tableTool();enter('editor')
  }
@@ -119,21 +128,45 @@ const HandBook=(()=>{
  const label=(h,i)=>[position(h,i),name(h,i)].filter(Boolean).join(' · ');
  const amount=n=>n==null?'—':fmt(n);
  function levelText(h){
-   return [h.stake?fmt(h.stake):'',h.level?'Lv.'+h.level:'',bbOnly(h)?T('独立 BB')+' '+amount(h.bb):h.sb!=null||h.bb!=null?amount(h.sb)+' / '+amount(h.bb):'',h.ante!=null?'A'+fmt(h.ante):''].filter(Boolean).join(' · ')
+   return [h.stake?fmt(h.stake):'',h.level?'Lv.'+h.level:'',bbOnly(h)?T('独立 BB')+' '+amount(h.bb):h.sb!=null||h.bb!=null?amount(h.sb)+' / '+amount(h.bb):'',h.ante!=null?'BBA '+fmt(h.ante):''].filter(Boolean).join(' · ')
  }
- function levelRow(h){
-   const custom=h.level!=null&&!levels[h.level-1]?.every((v,i)=>v===[h.sb,h.bb,h.ante][i]);
-   return `<div class="hbLevels">
-    <div class="spread"><small>${esc(custom||h.level==null&&h.bb!=null?levelText(h):[h.stake?fmt(h.stake):'',T('盲注级别'),T('每级 40 分钟')].filter(Boolean).join(' · '))}</small>
-    ${btn(T('自定义')+' ›','hb:levelEdit','sub accent small')}</div>
-    <div class="three">${levels.map(([sb,bb,a],k)=>btn(`<span>Lv.${k+1} <em>A${a}</em></span><b>${sb} / ${bb}</b>`,'hb:level:'+k,'',`aria-pressed="${!custom&&h.level===k+1}"`)).join('')}</div>
-   </div>`
+ function setupGuide(h){
+   if(setupStep){
+     const stakes=setupStep==='stake',choices=presets[selectedStake];
+     const title=stakes?T('选择本手档位'):fmt(selectedStake)+' · '+T('盲注级别');
+     return `<div class="hbLevels">
+       <div class="spread"><h3>${title}</h3><div class="row">
+       ${stakes?'':btn(T('切换档位'),'hb:stakes','sub small')}
+       ${btn(T('自定义')+' ›','hb:levelEdit','sub accent small')}</div></div>
+       ${stakes?`<div class="three">${[2300,6600,11000].map(n=>btn(fmt(n),'hb:stake:'+n,'hbStakeKey',`aria-pressed="${n===h.stake}"`)).join('')}</div>`:
+       `<div class="${choices.length===2?'two':'three'}">${choices.map(([sb,bb,a],k)=>
+        btn(`<b>${fmt(sb)} / ${fmt(bb)}</b><span>${a==null?T('核对 BBA ›'):'BBA '+fmt(a)}</span>`,'hb:level:'+k,'',
+          `aria-pressed="${h.stake===selectedStake&&h.sb===sb&&h.bb===bb&&h.ante===a}"`)).join('')}</div>`}
+       <div class="spread"><small>${!stakes&&selectedStake===6600?T('每级 40 分钟'):''}</small>
+       ${btn(T(h.bb!=null||handBy(h.id)?'取消':'暂不填'),'hb:skipLevel','sub small')}</div>
+     </div>`
+   }
+   if(tool!=='btn'&&tool!=='me')return '';
+   const placing=tool==='btn';
+   return `<div class="seatGuide" role="status"><b aria-hidden="true">${placing?'D':icon('players')}</b>
+     <div><strong>${T(placing?'点座位放 BTN':'点你坐的位置')}</strong>
+       <small>${T(placing?'BTN 可以在空位':'如果你在 BTN，再点一次同一座位')}</small></div>
+     ${btn((h.stake?fmt(h.stake):T('盲注级别'))+' ›','hb:stakes','sub small')}</div>`
  }
- function openLevel(){
-   sheet(T('盲注级别'),`<div class="two">${input('hbStake',T('档位'),hand.stake)}${input('hbLevel',T('级别'),hand.level)}</div>
-     <div class="three">${input('hbSB','SB',hand.sb)}${input('hbBB','BB',hand.bb)}${input('hbAnte','Ante',hand.ante)}</div>
+ function openLevel(suggested){
+   const stake=setupStep?selectedStake:hand.stake;
+   const data=suggested||(hand.stake===stake?hand:{});
+   sheet(T('盲注级别'),`${suggested?`<small class="gold">${T('请核对 SB、BB 和 BBA。BBA 暂按 BB 填入，可改或留空。')}</small>`:''}
+     <div class="two">${input('hbStake',T('档位'),stake)}${input('hbLevel',T('级别'),data.level)}</div>
+     <div class="three">${input('hbSB','SB',data.sb)}${input('hbBB','BB',data.bb)}${input('hbAnte','BBA',data.ante)}</div>
      <small>${T('独立大盲时，SB 填 0，BTN 后第一位在座玩家付 BB。')}</small>
      ${btn(T('完成'),'hb:levelDone','primary')}`)
+ }
+ function commitLevel(stake,level,sb,bb,ante){
+   update(h=>Object.assign(h,{stake,level,sb,bb,ante}),false);
+   selectedStake=stake;setupStep='';actor=null;tool=tableTool();
+   if(modal.open)modal.close();
+   render();root.scrollTo(0,0)
  }
  function num(id){
    const el=$(id),n=el.value===''?null:el.valueAsNumber;
@@ -143,7 +176,7 @@ const HandBook=(()=>{
  function applyLevel(){
    const [stake,level,sb,bb,ante]=['hbStake','hbLevel','hbSB','hbBB','hbAnte'].map(num);
    if(level!==null&&(level<1||level>999)||bb!=null&&sb!=null&&bb<sb)throw Error(T('请核对级别和盲注'));
-   update(h=>Object.assign(h,{stake,level,sb,bb,ante}));modal.close()
+   commitLevel(stake,level,sb,bb,ante)
  }
  // The number is exact. A short stack represents repeated chips of a denomination.
  const denominations=[5000,1000,500,100];
@@ -170,7 +203,7 @@ const HandBook=(()=>{
  }
  function tableView(h,editing,frame=null){
    const deal=dealFor(h);
-   const sub=frame?streets[frame.st]:editing?tool==='action'?(actor==null?T('点座位记行动'):label(h,actor)):T(hints[tool]):T('公共牌');
+   const sub=frame?streets[frame.st]:editing?setupStep?T(setupStep==='stake'?'选择本手档位':'盲注级别'):tool==='action'?(actor==null?T('点座位记行动'):label(h,actor)):T(hints[tool]):T('公共牌');
    const board=faces(h.board,5);
    const st=frame?.st??(editing?street:Math.max(stages.indexOf(h.board.length),...h.lines.map((rows,k)=>rows.length?k:0)));
    const {paid,total,opening,posted}=potState(h,st);
@@ -178,7 +211,7 @@ const HandBook=(()=>{
    const potLabel=`<span>${T('底池')}</span> <b>${amount(total)}</b>`;
    return `<div class="felt hbTable">
     <div class="oval"><div>
-     <small${editing&&tool==='me'?' class="hbSeatPrompt"':''}>${esc(sub)}</small>
+     <small${editing&&!setupStep&&['me','btn'].includes(tool)?' class="hbSeatPrompt"':''}>${esc(sub)}</small>
      ${editing?btn(board,'hb:board','hbBoard',`aria-label="${T('公共牌')}"`):`<div class="hbBoard">${board}</div>`}
      <div class="hbCollected" aria-hidden="true">${pile(center)}</div>
     </div></div>
@@ -684,7 +717,7 @@ const HandBook=(()=>{
  function editor(h){
    const me=meIndex(h.seats),s=h.seats[me],n=activeCount(h.seats);
    const ready=h.button!=null&&!h.pendingHero&&tool==='action';
-   const hasLevel=h.level!=null||h.bb!=null||h.sb!=null;
+   const hasLevel=h.stake!=null||h.level!=null||h.bb!=null||h.sb!=null||h.ante!=null;
    const modes=seg('hb:tool',tool,[['btn','BTN'+(h.button==null?'':' '+(h.button+1))],['me',h.pendingHero?T('我坐哪'):T('本人')+' '+(me+1)],['action',T('行动')],['people',T('玩家与后手')],['fill',T('调空位')]],'seg seatModes');
    const count=btn(n+' '+T('人')+' ⌄','hb:count','hbCount');
    // A seat can be identified long before it acts. Keep these rows pinned
@@ -703,20 +736,20 @@ const HandBook=(()=>{
    return `<div class="shell notebook">
     <header class="hbHead">${btn('‹ '+T(handBy(h.id)?'详情':origin==='table'?'牌桌':'历史'),'hb:back','sub')}<h2>${T(handBy(h.id)?'编辑手牌':'记手牌')}</h2>${btn(T('手牌历史')+' ›','hb:library','sub accent')}</header>
     <main>
-     ${hasLevel?'':levelRow(h)}
+     ${setupGuide(h)}
      ${seg('hb:street',street,streets.map((s,i)=>[i,s+(h.lines[i].length?' · '+h.lines[i].length:'')]),'seg hbTabs')}
      ${tableView(h,true)}
      ${ready?actions(h):modes}
-     ${!ready?`<div class="hbHint">${T(tool==='me'&&h.pendingHero?'如果你在 BTN，再点一次同一座位':hints[tool])}</div>`:''}
+     ${!ready&&['people','fill'].includes(tool)?`<div class="hbHint">${T(hints[tool])}</div>`:''}
      ${caption(h)}
      ${hero}
      ${opponents(h,latest)}
      <div class="hbLog" id="hbLog"><div class="spread"><h3>${T('行动线')}</h3><small>${T('点记录可修改')}</small></div>
       ${lines||`<small>${T('点座位，再选动作。跳过的玩家自动 Fold。')}</small>`}</div>
-     ${ready||hasLevel?`<div class="hbSetup">
+     ${ready||hasLevel||!setupStep?`<div class="hbSetup">
       <div class="spread"><h3>${T('牌桌设置')}</h3>${ready?count:''}${btn('↑ '+T('返回牌桌'),'hb:top','sub accent small')}</div>
       ${ready?modes:''}
-      ${hasLevel?levelRow(h):''}
+      ${setupStep?'':btn(`<span>${T('盲注级别')}</span><b>${esc(levelText(h)||T('未填级别'))} ›</b>`,'hb:stakes','levelSummary spread sub full')}
      </div>`:''}
      <label class="hbNote">${T('复盘笔记')}<textarea id="hbNote" rows="3" placeholder="${T('结果、思路或想复盘的问题')}">${esc(h.note)}</textarea></label>
      <div class="spread">${btn(esc(h.at.replace('T',' '))+' ›','hb:date','sub small') }${btn(T('放弃草稿'),'hb:discard','sub neg small')}</div>
@@ -950,15 +983,24 @@ const HandBook=(()=>{
      }
      break;
     case 'save':save();break;
+    case 'stakes':selectedStake=hand.stake;setupStep='stake';render();root.scrollTo(0,0);break;
+    case 'stake':
+     if(!presets[i])break;
+     if(hand.bb==null&&hand.sb==null&&hand.level==null&&!handBy(hand.id))update(h=>h.stake=i,false);
+     selectedStake=i;setupStep='blinds';render();root.scrollTo(0,0);break;
+    case 'skipLevel':setupStep='';selectedStake=hand.stake;render();root.scrollTo(0,0);break;
     case 'level':{
-     const [sb,bb,ante]=levels[i];update(h=>Object.assign(h,{level:i+1,sb,bb,ante}));break
+     const [sb,bb,ante]=presets[selectedStake][i];
+     if(ante==null)openLevel({sb,bb,ante:bb});
+     else commitLevel(selectedStake,selectedStake===6600?i+1:null,sb,bb,ante);
+     break
     }
     case 'levelEdit':openLevel();break;
     case 'levelDone':applyLevel();break;
     case 'tool':tool=v==='action'?tableTool():v;actor=null;render();root.scrollTo(0,0);break;
     case 'count':sheet(T('在桌人数'),seg('hb:resize',activeCount(hand.seats),numbers.map(n=>[n,n]),'seatNumbers'));break;
     case 'resize':actor=null;resize(i);modal.close();break;
-    case 'seat':await changeSeat(i);break;
+    case 'seat':if(setupStep&&['btn','me'].includes(tool)){root.scrollTo(0,0);toast(T(setupStep==='stake'?'选择本手档位':'盲注级别'));break}await changeSeat(i);break;
     case 'act':
      tool=tableTool();selectActor(i);
      root.querySelector('.hbActions')?.scrollIntoView({block:'nearest'});break;

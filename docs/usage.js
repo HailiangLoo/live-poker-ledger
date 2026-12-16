@@ -33,9 +33,9 @@ const Usage=(()=>{
    scope range applyDates curve axis group how more all entry confirmCash outlier edit delete mttForm mttSave money saveMoney new separate stake shift
    now pace grade tracking cashAction zero rebuy discount unbuy save cancel timing elapsed lateEdit lateSave post count tool arrange start seat manage
    opening nextDeal openBtn roll set player swap swapWith planned planSave bb fix lapSave undo livebuy third saveBuy opponent hand equity dropHand
-   settle discard adjust duration useMinutes editHand sideAdd sideRemove sideSeat lockPot poolMode`);
+   settle discard adjust theme updateWeb downloadJSON clockEdit duration useMinutes editHand sideAdd sideRemove sideSeat lockPot poolMode`);
  const hbOps=operationSet(`copy replay play speed reveal step jump start library back read linked openFilter filter clearFilters applyFilters unfilter
-   more edit repeat discard delete save level levelEdit levelDone tool count resize seat act stack pool actorEdit person seatDone seatBTN vacate hero
+   more edit repeat discard delete save stakes stake skipLevel level levelEdit levelDone tool count resize seat act stack pool actorEdit person seatDone seatBTN vacate hero
    board seatCards hole next street chip move editMove moveDone removeMove undo top scroll pot potDone date timeDone`);
  const oddsOps=operationSet('choose close apply options mode samples run reset slot focus remove add addRange empty clear card exact range full cell');
  const inputs=operationSet('chips cash actualCash entry misc start end tableStart note hph pot cost got handnote personSearch personName tags traits nickname hbDate hbName hbStack hbPotValue poolQuery firstDay lastDay value when memo livefee plan lap seatedAt tGame');

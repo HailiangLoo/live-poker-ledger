@@ -5,6 +5,20 @@ const I18n=(()=>{
  let current='zh-Hant';
  // Simplified source label -> [Traditional Chinese, English].
  const labels={
+  "请核对 SB、BB 和 BBA。BBA 暂按 BB 填入，可改或留空。": ["請核對 SB、BB 和 BBA。BBA 暫按 BB 填入，可改或留空。", "Check the blinds and BBA. BBA defaults to the big blind. Edit it or leave it blank."],
+  "暂不填": ["暫不填", "Skip for now"],
+  "BTN 可以在空位": ["BTN 可以在空位", "An empty seat is OK"],
+  "点座位放 BTN": ["點座位放 BTN", "Tap a seat for BTN"],
+  "核对 BBA ›": ["核對 BBA ›", "Check BBA ›"],
+  "选择本手档位": ["選擇本手檔位", "Choose stakes"],
+  "下个月": ["下個月", "Next month"],
+  "上个月": ["上個月", "Previous month"],
+  "后一天": ["後一天", "Next day"],
+  "前一天": ["前一天", "Previous day"],
+  "外观": ["外觀","Appearance"],
+  "跟随系统": ["跟隨系統","System"],
+  "浅色": ["淺色","Light"],
+  "深色": ["深色","Dark"],
   "BB 计圈": ["BB 計圈","BB counter"],
   "了解常用功能、补记和复盘用时，以及哪些步骤经常返回修改。": ["瞭解常用功能、補記和複盤用時，以及哪些步驟經常返回修改。","See which tools you use, how long logging and reviews take, and which steps you revisit."],
   "任务": ["任務","Task"],
