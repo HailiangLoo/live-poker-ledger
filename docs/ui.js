@@ -11,7 +11,7 @@ const key='live-poker-ledger.v1',native=window.Ledger;
 const blank=()=>({version:1,events:[],players:[],draft:null});
 let db,storageIssue=false;
 try{const s=native?native.load():localStorage.getItem(key);if(s==='!')throw Error();db=s?JSON.parse(s):blank()}catch{storageIssue=true;db=blank()}
-let page='home',scope='cash',range='month',curve='net',axis='idx',group='stake',how='net',limit=12,timer,working,editing,mode,seatNo;
+let page='home',scope='cash',range='month',curve='net',axis='idx',limit=12,timer,working,editing,mode,seatNo;
 let draft=()=>db.draft;
 const icons={
  pencil:'m4 16 11-11 4 4-11 11H4zM14 6l3-3a1.4 1.4 0 0 1 2 0l2 2a1.4 1.4 0 0 1 0 2l-3 3',
@@ -518,15 +518,18 @@ function drawPlot(){
 }
 window.addEventListener('resize',()=>{if(page==='home')drawPlot()});
 
-const tones=['#76e0bb','#89bafa','#c29bfb','#f8c67b','#f995a6','#65d7e3','#aace79','#b3becb','#fb715e','#fe9649','#ffde63','#87e555','#27cdac','#51a7f9','#9082ff','#ee81eb'];
-const toneNames=()=>[T('薄荷绿'),T('浅蓝'),T('浅紫'),T('杏黄'),T('粉红'),T('青蓝'),T('豆绿'),T('银灰'),T('珊瑚红'),T('橘色'),T('明黄'),T('亮绿'),T('碧绿'),T('天蓝'),T('蓝紫'),T('洋红')];
+const tones=['#76e0bb','#89bafa','#c29bfb','#f8c67b','#f995a6','#65d7e3','#aace79','#b3becb','#fb715e','#fe9649','#ffde63','#87e555','#27cdac','#51a7f9','#9082ff','#ee81eb','#ffffff'];
+// Existing backups store the palette index. Only change the display order.
+const noTone=16;
+const toneOrder=[8,9,10,11,12,13,14,15,4,3,6,0,5,1,2,7];
+const toneNames=()=>[T('薄荷绿'),T('浅蓝'),T('浅紫'),T('杏黄'),T('粉红'),T('青蓝'),T('豆绿'),T('银灰'),T('珊瑚红'),T('橘色'),T('明黄'),T('亮绿'),T('碧绿'),T('天蓝'),T('蓝紫'),T('洋红'),T('未标记')];
 const classes={reg:'常客',fun:'娱乐玩家',unknown:'待观察'};
 const fields=['tags','traits','actions','examples'];
 const playerNameKey=name=>name.trim().toLowerCase();
 const personById=id=>db.players.find(p=>p.id===id);
 const personByName=name=>db.players.find(p=>playerNameKey(p.name)===playerNameKey(name));
 const personAt=s=>s.playerId?personById(s.playerId):null;
-const newProfile=(name='',type='reg')=>({id:uid(),name,type,tone:type==='fun'?3:1,tags:'',traits:'',actions:'',examples:''});
+const newProfile=(name='',type='reg')=>({id:uid(),name,type,tone:noTone,tags:'',traits:'',actions:'',examples:''});
 const avatar=p=>`<span class="avatar" style="--ink:${tones[p.tone]}">${esc(Array.from(p.name)[0])}</span>`;
 let personFilter='all',searchText='';
 
@@ -632,8 +635,11 @@ function noteRow(item){
  return `<div class="handMemo"><div class="spread"><input type="date" aria-label="${T('手牌日期')}" value="${esc(item.day)}">${btn(T('移除'),'removeMemo','sub small neg')}</div><textarea rows="3" aria-label="${T('手牌记录')}" placeholder="${T('位置、手牌、下注过程或印象…')}">${esc(item.body)}</textarea></div>`
 }
 function profileOptions(data){
+ const names=toneNames();
+ const swatch=i=>`<label style="--ink:${tones[i]}" title="${names[i]}"><input name="tone" type="radio" value="${i}" aria-label="${names[i]}" ${data.tone===i?'checked':''}><span></span>${i===noTone?names[i]:''}</label>`;
  return `<div class="choices">${Object.entries(classes).map(([k,l])=>`<label><input type="radio" name="ptype" value="${k}" ${data.type===k?'checked':''}><span>${T(l)}</span></label>`).join('')}</div>
- <div><small>${T('标记颜色')}</small><div class="colors">${tones.map((c,i)=>`<label style="--ink:${c}"><input name="tone" type="radio" value="${i}" aria-label="${toneNames()[i]}" ${data.tone===i?'checked':''}><span></span></label>`).join('')}</div></div>`
+ <div><div class="spread"><small>${T('标记颜色')}</small><div class="colors noTone">${swatch(noTone)}</div></div>
+ <div class="colors palette">${toneOrder.map(swatch).join('')}</div></div>`
 }
 function profileValues(value,id){
  const name=value.trim();
@@ -815,31 +821,70 @@ function runs(a){
   <div class="spread small"><span class="accent">${T('实线 · 净码')} ${signed(actual)}</span><span class="orange">${T('虚线 · EV')} ${signed(ev)}</span></div></div>`
  }).join('')
 }
+function breakdowns(a){
+ if(!a.length)return `<section class="empty">${T('暂无匹配的牌局')}</section>`;
+ const days=weekdays(),week=[...days.slice(1),days[0]];
+ const lengths=[T('不足 2 时'),T('2 至 2.5 时'),T('2.5 至 3 时'),T('3 时及以上')];
+ const buy=[T('无重购'),T('有重购')],missing=T('未记录');
+ const groups=[
+   ['stake',T('档位')],['grade',T('发挥'),gradeOrder],['rebuy',T('重购'),buy],
+   ['duration',T('时长'),lengths],['time',T('开场时段')],['week',T('星期'),week],
+   ['month',T('月份')],['year',T('年份')],['reg',T('常客')],['fun',T('娱乐玩家')]
+ ];
+ const buckets=Object.fromEntries(groups.map(([id])=>[id,new Map()]));
+ function add(id,label,e){
+   const rows=buckets[id];
+   if(!rows.has(label))rows.set(label,{label,count:0,mins:0,net:0});
+   const item=rows.get(label);
+   item.count++;item.mins+=e.mins;item.net+=e.net
+ }
+ for(const e of a){
+   const day=dayOf(e),grade=gradeOf(e);
+   add('stake',nameOf(e),e);
+   if(grade)add('grade',grade,e);
+   add('rebuy',buy[e.n?1:0],e);
+   add('duration',lengths[e.mins<120?0:e.mins<150?1:e.mins<180?2:3],e);
+   add('time',['00–06','06–12','12–18','18–24'][Math.floor(+e.start.slice(11,13)/6)],e);
+   add('week',weekday(day),e);
+   add('month',day.slice(0,7),e);add('year',day.slice(0,4),e);
+   for(const key of ['reg','fun']){
+     const n=lineup(e,key);
+     add(key,n==null?missing:`${T('约')} ${Math.round(n)} ${T('人')}`,e)
+   }
+ }
+ return groups.map(([id,title,order])=>{
+   const rows=[...buckets[id].values()].sort(({label:x},{label:y})=>{
+     if(order)return order.indexOf(x)-order.indexOf(y);
+     if(id==='month'||id==='year')return y.localeCompare(x);
+     if(x===missing||y===missing)return Number(x===missing)-Number(y===missing);
+     return x.localeCompare(y,'zh',{numeric:true})
+   });
+   const scale=Math.max(1,...rows.map(g=>Math.abs(g.net)));
+   const items=rows.map(({label,count,mins,net})=>{
+     const key=id==='grade'?`<strong class="gradeName" data-grade="${label[0]}">${esc(label)}</strong>`:esc(label);
+     return `<div class="bar">
+       <div>${key}<small>${sessionCount(count)} · ${(mins/60).toFixed(1)}h</small></div>
+       <div class="right groupNet">${amt(net)}<div class="track" aria-hidden="true"><i style="width:${Math.abs(net)/scale*50}%;${net<0?'right':'left'}:50%;background:var(${net<0?'--red':'--accent'})"></i></div></div>
+       <div class="right groupRate">${mins?amt(net*60/mins):'—'}</div>
+     </div>`
+   }).join('');
+   const note=id==='grade'?T('已自评 {0} / {1} 场 · 仅比较已评场次',sum(rows,g=>g.count),a.length):'';
+   return `<section class="breakdown" data-breakdown="${id}">
+     <div class="groupHead"><h3>${title}</h3><small>${T('净利')}</small><small>${T('时薪')}</small></div>
+     ${note?`<small class="gradeTotal">${note}</small>`:''}
+     ${items||`<small>${T('补记时选本场发挥，也可以点明细里的牌局补评。')}</small>`}
+     ${id==='fun'?`<small class="groupInfo">${T('按在桌时间加权后取整，只计已标注者。未知身份不能推断为娱乐玩家。')}</small>`:''}
+   </section>`
+ }).join('')
+}
 function analysis(){
  const a=filtered(games()),s=stats(a),runCharts=runs(a);
- const types=[['stake',T('档位')],['month',T('月份')],['grade',T('发挥')],['week',T('星期')],['time',T('开场时段')],['rebuy',T('重购')],['duration',T('时长')],['reg',T('常客')],['fun',T('娱乐玩家')],['year',T('年份')]];
- const names=weekdays(),groups=new Map();
- for(const e of a){
-  let k=({stake:nameOf(e),month:dayOf(e).slice(0,7),year:dayOf(e).slice(0,4),week:weekday(dayOf(e)),time:['00–06','06–12','12–18','18–24'][Math.floor(+e.start.slice(11,13)/6)],rebuy:e.n?T('有重购'):T('无重购'),duration:e.mins<120?T('不足 2 时'):e.mins<150?T('2 至 2.5 时'):e.mins<180?T('2.5 至 3 时'):T('3 时及以上')})[group];
-  if(group==='grade'){
-    if(!gradeOf(e))continue;
-    k=gradeOf(e)
-  }
-  if(['fun','reg'].includes(group)){let n=lineup(e,group);k=n===null?T('未记录'):`${T('约')} `+Math.round(n)+` ${T('人')}`}
-  if(!groups.has(k))groups.set(k,[]);groups.get(k).push(e)
- }
- const list=[...groups].map(([k,g])=>({k,num:g.length,...stats(g)})).sort((x,y)=>group==='grade'?gradeOrder.indexOf(x.k)-gradeOrder.indexOf(y.k):group==='week'?((names.indexOf(x.k)+6)%7)-((names.indexOf(y.k)+6)%7):x.k.localeCompare(y.k,'zh',{numeric:true}));
- const max=Math.max(1,...list.map(g=>Math.abs(g[how])));
  const book=stats(db.events);
 
  return `${filters()}${a.length?`<section class="stack"><div class="three">${stat(T('净时薪'),amt(s.hr))}${stat(T('盈利场次'),s.win+'/'+a.length)}${stat(T('重购场次'),rebuyAmount(s.reGames))}</div>
  <div class="three stats">${stat(T('毛利'),amt(s.net+s.fees))}${stat(T('行政费'),`<span class="purple">${fmt(s.admin)}</span>`)}${stat(T('净利'),amt(s.net))}</div>${s.misc?`<small>${T('另扣场内杂费')} `+signed(-s.misc)+'</small>':''}
  <small>${T('总时长')} ${dur(s.mins)}${s.handTotal?` · ${T('估计手数')} ${fmt(s.handTotal)} · ${s.hph.toFixed(2)} ${T('手/时')}`:''}</small>
- </section>`:''}${seg('group',group,types,'chips')}
- <section><div class="spread"><h2>${I18n.en?'':T('按')}${types.find(x=>x[0]===group)[1]}</h2>${seg('how',how,[['net',T('净利')],['hr',T('时薪')]])}</div>
- ${group==='grade'&&a.length?`<small class="gradeTotal">${T('已自评 {0} / {1} 场 · 仅比较已评场次',sum(list,g=>g.num),a.length)}</small>`:''}
- ${list.map(g=>`<div class="bar"><div>${group==='grade'?`<strong class="gradeName" data-grade="${g.k[0]}">${esc(g.k)}</strong>`:esc(g.k)}<br><small>${sessionCount(g.num)} · ${(g.mins/60).toFixed(1)}h</small></div><div class="track"><i style="width:${Math.abs(g[how])/max*50}%;${g[how]<0?'right':'left'}:50%;background:var(${g[how]<0?'--red':'--accent'})"></i></div><div class="right">${amt(g[how])}</div></div>`).join('')||`<p class="empty">${T(group==='grade'&&a.length?'补记时选本场发挥，也可以点明细里的牌局补评。':'暂无匹配的牌局')}</p>`}
- ${['reg','fun'].includes(group)?`<small>${T('按在桌时间加权后取整，只计已标注者。未知身份不能推断为娱乐玩家。')}</small>`:''}</section>
+ </section>`:''}${breakdowns(a)}
  ${runCharts?`<section class="stack"><h2>${T('场内跑马 · 筹码')}</h2>${runCharts}<small>${T('各档单独累计已录手牌的净码和预期净码，按场次及记录顺序排列。不折算台币。')}</small></section>`:''}${companions(a)}
  <section class="stack"><h2>${T('全部账本 · 不随筛选变化')}</h2><div class="two">${stat(T('牌局净利'),amt(sum(games(),e=>e.net)))}${stat(T('独立奖费'),amt(book.bonus+book.expense))}${stat(shareName(db.events),amt(book.share))}${stat(T('总结果'),amt(book.movement))}</div>${btn(T('查看所有流水'),'all','outline')}</section>`
 }
@@ -1481,7 +1526,7 @@ function openSeatPool(i,seats,assign){
    <div id="poolCreate" class="stack" hidden>
     <div class="spread">${action('back','‹ '+T('玩家库'),'sub small accent')}<b>${T('新建玩家')}</b></div>
     ${input('poolName',T('昵称'),'','text',`maxlength="32" placeholder="${T('牌桌上用的名字')}"`)}
-    ${profileOptions({type:'unknown',tone:1})}
+    ${profileOptions({type:'unknown',tone:noTone})}
     ${action('save',T('新建并入座'),'primary full')}
    </div>
  </div>`);
@@ -2229,7 +2274,7 @@ function saveTournament(e){
 }
 
 let replaceBook=false;
-function viewPrefs(){return {curve,axis,showFees,showEV,monthlyExtra,group,how}}
+function viewPrefs(){return {curve,axis,showFees,showEV,monthlyExtra}}
 function saveView(){change(()=>db.view=viewPrefs())}
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
 const themePref=()=>['dark','light'].includes(db.theme)?db.theme:'system';
@@ -2250,8 +2295,6 @@ function configureBook(){
  const v=db.view||{};
  curve=['net','gross','hour'].includes(v.curve)?v.curve:'net';
  axis=v.axis==='day'?'day':'idx';showFees=v.showFees!==false;showEV=v.showEV!==false;monthlyExtra=!!v.monthlyExtra;
- group=['stake','month','grade','week','time','rebuy','duration','reg','fun','year'].includes(v.group)?v.group:'stake';
- how=v.how==='hr'?'hr':'net';
  Odds.configure(db.odds,data=>{
    try{change(()=>db.odds=data)}catch(e){toast(T(e.message))}
  })
@@ -2508,8 +2551,6 @@ async function act(action){
  }
  case 'curve':curve=v;saveView();render();break;
  case 'axis':axis=v;saveView();render();break;
- case 'group':group=v;saveView();render();break;
- case 'how':how=v;saveView();render();break;
  case 'more':limit+=12;render();break;
  case 'all':scope=range='all';filterExpanded=false;go('list');break;
  case 'entry':{

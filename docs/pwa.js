@@ -102,7 +102,7 @@ const LPL = (() => {
    finally{if(button)button.disabled=false}
  }
  function help(){
-   return `<div class="versionPanel"><div class="lplStatus"><b>Live Poker Ledger · 0.9.0</b>${status()}</div>
+   return `<div class="versionPanel"><div class="lplStatus"><b>Live Poker Ledger · 0.9.1</b>${status()}</div>
      ${window.Ledger?'':`<div class="spread"><small>${label('更新请保留原图标和网站数据。','更新請保留原圖示和網站資料。','Keep the original icon and website data.')}</small>${btn(label('检查更新','檢查更新','Check for updates'),'updateWeb','sub')}</div><small id="updateNote" role="status" ${updateNote?'':'hidden'}>${updateNote}</small>`}
      ${apple&&!installed?`<details><summary>${label('添加到主屏幕','加入主畫面','Add to Home Screen')}</summary>${instructions()}</details>`:''}</div>`
  }

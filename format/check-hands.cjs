@@ -34,7 +34,7 @@ function validate(book) {
     unique(people,p.id,w+'.id');
     check(typeof p.name==='string'&&p.name.trim(),w+'.name','需填寫暱稱');
     unique(names,p.name.trim().toLowerCase(),w+'.name');
-    check(['reg','fun','unknown'].includes(p.type)&&natural(p.tone)&&p.tone<16,w,'分類或顏色錯誤');
+    check(['reg','fun','unknown'].includes(p.type)&&natural(p.tone)&&p.tone<=16,w,'分類或顏色錯誤');
     for(const k of ['traits','actions','tags','examples'])check(typeof p[k]==='string',w+'.'+k,'應為字串');
     if(Object.hasOwn(p,'handNotes')){
       check(Array.isArray(p.handNotes),w+'.handNotes','應為陣列');

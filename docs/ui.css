@@ -231,7 +231,7 @@ body:has(#playerEditor) #sheet{padding-top:0}.handMemo .spread{gap:6px}#atTable 
 .editHead{position:sticky;top:0;padding:10px 0;z-index:4;background:var(--panel);border-bottom:1px solid var(--line)}
 .editHead .sub{padding-left:0}
 #playerEditor .row label{flex:1}#playerEditor .choices{margin-top:0}
-#playerEditor .colors,#poolCreate .colors{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}
+#playerEditor .palette,#poolCreate .palette{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}
 .colors span{margin:auto}.colors input:checked+span{box-shadow:inset 0 0 0 2px var(--panel)}
 .tagPicker{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:7px 0 10px}
 .tagPicker button{font-size:12px;padding:4px 2px;white-space:nowrap;min-height:32px;border-radius:9px}
@@ -1257,6 +1257,32 @@ button.durationKey{display:inline-flex;gap:7px;align-items:center;min-height:34p
 
 .hbActions>.spread:has(>strong:first-child+small){flex-wrap:wrap;gap:3px 8px}
 .hbActions>.spread:has(>strong:first-child+small) strong{white-space:normal}
+.hbInitialCount .seatNumbers{margin:5px 0 10px}
+.hbInitialCount .seatNumbers button{min-height:44px}
+.hbInitialCount .seatNumbers .on{background:var(--accent);color:var(--light-on-accent,#0b3029)}
+.colors.noTone{margin:0}
+.colors.noTone label{display:flex;align-items:center;padding:3px 6px;gap:8px;font-size:13px;color:var(--dim);min-height:36px}
+.colors.noTone span{width:24px;margin:0;box-shadow:inset 0 0 0 1px #a9b5c3}
+.colors input:checked+span,.colors input:focus-visible+span{outline-color:var(--accent)}
+.colors input:checked+span::after{content:'✓';display:grid;place-items:center;height:100%;font-size:15px;font-weight:800;line-height:1;color:#07171f}
+:root[data-theme=light] .seatPick i{box-shadow:0 0 0 1px #96a4af}
+:root[data-theme=light] .hbNames i,:root[data-theme=light] #rivalList i{text-shadow:0 0 2px #51657b}
+.breakdown{padding:11px 14px 6px;margin:10px 0;font-variant-numeric:tabular-nums}
+.breakdown .groupHead,.breakdown .bar{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) minmax(0,.9fr);align-items:center;gap:8px}
+.groupHead{padding:0 0 8px;border-bottom:1px solid var(--line)}
+.groupHead h3{font-size:16px;line-height:1.35;margin:0}
+.groupHead small{text-align:right}
+.breakdown .bar{padding:8px 0;font-size:14px;line-height:1.35}
+.breakdown .bar>div,.groupHead>*{min-width:0;overflow-wrap:anywhere}
+.breakdown .bar:last-child{border:0}
+.breakdown .bar small{display:block;font-size:11px;margin-top:2px}
+.breakdown .groupNet,.breakdown .groupRate{font-weight:650}
+.breakdown .groupRate{font-size:13px}
+.breakdown .track,.breakdown .track i{height:4px;border-radius:3px}
+.breakdown .track{margin:6px 0 2px}
+.breakdown .track:after{height:8px;top:-2px}
+.breakdown>small{display:block;font-size:12px;margin:7px 0}
+@media(max-width:365px){.breakdown{padding-inline:10px}.breakdown .bar,.breakdown .groupHead{gap:5px}.breakdown .bar,.breakdown .groupRate{font-size:12px}}
 
 /* Leave the top cutout and home indicator clear in standalone mode. */
 html{-webkit-text-size-adjust:100%}
