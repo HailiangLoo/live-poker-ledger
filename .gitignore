@@ -4,6 +4,8 @@
 *.apk
 *.log
 *.json
+!format/example.json
+!format/hand-history.schema.json
 .local/
 .build/
 *.zip

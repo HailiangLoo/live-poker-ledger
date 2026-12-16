@@ -1,0 +1,178 @@
+{
+  "version": 2,
+  "events": [],
+  "players": [
+    {
+      "id": "demo-river",
+      "name": "範例玩家河川",
+      "type": "reg",
+      "tone": 2,
+      "tags": "示範",
+      "traits": "",
+      "actions": "",
+      "examples": "",
+      "handNotes": []
+    }
+  ],
+  "pokerHands": [
+    {
+      "id": "demo-room-0001",
+      "at": "2025-05-11T01:25",
+      "level": 1,
+      "stake": 2300,
+      "sb": 200,
+      "bb": 400,
+      "ante": 400,
+      "button": 0,
+      "seats": [
+        {
+          "type": "me",
+          "cards": [
+            48,
+            41
+          ],
+          "stack": 50000
+        },
+        {
+          "type": "unknown",
+          "anonymous": true,
+          "cards": [],
+          "stack": null
+        },
+        {
+          "type": "reg",
+          "playerId": "demo-river",
+          "name": "範例玩家河川",
+          "cards": [
+            44,
+            46
+          ],
+          "stack": 45000
+        },
+        {
+          "type": "out",
+          "cards": [],
+          "stack": null
+        },
+        {
+          "type": "unknown",
+          "anonymous": true,
+          "cards": [],
+          "stack": null
+        },
+        {
+          "type": "out",
+          "cards": [],
+          "stack": null
+        },
+        {
+          "type": "out",
+          "cards": [],
+          "stack": null
+        },
+        {
+          "type": "out",
+          "cards": [],
+          "stack": null
+        },
+        {
+          "type": "unknown",
+          "anonymous": true,
+          "cards": [],
+          "stack": null
+        },
+        {
+          "type": "out",
+          "cards": [],
+          "stack": null
+        }
+      ],
+      "board": [
+        40,
+        22,
+        3,
+        33,
+        4
+      ],
+      "pots": [
+        null,
+        null,
+        null,
+        null
+      ],
+      "lines": [
+        [
+          {
+            "seat": 4,
+            "move": "Fold",
+            "amount": null,
+            "auto": true
+          },
+          {
+            "seat": 8,
+            "move": "Fold",
+            "amount": null,
+            "auto": true
+          },
+          {
+            "seat": 0,
+            "move": "Raise",
+            "amount": 1200
+          },
+          {
+            "seat": 1,
+            "move": "Fold",
+            "amount": null
+          },
+          {
+            "seat": 2,
+            "move": "Call",
+            "amount": 800
+          }
+        ],
+        [
+          {
+            "seat": 2,
+            "move": "Check",
+            "amount": null
+          },
+          {
+            "seat": 0,
+            "move": "Bet",
+            "amount": 1500
+          },
+          {
+            "seat": 2,
+            "move": "Call",
+            "amount": 1500
+          }
+        ],
+        [
+          {
+            "seat": 2,
+            "move": "Check",
+            "amount": null
+          },
+          {
+            "seat": 0,
+            "move": "Check",
+            "amount": null
+          }
+        ],
+        [
+          {
+            "seat": 2,
+            "move": "Bet",
+            "amount": 3000
+          },
+          {
+            "seat": 0,
+            "move": "Call",
+            "amount": 3000
+          }
+        ]
+      ],
+      "note": "虛構教學手牌。河牌跟注後總池 12,000 碼。"
+    }
+  ]
+}
