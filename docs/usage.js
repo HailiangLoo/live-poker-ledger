@@ -154,6 +154,7 @@ const Usage=(()=>{
    const [op,v]=String(b.dataset.do||b.dataset.od||'').split(':');
    if(b.hasAttribute('data-od'))return oddsOps.has(op)?'od.'+op:'od.other';
    if(op==='hb')return v==='tab'?(b.dataset.do==='hb:tab:history'?'hb.history':'hb.players'):hbOps.has(v)?'hb.'+v:'hb.other';
+   if(op==='adjust'&&v==='sessionMinutes')return 'adjustDuration';
    if(nextToken.has(op+'.'+v))return op+'.'+v;
    return commands.has(op)?op:'other'
  }
@@ -174,7 +175,7 @@ const Usage=(()=>{
    if(previous&&seenAt-lastTap<=idle){
      const pair=previous+' > '+k;
      if(d.steps[pair]||Object.keys(d.steps).length<300)inc(d.steps,pair);else inc(d.steps,'other');
-     if(previous===k&&seenAt-lastTap<550&&!['adjust','grade','shift','od.card','od.cell','od.choose','hb.chip','hb.step','hb.seat','field','background'].includes(k))
+     if(previous===k&&seenAt-lastTap<550&&!['adjust','adjustDuration','grade','shift','od.card','od.cell','od.choose','hb.chip','hb.step','hb.seat','field','background'].includes(k))
        inc(d.signals,'repeat.'+k)
    }
    previous=k;lastTap=seenAt;lastField='';

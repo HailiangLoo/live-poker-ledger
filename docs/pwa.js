@@ -1,8 +1,32 @@
 'use strict';
 // The Android bridge stores the same ledger schema in app-private files.
 const LPL = (() => {
- const installed = !!window.Ledger || !!navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+ const installed = !!window.Ledger || !!navigator.standalone || matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
  const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+ if(apple && !window.Ledger){
+   const html=document.documentElement,view=window.visualViewport;
+   html.dataset.ios=installed?'home':'tab';
+   // Leave the Home Screen canvas full size. Keep taps and sheets inside the
+   // visible WebView even if it is smaller at launch or while typing.
+   let frame;
+   function fit(){
+     frame=0;
+     if(view && Math.abs(view.scale-1)>.01)return; // preserve pinch zoom
+     const h=window.innerHeight;
+     if(!h)return;
+     const top=Math.max(0,view?.offsetTop||0);
+     const height=Math.min(h,view?.height||h);
+     html.style.setProperty('--ios-height',height+'px');
+     html.style.setProperty('--ios-top',top+'px');
+     html.style.setProperty('--ios-bottom',Math.max(0,h-height-top)+'px')
+   }
+   function refit(){if(!frame)frame=requestAnimationFrame(fit)}
+   fit();
+   for(const event of ['resize','pageshow','orientationchange'])window.addEventListener(event,refit);
+   document.addEventListener('visibilitychange',refit);
+   view?.addEventListener('resize',refit);
+   view?.addEventListener('scroll',refit)
+ }
  const locale = 'zh-Hant';
  const label = (cn,tw,en) => I18n.current==='en' ? en : I18n.current==='zh-Hant' ? tw : cn;
  const url = 'https://github.com/HailiangLoo/live-poker-ledger/releases/latest';
@@ -56,7 +80,7 @@ const LPL = (() => {
      <h1>${title}</h1>
      ${install&&apple ? instructions()+`<p class="iosTip">${label('从主屏幕图标联网打开一次。看到「可离线使用」后再开始记账。Safari 试用的记录不会自动转移。','從主畫面圖示連網開啟一次。看到「可離線使用」後再開始記帳。Safari 試用的記錄不會自動轉移。','Open the Home Screen icon online once. Wait for “Offline ready” before logging. Safari trial data does not automatically transfer.')}</p>`+
        btn(label('先在 Safari 试用','先在 Safari 試用','Try in Safari first'),'tryWeb','outline')
-      : `<p>${T('离桌后选档位，填入实领即可。正在打牌时，可以先开十人桌。')}</p>
+      : `<p>${T('离桌后选级别，填入实领即可。正在打牌时，可以先开十人桌。')}</p>
        ${btn(T('＋　补记一场'),'new','primary')}
        <div class="two">${btn(T('现场开桌'),'nav:table','outline')+btn(label('导入备份','匯入備份','Import backup'),'import','outline')}</div>
        <small>${intro}</small>`}
@@ -102,7 +126,7 @@ const LPL = (() => {
    finally{if(button)button.disabled=false}
  }
  function help(){
-   return `<div class="versionPanel"><div class="lplStatus"><b>Live Poker Ledger · 0.9.1</b>${status()}</div>
+   return `<div class="versionPanel"><div class="lplStatus"><b>Live Poker Ledger · 0.9.2</b>${status()}</div>
      ${window.Ledger?'':`<div class="spread"><small>${label('更新请保留原图标和网站数据。','更新請保留原圖示和網站資料。','Keep the original icon and website data.')}</small>${btn(label('检查更新','檢查更新','Check for updates'),'updateWeb','sub')}</div><small id="updateNote" role="status" ${updateNote?'':'hidden'}>${updateNote}</small>`}
      ${apple&&!installed?`<details><summary>${label('添加到主屏幕','加入主畫面','Add to Home Screen')}</summary>${instructions()}</details>`:''}</div>`
  }

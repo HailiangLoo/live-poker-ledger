@@ -5,10 +5,10 @@ const HandBook=(()=>{
  const presets={
    2300:[[100,200],[200,300],[200,400]],
    6600:[[200,400],[300,600],[400,800]],
-   11000:[[400,800],[500,1000],[600,1200]]
+   11000:[[200,400],[400,800],[600,1200]]
  };
  let setupStep='',selectedStake=null;
- const setupPrompt=()=>T(setupStep==='count'?'在桌人数':setupStep==='stake'?'选择本手档位':'盲注级别');
+ const setupPrompt=()=>T(setupStep==='count'?'在桌人数':setupStep==='stake'?'选择本手级别':'盲注级别');
  const streets=['Preflop','Flop','Turn','River'];
  const moves=['Fold','Check','Call','Bet','Raise','All-in','Limp'];
  const stages=[0,3,4,5];
@@ -140,10 +140,10 @@ const HandBook=(()=>{
      ${countsRow(h)}</div>`;
    if(setupStep){
      const stakes=setupStep==='stake',choices=presets[selectedStake];
-     const title=stakes?T('选择本手档位'):fmt(selectedStake)+' · '+T('盲注级别');
+     const title=stakes?T('选择本手级别'):fmt(selectedStake)+' · '+T('盲注级别');
      return `<div class="hbLevels">
        <div class="spread"><h3>${title}</h3><div class="row">
-       ${stakes?'':btn(T('切换档位'),'hb:stakes','sub small')}
+       ${stakes?'':btn(T('切换级别'),'hb:stakes','sub small')}
        ${btn(T('自定义')+' ›','hb:levelEdit','sub accent small')}</div></div>
        ${stakes?`<div class="three">${[2300,6600,11000].map(n=>btn(fmt(n),'hb:stake:'+n,'hbStakeKey',`aria-pressed="${n===h.stake}"`)).join('')}</div>`:
        `<div class="${choices.length===2?'two':'three'}">${choices.map(([sb,bb],k)=>
@@ -164,7 +164,7 @@ const HandBook=(()=>{
    const stake=setupStep?selectedStake:hand.stake;
    const data=hand.stake===stake?hand:{};
    sheet(T('盲注级别'),`
-     <div class="two">${input('hbStake',T('档位'),stake)}${input('hbLevel',T('级别'),data.level)}</div>
+     <div class="two">${input('hbStake',T('级别'),stake)}${input('hbLevel',T('盲注等级'),data.level)}</div>
      <div class="three">${input('hbSB','SB',data.sb)}${input('hbBB','BB',data.bb)}${input('hbAnte','BBA',data.ante)}</div>
      <small>${T('独立大盲时，SB 填 0，BTN 后第一位在座玩家付 BB。')}</small>
      ${btn(T('完成'),'hb:levelDone','primary')}`)

@@ -101,7 +101,7 @@ function filterMonths(){
 function filterPanel(ledger,recent){
  const groups=[
    [T('分类'),ledger?[['all',T('全账')],...gameKinds()]:gameKinds()],
-   [T('档位'),stakeKinds]
+   [T('级别'),stakeKinds]
  ];
  if(ledger)groups.push([T('收支'),moneyKinds()]);
  const option=(key,[id,label])=>{
@@ -166,7 +166,7 @@ function breakdown(){
   [T('净时薪'),s=>hourly(s.hr)],[T('盈利场占比'),s=>pct(s.m?s.win/s.m:null)],[T('赢 / 平 / 输'),s=>`${s.win} / ${s.tie} / ${s.loss}`],
   [T('场均买入'),s=>count(s.m?s.buy/s.m:null)],[T('场均净利'),s=>money(s.m?s.net/s.m:null)],[T('重购次数'),s=>rebuyAmount(s.rebuy)],[T('场均重购'),s=>s.m?(s.rebuy/s.m).toFixed(2):'—'],
   [T('重购场次'),s=>rebuyAmount(s.reGames)],[T('重购场占比'),s=>pct(s.m?s.reGames/s.m:null)],[T('平均赢局'),s=>money(s.avgWin)],[T('平均输局'),s=>money(s.avgLoss)]];
- return `<small>${T('对比全部牌局，不限档位 ·')} ${recent?T('最近 20 场牌局'):T('所选牌日范围')}</small>${dataTable(columns,rows(defs),'wide')}
+ return `<small>${T('对比全部牌局，不限级别 ·')} ${recent?T('最近 20 场牌局'):T('所选牌日范围')}</small>${dataTable(columns,rows(defs),'wide')}
  <small>${summaryTab==='funds'?(extras?'':T('按近 20 场查看时，独立流水无法归属，显示为 —。')):T('按每场手数/h 和时长估算，均速按时长加权。BB 计圈单列，锦标赛不估手数。')}</small>${summaryTab==='funds'&&extras?reconcile(base,buckets):''}`
 }
 
@@ -209,7 +209,7 @@ function stakeTable(a){
  const by=new Map();
  for(const e of a){const key=nameOf(e);if(!by.has(key))by.set(key,[]);by.get(key).push(e)}
  const rows=[...by].map(([label,g])=>[label,stats(g),g[0].stake]).sort((a,b)=>b[1].mins-a[1].mins);
- return `<section class="stakes"><h2>${T('各档表现')}</h2>${dataTable([T('档位'),T('场 / 小时'),T('时薪'),T('净利')],rows.map(([label,s,n])=>[n?btn(fmt(n),'scope:'+n,'sub stakebtn'):esc(label),`${s.m} / ${(s.mins/60).toFixed(1)}`,hourly(s.hr),amt(s.net)]))}</section>`
+ return `<section class="stakes"><h2>${T('各级别表现')}</h2>${dataTable([T('级别'),T('场 / 小时'),T('时薪'),T('净利')],rows.map(([label,s,n])=>[n?btn(fmt(n),'scope:'+n,'sub stakebtn'):esc(label),`${s.m} / ${(s.mins/60).toFixed(1)}`,hourly(s.hr),amt(s.net)]))}</section>`
 }
 function emptyRange(){return `<div class="empty">${T('这个范围没有记录')}<br>${btn(T('查看全部日期'),'range:all','sub accent')}</div>`}
 
@@ -824,11 +824,14 @@ function runs(a){
 function breakdowns(a){
  if(!a.length)return `<section class="empty">${T('暂无匹配的牌局')}</section>`;
  const days=weekdays(),week=[...days.slice(1),days[0]];
- const lengths=[T('不足 2 时'),T('2 至 2.5 时'),T('2.5 至 3 时'),T('3 时及以上')];
+ const hour=h=>String(h%24).padStart(2,'0')+':00';
+ const windows=Array.from({length:12},(_,i)=>hour(i*2)+'–'+hour(i*2+2));
+ // Keep the midnight sessions next to late evening, in 08:00 poker-day order.
+ const timeOrder=[...windows.slice(4),...windows.slice(0,4)];
  const buy=[T('无重购'),T('有重购')],missing=T('未记录');
  const groups=[
-   ['stake',T('档位')],['grade',T('发挥'),gradeOrder],['rebuy',T('重购'),buy],
-   ['duration',T('时长'),lengths],['time',T('开场时段')],['week',T('星期'),week],
+   ['stake',T('级别')],['grade',T('发挥'),gradeOrder],['rebuy',T('重购'),buy],
+   ['time',T('开场时段'),timeOrder],['week',T('星期'),week],
    ['month',T('月份')],['year',T('年份')],['reg',T('常客')],['fun',T('娱乐玩家')]
  ];
  const buckets=Object.fromEntries(groups.map(([id])=>[id,new Map()]));
@@ -843,8 +846,7 @@ function breakdowns(a){
    add('stake',nameOf(e),e);
    if(grade)add('grade',grade,e);
    add('rebuy',buy[e.n?1:0],e);
-   add('duration',lengths[e.mins<120?0:e.mins<150?1:e.mins<180?2:3],e);
-   add('time',['00–06','06–12','12–18','18–24'][Math.floor(+e.start.slice(11,13)/6)],e);
+   add('time',windows[Math.floor(Number(e.start.slice(11,13))/2)],e);
    add('week',weekday(day),e);
    add('month',day.slice(0,7),e);add('year',day.slice(0,4),e);
    for(const key of ['reg','fun']){
@@ -885,7 +887,7 @@ function analysis(){
  <div class="three stats">${stat(T('毛利'),amt(s.net+s.fees))}${stat(T('行政费'),`<span class="purple">${fmt(s.admin)}</span>`)}${stat(T('净利'),amt(s.net))}</div>${s.misc?`<small>${T('另扣场内杂费')} `+signed(-s.misc)+'</small>':''}
  <small>${T('总时长')} ${dur(s.mins)}${s.handTotal?` · ${T('估计手数')} ${fmt(s.handTotal)} · ${s.hph.toFixed(2)} ${T('手/时')}`:''}</small>
  </section>`:''}${breakdowns(a)}
- ${runCharts?`<section class="stack"><h2>${T('场内跑马 · 筹码')}</h2>${runCharts}<small>${T('各档单独累计已录手牌的净码和预期净码，按场次及记录顺序排列。不折算台币。')}</small></section>`:''}${companions(a)}
+ ${runCharts?`<section class="stack"><h2>${T('场内跑马 · 筹码')}</h2>${runCharts}<small>${T('各级别单独累计已录手牌的净码和预期净码，按场次及记录顺序排列。不折算台币。')}</small></section>`:''}${companions(a)}
  <section class="stack"><h2>${T('全部账本 · 不随筛选变化')}</h2><div class="two">${stat(T('牌局净利'),amt(sum(games(),e=>e.net)))}${stat(T('独立奖费'),amt(book.bonus+book.expense))}${stat(shareName(db.events),amt(book.share))}${stat(T('总结果'),amt(book.movement))}</div>${btn(T('查看所有流水'),'all','outline')}</section>`
 }
 
@@ -1130,18 +1132,28 @@ function editClock(id){
 function durationSheet(){
  const end=working.end,m=(ms(end)-ms(working.start))/60000;
  if(!Number.isFinite(ms(end))){$('end').focus();return toast(T('请先填写结束时间'))}
+ const presets=[30,60,90,120,150,180].filter(n=>n<=(rules[working.stake]?.mins??180));
+ const length=n=>n<60?n+T('分'):dur(n);
  sheet(T('修改时长'),`<div class="spread"><small>${T('固定结束时间')}</small><b>${esc(end.replace('T',' '))}</b></div>
- <div class="three timePresets">${[30,60,90,120,150,180].map(n=>btn(n<60?n+T('分'):dur(n),'useMinutes:'+n,n===m?'on':'' )).join('')}</div>
- <div class="spread">${input('sessionMinutes',T('总分钟数'),Number.isInteger(m)&&m>0?m:'','number','max="1440"')}
- <div class="durationStart"><small>${T('开始时间')}</small><b id="proposedStart" class="accent"></b></div></div>
+ <div class="timePresets">${presets.map(n=>btn(length(n),'useMinutes:'+n)).join('')}</div>
+ <div class="three minuteStep">
+   ${btn(T('−5 分'),'adjust:sessionMinutes:-5')}
+   <label><span class="srOnly">${T('总分钟数')}</span><input id="sessionMinutes" type="number" inputmode="numeric" min="1" max="1440" value="${Number.isInteger(m)&&m>0?m:''}"><span aria-hidden="true">${T('分')}</span></label>
+   ${btn(T('＋5 分'),'adjust:sessionMinutes:5')}
+ </div>
+ <div class="spread durationStart"><small>${T('开始时间')}</small><b id="proposedStart" class="accent" aria-live="polite"></b></div>
  ${btn(T('应用时长'),'useMinutes','primary')}`);
- const field=$('sessionMinutes');
- field.min=1;
+ const field=$('sessionMinutes'),apply=modal.querySelector('[data-do="useMinutes"]');
+ const choices=modal.querySelectorAll('.timePresets button'),[minus,plus]=modal.querySelectorAll('.minuteStep button');
  field.onfocus=()=>field.select();
  field.oninput=()=>{
-   const n=field.valueAsNumber,ok=Number.isInteger(n)&&n>=1&&n<=1440;
+   const n=field.valueAsNumber,ok=Number.isInteger(n)&&field.validity.valid;
+   minus.disabled=!ok||n-5<1;
+   plus.disabled=!ok||n+5>1440;
+   choices.forEach((el,i)=>el.setAttribute('aria-pressed',String(n===presets[i])));
    $('proposedStart').textContent=ok?shift(end,-n).replace('T',' '):'—';
-   modal.querySelector('[data-do="useMinutes"]').disabled=!ok
+   apply.textContent=T('应用时长')+(ok?' · '+length(n):'');
+   apply.disabled=!ok
  };
  field.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();applyMinutes(field.valueAsNumber)}};
  field.oninput()
@@ -1334,7 +1346,7 @@ function setupTable(){
  ${felt(seats,button,true,help)}
  ${seg('tool',planTool,[['people',T('排玩家')],['fill',T('调空位')],['me',`${T('我坐哪 ·')} ${me+1}${T('号')}`],['btn',T(late?'入座 BTN':'起始 BTN')+(first?' · '+(button+1)+T('号'):'')]],'seg seatModes')}
  ${late?lateHint(seats,TS.lateEntry(seats,button,late.post)):`<div class="openingHint">${openingHint(seats,first)}</div>`}
- <div class="spread setupLabel"><b>${T(late?'选择档位开桌':'选档开桌才计时')}</b>${btn(T('离桌补记 ›'),'new','sub small accent')}</div>
+ <div class="spread setupLabel"><b>${T(late?'选择级别开桌':'选级别开桌才计时')}</b>${btn(T('离桌补记 ›'),'new','sub small accent')}</div>
  <div class="stack stakeOptions${late?' lateStakes':''}">${stakes.map(([k,title])=>{
     const left=rules[k].mins-(late?.minutes||0);
     if(late){
@@ -2324,7 +2336,7 @@ function settings(){
  <small>${T('账本只存在本机，不会自动同步。备份含账目和玩家笔记，请妥善保管。')}</small>
  ${btn(T('导出完整备份 · JSON'),'export','primary')}${LPL.backupHelp()}<small id="fileStatus" role="status" hidden></small>${btn(T('合并导入历史或备份'),'import','outline')}${btn(T('从完整备份恢复整本'),'restore','outline')}<small>${T('合并时保留本地同名玩家和同编号记录。整本恢复会替换本机数据，请先导出当前备份。')}</small>${btn(T('玩家库'),'players','outline')}
 
- <details><summary>${T('结算口径')}</summary>${estimateHistory()}<p class="dim">${T('现金兑出已含名次奖励。扣除各组本金、实付行政费和场内杂费后得到净利。按各档本金与起始码量换算，扣买入的 1% 作为前三名奖池，再四舍五入到整百。2,300 档扣 23 元，6,600 档扣 66 元，11,000 档扣 110 元。预估不含名次奖，实际领到的金额可直接修改。6,600 档超过 20 万码请填实领。6600 最后 50 分钟重购行政费默认 400。限时桌沿用 PBT 分类。跑马支持 2～10 人。按各池锁定时已知的牌枚举，只有本人能争的池计入 EV。橙线按每码本金估算，实际结算不变。')}</p></details>`)
+ <details><summary>${T('结算口径')}</summary>${estimateHistory()}<p class="dim">${T('现金兑出已含名次奖励。扣除各组本金、实付行政费和场内杂费后得到净利。按各级别本金与起始码量换算，扣买入的 1% 作为前三名奖池，再四舍五入到整百。2,300 扣 23 元，6,600 扣 66 元，11,000 扣 110 元。预估不含名次奖，实际领到的金额可直接修改。6,600 超过 20 万码请填实领。6600 最后 50 分钟重购行政费默认 400。限时桌沿用 PBT 分类。跑马支持 2～10 人。按各池锁定时已知的牌枚举，只有本人能争的池计入 EV。橙线按每码本金估算，实际结算不变。')}</p></details>`)
 }
 function exportFile(download=false){
  if(storageIssue)throw Error(T('本机账本读取失败，已暂停导出以免生成空备份'));
@@ -2602,7 +2614,7 @@ async function act(action){
    field.dispatchEvent(new Event('input',{bubbles:true}));break
  }
  case 'stake':if(working.stake!==i){
-  if(working.rebuys.length&&!await ask(T('切换档位？'),T('重购费用和本金会按新档位重新计算。'),T('切换档位')))return;
+  if(working.rebuys.length&&!await ask(T('切换级别？'),T('重购费用和本金会按新级别重新计算。'),T('切换级别')))return;
   const w=working;working={...w,stake:i,buy:rules[i].buy,entry:rules[i].fee,start:shift(w.end,rules[i].mins*-1),rebuys:w.rebuys.map(()=>({buy:rules[i].buy,fee:rules[i].fee}))};
   suggestCash();render()
  }break;
