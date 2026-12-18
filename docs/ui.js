@@ -319,17 +319,17 @@ function ledgerEntry(e){
    :esc(TS.kindOf(e)==='share'?shareDirection(e):e.note||'');
  const next=dayOf(e)!==e.start.slice(0,10);
  const run=TS.adjustment(e),fee=TS.adminFee(e);
- const ev=e.hands?.length?`<span class="evCount">EV ×${e.hands.length}</span>`:'';
+ const ev=e.hands?.length?`<span class="evCount">${T('跑马')} ×${e.hands.length}</span>`:'';
  const fees=(fee?`<small class="feePaid">${T('行政费')} ${fmt(fee)}</small>`:e.kind==='cash'?`<small class="feeWaived">${T('免服')}</small>`:'')
    +(TS.miscFee(e)?`<small>${T('杂费')} ${fmt(TS.miscFee(e))}</small>`:'');
  const result=run.used?`<div class="entryEV">
    <small>${T(e.cashEstimated?'预估净利':'实际净利')}</small><b>${amt(e.net)}</b>
-   <small class="evLabel">${T('EV 折算净利')}</small><strong class="evNet">${signed(evTotal(e.net,run.delta))}</strong>
+   <small class="evLabel">${T('EV 净利')}</small><strong class="evNet">${signed(evTotal(e.net,run.delta))}</strong>
   </div>`:`<b>${amt(e.net)}</b>`;
- return btn(`<div class="entryTime">${next?`<span class="next">${T('次日')}</span>`:''}${e.start.slice(11)}${ev}</div>
+ return btn(`<div class="entryTime">${next?`<span class="next">${T('次日')}</span>`:''}${e.start.slice(11)}</div>
   <div class="grow">
    <div class="entryTitle"><b>${esc(nameOf(e))}</b>${game?gradeBadge(gradeOf(e)):''}</div>
-   ${info?`<small class="entryMeta">${info}</small>`:''}
+   ${info?`<small class="entryMeta">${info}</small>`:''}${ev}
    ${e.arrival?`<small>${T('晚到 {0} 分钟',minuteGap(e.arrival.tableStart,e.start))}${e.arrival.position?' · '+esc(e.arrival.position):''}</small>`:''}
    ${e.kind==='mtt'?`<small>${T('本金')} ${fmt(e.buy+e.rb)}</small>`:''}
   </div>
@@ -355,7 +355,7 @@ function ledger(){
      <div><h2>${d.slice(0,4)} / ${shortDay(d)}　${weekday(d)}</h2>
        <small>${t.m?sessionCount(t.m)+' · '+dur(t.mins):g.length+` ${T('笔流水')}`}</small></div>
      <b class="dayTotal">${summary}
-      ${ev.used?`<small class="dayEV">${T('EV 折算总额')} <strong>${signed(evTotal(t.movement,ev.delta))}</strong></small>`:''}
+      ${ev.used?`<small class="dayEV">${T('EV 总额')} <strong>${signed(evTotal(t.movement,ev.delta))}</strong></small>`:''}
       ${g.some(e=>e.cashEstimated)?`<small>${T('含预估')}</small>`:''}</b></div>${all?dayBreakdown(t):''}</div>
    ${g.map(ledgerEntry).join('')}</section>`
  }).join('')||emptyRange()}${limit<by.size?btn(T('更早的牌日'),'more','full pad'):''}`

@@ -739,7 +739,6 @@ html:lang(en) .metrics .stat small,html:lang(en) .entryTime{white-space:normal}
 .ledgerEntry .right:has(.entryEV){max-width:50%}
 @media(max-width:359px){
  .ledgerEntry:has(.entryEV){gap:5px}
- .entryTime:has(.evCount){width:36px}
 }
 .feeWaived{color:var(--dim)}
 @media(max-width:370px){
