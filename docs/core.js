@@ -1,6 +1,6 @@
 'use strict';
 const TS=(()=>{
-  const rules={2300:{mins:120,buy:2000,fee:300,chips:50000},6600:{mins:150,buy:6000,fee:600,chips:100000},11000:{mins:180,buy:10000,fee:1000,chips:150000}};
+  const rules={2300:{mins:120,buy:2000,fee:300,halfFee:200,chips:50000},6600:{mins:150,buy:6000,fee:600,halfFee:300,chips:100000},11000:{mins:180,buy:10000,fee:1000,halfFee:500,chips:150000}};
   const sum=(a,fn)=>a.reduce((t,x)=>t+fn(x),0);
   const clock=(ms=Date.now())=>new Date(ms+8*3600000).toISOString().slice(0,16);
   const ms=t=>Date.parse(t+'+08:00');

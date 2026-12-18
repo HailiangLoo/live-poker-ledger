@@ -8,7 +8,8 @@ const HandBook=(()=>{
    11000:[[200,400],[400,800],[600,1200]]
  };
  let setupStep='',selectedStake=null;
- const setupPrompt=()=>T(setupStep==='count'?'在桌人数':setupStep==='stake'?'选择本手级别':'盲注级别');
+ const nextSetup=h=>h.pendingCount?'count':h.pendingSeats?'seats':'';
+ const setupPrompt=()=>T(setupStep==='count'?'在桌人数':setupStep==='seats'?(hand?.pendingSeats?.mode==='fill'?'请点选在座位置':'请点选空位'):setupStep==='stake'?'选择本手级别':'盲注级别');
  const streets=['Preflop','Flop','Turn','River'];
  const moves=['Fold','Check','Call','Bet','Raise','All-in','Limp'];
  const stages=[0,3,4,5];
@@ -20,26 +21,29 @@ const HandBook=(()=>{
  const idOK=id=>typeof id==='string'&&/^[a-z0-9-]+$/.test(id);
  const empty=()=>({type:'out',cards:[],stack:null});
  const unnamed=()=>({...anonymous(),cards:[],stack:null});
- function validRecord(h){
+ function validRecord(h,draftOK=false){
    if(!h||!idOK(h.id)||typeof h.at!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(h.at)||!Number.isFinite(ms(h.at))||
       typeof h.note!=='string'||!Array.isArray(h.seats)||h.seats.length!==10||
       !h.seats.every(s=>s&&['me','out','unknown','reg','fun'].includes(s.type)&&isChips(s.stack)&&picked(s.cards,[0,2])&&
         (s.name==null||typeof s.name==='string')&&(s.playerId==null||idOK(s.playerId))&&
         (s.type!=='out'||(!s.cards.length&&s.stack===null&&!s.playerId)))||
-      h.seats.filter(s=>s.type==='me').length!==1||activeCount(h.seats)<2||
       !(isSeat(h.button)||h.button===null)||!picked(h.board,stages)||
       (h.pendingCount!=null&&h.pendingCount!==true)||
-      (h.pendingHero!=null&&(h.pendingHero!==true||h.button===null))||
+      (h.pendingSeats!=null&&(!draftOK||typeof h.pendingSeats!=='object'||!numbers.includes(h.pendingSeats.target)||!['empty','fill'].includes(h.pendingSeats.mode)))||
+      (h.pendingHero!=null&&(h.pendingHero!==true||(!draftOK&&h.button===null)))||
       !(h.level===null||Number.isInteger(h.level)&&h.level>0&&h.level<1000)||
       ![h.sb,h.bb,h.ante,h.stake].every(isChips)||!Array.isArray(h.pots)||h.pots.length!==4||!h.pots.every(isChips)||
       !Array.isArray(h.lines)||h.lines.length!==4||!h.lines.every(rows=>Array.isArray(rows)&&rows.every(a=>a&&isSeat(a.seat)&&TS.inPlay(h.seats[a.seat])&&moves.includes(a.move)&&isChips(a.amount)&&(a.auto==null||a.auto===true&&a.move==='Fold'))))return false;
+   const settingUp=draftOK&&(h.pendingCount||h.pendingSeats!=null||h.pendingHero);
+   const meN=h.seats.filter(s=>s.type==='me').length;
+   if(settingUp?meN>1:(meN!==1||activeCount(h.seats)<2))return false;
    const all=[...h.board,...h.seats.flatMap(s=>s.cards)],ids=h.seats.map(s=>s.playerId).filter(Boolean);
    return new Set(all).size===all.length&&new Set(ids).size===ids.length
  }
  function validate(book){
    const items=book.pokerHands??[];
-   if(!Array.isArray(items)||!items.every(validRecord)||new Set(items.map(x=>x.id)).size!==items.length||
-      (book.pokerDraft!=null&&!validRecord(book.pokerDraft)))throw Error(T('请核对独立手牌记录'))
+   if(!Array.isArray(items)||!items.every(x=>validRecord(x,false))||new Set(items.map(x=>x.id)).size!==items.length||
+      (book.pokerDraft!=null&&!validRecord(book.pokerDraft,true)))throw Error(T('请核对独立手牌记录'))
  }
  function incoming(book){
    const ids=new Set(books().map(x=>x.id));
@@ -62,17 +66,23 @@ const HandBook=(()=>{
    return (n?' · '+T('独立手牌 {0} 手',n):'')+(book.pokerDraft?' · '+T('手牌草稿'):'')
  }
  function fresh(source){
-   const live=draft(),base=source?.seats||seated();
-   const seats=base.map(s=>{
-     if(!TS.inPlay(s))return empty();
-     const p=personAt(s);
-     return {type:p?.type||s.type,playerId:s.playerId,name:p?.name||s.name,anonymous:s.anonymous,cards:[],stack:null}
-   });
-   const lineup=activeCount(seats)>=2&&meIndex(seats)>=0?seats:fillPlan(8).seats.map(s=>({...s,cards:[],stack:null}));
-   const button=source?null:live?dealMarker(live.log)?.button??null:plan.button;
-   return {id:uid(),at:clock(),level:source?.level??null,stake:source?source.stake:live?.stake??null,
-     sb:source?.sb??null,bb:source?.bb??null,ante:source?.ante??null,button,seats:lineup,
-     board:[],pots:[null,null,null,null],lines:[[],[],[],[]],note:'',...(!source?{pendingCount:true}:{})}
+   const live=draft();
+   if(source||live){
+     const base=source?.seats||seated();
+     const seats=base.map(s=>{
+       if(!TS.inPlay(s))return empty();
+       const p=personAt(s);
+       return {type:p?.type||s.type,playerId:s.playerId,name:p?.name||s.name,anonymous:s.anonymous,cards:[],stack:null}
+     });
+     const lineup=activeCount(seats)>=2&&meIndex(seats)>=0?seats:fillPlan(8).seats.map(s=>({...s,cards:[],stack:null}));
+     const button=source?null:dealMarker(live.log)?.button??null;
+     return {id:uid(),at:clock(),level:source?.level??null,stake:source?source.stake:live?.stake??null,
+       sb:source?.sb??null,bb:source?.bb??null,ante:source?.ante??null,button,seats:lineup,
+       board:[],pots:[null,null,null,null],lines:[[],[],[],[]],note:''}
+   }
+   return {id:uid(),at:clock(),level:null,stake:null,sb:null,bb:null,ante:null,button:null,
+     seats:Array.from({length:10},empty),board:[],pots:[null,null,null,null],lines:[[],[],[],[]],note:'',
+     pendingCount:true,pendingHero:true}
  }
  let hand,screen='editor',tool='action',street=0,actor=null,seatEdit,actionEdit;
  function enter(next){
@@ -85,16 +95,16 @@ const HandBook=(()=>{
    h.button=i;h.pendingHero=true
  }
  function tableTool(){
-   return hand.button==null?'btn':hand.pendingHero?'me':'action'
+   return setupStep==='seats'?'seats':hand.button==null?'btn':(hand.pendingHero||meIndex(hand.seats)<0)?'me':'action'
  }
- const hints={people:'点座位选人、填总码量',btn:'点座位放 BTN，可选空位',me:'点你坐的位置',fill:'点座位切换空位和有人'};
+ const hints={people:'点座位选人、填总码量',btn:'点座位放 BTN，可选空位',me:'点你坐的位置',fill:'点座位切换空位和有人',seats:'点座位调整空位'};
  function start(h){
    Usage.begin('editor');
    hand=clone(h||db.pokerDraft||fresh());
    selectedStake=hand.stake;
    const known=[hand.sb,hand.bb,hand.level,hand.ante].some(n=>n!=null);
    const existing=handBy(hand.id)||hand.lines.some(row=>row.length);
-   setupStep=existing?'':known?(hand.pendingCount?'count':''):presets[selectedStake]?'blinds':'stake';
+   setupStep=existing?'':!known?(presets[selectedStake]?'blinds':'stake'):nextSetup(hand);
    street=Math.max(0,stages.indexOf(hand.board.length),...hand.lines.map((a,i)=>a.length?i:0));
    actor=null;tool=tableTool();enter('editor')
  }
@@ -110,7 +120,7 @@ const HandBook=(()=>{
  function update(fn,repaint=true,add=null){
    const copy=clone(hand);
    fn(copy);
-   if(!validRecord(copy))throw Error(T('请核对独立手牌记录'));
+   if(!validRecord(copy,true))throw Error(T('请核对独立手牌记录'));
    change(()=>{if(add)db.players.push(add);db.pokerDraft=copy});
    hand=copy;
    if(repaint)render();
@@ -133,11 +143,19 @@ const HandBook=(()=>{
  function levelText(h){
    return [h.stake?fmt(h.stake):'',h.level?'Lv.'+h.level:'',bbOnly(h)?T('独立 BB')+' '+amount(h.bb):h.sb!=null||h.bb!=null?amount(h.sb)+' / '+amount(h.bb):'',h.ante!=null?'BBA '+fmt(h.ante):''].filter(Boolean).join(' · ')
  }
- const countsRow=h=>seg('hb:resize',activeCount(h.seats),numbers.map(n=>[n,n]),'seatNumbers');
+ const countsRow=h=>seg('hb:resize',h.pendingCount?null:activeCount(h.seats),numbers.map(n=>[n,n]),'seatNumbers');
  function setupGuide(h){
    if(setupStep==='count')return `<div class="hbLevels hbInitialCount">
      <div class="spread"><h3>${T('在桌人数')}</h3>${btn(T('盲注级别')+' ›','hb:stakes','sub small accent')}</div>
      ${countsRow(h)}</div>`;
+   if(setupStep==='seats'&&h.pendingSeats){
+     const {target,mode}=h.pendingSeats,active=activeCount(h.seats);
+     const fill=mode==='fill',need=fill?target:10-target,left=Math.max(0,fill?target-active:active-target);
+     return `<div class="seatGuide" role="status"><b aria-hidden="true">${left}</b>
+       <div><strong>${T(fill?'点选 {0} 个在座位置':'点选 {0} 个空位',need)}</strong>
+         <small>${T('还剩 {0} 个 · 可再点已选座位取消',left)}</small></div>
+       ${btn(T('重选人数')+' ›','hb:recount','sub small')}</div>`
+   }
    if(setupStep){
      const stakes=setupStep==='stake',choices=presets[selectedStake];
      const title=stakes?T('选择本手级别'):fmt(selectedStake)+' · '+T('盲注级别');
@@ -171,7 +189,7 @@ const HandBook=(()=>{
  }
  function commitLevel(stake,level,sb,bb,ante){
    update(h=>Object.assign(h,{stake,level,sb,bb,ante}),false);
-   selectedStake=stake;setupStep=hand.pendingCount?'count':'';actor=null;tool=tableTool();
+   selectedStake=stake;setupStep=nextSetup(hand);actor=null;tool=tableTool();
    if(modal.open)modal.close();
    render();root.scrollTo(0,0)
  }
@@ -208,6 +226,13 @@ const HandBook=(()=>{
        return `<div class="hbWager" data-seat="${i}" data-total="${n}" style="left:${x}%;top:${y}%" aria-label="${title(i)} · ${fmt(n)}">${pile(n)}</div>`
      }).join('')
  }
+ function seatCards(h,s,i,folded,editing,frame){
+   if(!TS.inPlay(s)||folded)return '';
+   if(editing&&(setupStep==='count'||setupStep==='seats'||h.pendingCount||h.pendingSeats))return '';
+   const show=s.cards.length===2&&(!frame||s.type==='me'||replay?.reveal||frame.end);
+   if(show)return `<div class="hbSeatCards hasFaces" aria-hidden="true">${s.cards.map(c=>`<span class="cardText ${Odds.suitClass(c)}">${Odds.face(c,true)}</span>`).join('')}</div>`;
+   return '<div class="hbSeatCards hasBacks" aria-hidden="true"><i class="hbBackCard"></i><i class="hbBackCard"></i></div>'
+ }
  function tableView(h,editing,frame=null){
    const deal=dealFor(h);
    const sub=frame?streets[frame.st]:editing?setupStep?setupPrompt():tool==='action'?(actor==null?T('点座位记行动'):label(h,actor)):T(hints[tool]):T('公共牌');
@@ -218,7 +243,7 @@ const HandBook=(()=>{
    const potLabel=`<span>${T('底池')}</span> <b>${amount(total)}</b>`;
    return `<div class="felt hbTable">
     <div class="oval"><div>
-     <small${editing&&!setupStep&&['me','btn'].includes(tool)?' class="hbSeatPrompt"':''}>${esc(sub)}</small>
+     <small${editing&&(!setupStep&&['me','btn'].includes(tool)||setupStep==='seats')?' class="hbSeatPrompt"':''}>${esc(sub)}</small>
      ${editing?btn(board,'hb:board','hbBoard',`aria-label="${T('公共牌')}"`):`<div class="hbBoard">${board}</div>`}
      <div class="hbCollected" aria-hidden="true">${pile(center)}</div>
     </div></div>
@@ -230,10 +255,12 @@ const HandBook=(()=>{
       const tag=deal?.sb===i&&i===h.button?'BTN/SB':pos;
       const choosing=editing&&h.pendingHero&&tool==='me'&&s.type==='me';
       const txt=active?s.type==='me'&&!choosing?T('本人'):player(s)||T('有人'):T('空位');
-      const body=`<small>${i+1}${tag?' '+tag:''}</small><span>${esc(txt)}</span>${s.stack!=null?`<em>${amount(remaining[i])}</em>`:''}${i===h.button?buttonChip(i,true):''}`;
       const last=seatMove(h,st,i,editing?actor:null)||
         (paid[i]>0?{move:deal?.sb===i?'SB':'BB',amount:paid[i]}:null);
-      const cls='seat '+(choosing?'unknown':s.type)+(p?' linked':'')+((editing&&actor===i||frame?.seat===i)?' selected':'')+(last?.move==='Fold'?' folded':'');
+      const folded=last?.move==='Fold';
+      const cards=seatCards(h,s,i,folded,editing,frame);
+      const body=`${cards}<small>${i+1}${tag?' '+tag:''}</small><span>${esc(txt)}</span>${s.stack!=null?`<em>${amount(remaining[i])}</em>`:''}${i===h.button?buttonChip(i,true):''}`;
+      const cls='seat '+(choosing?'unknown':s.type)+(p?' linked':'')+((editing&&actor===i||frame?.seat===i)?' selected':'')+(folded?' folded':'');
       const tagMove=last?`<strong class="hbMove" data-move="${last.move}">${last.move}${last.amount!=null?' '+fmt(last.amount):''}</strong>`:'';
       const style=`style="${p?'--player:'+tones[p.tone]+';':''}left:${seatsPos[i][0]}%;top:${seatsPos[i][1]}%"`;
       return editing?btn(body+tagMove,'hb:seat:'+i,cls,`${style} aria-label="${esc([title(i),txt,tag,remaining[i]!=null?T('剩余码量')+' '+amount(remaining[i]):''].filter(x=>x!=null).join(' '))}"`):`<div class="${cls}" ${style}>${body}${tagMove}</div>`
@@ -245,9 +272,40 @@ const HandBook=(()=>{
    const s=h.seats[i];
    return s.type==='me'||s.playerId||s.name||s.stack!=null||s.cards.length||hasAction(h,i)
  };
+ function startCountSetup(n){
+   update(h=>{
+     delete h.pendingCount;
+     if(n===10){
+       delete h.pendingSeats;
+       h.seats=Array.from({length:10},unnamed)
+     }else if(n>=6){
+       h.seats=Array.from({length:10},unnamed);
+       h.pendingSeats={target:n,mode:'empty'}
+     }else{
+       h.seats=Array.from({length:10},empty);
+       h.pendingSeats={target:n,mode:'fill'}
+     }
+   },false);
+   setupStep=hand.pendingSeats?'seats':'';
+   actor=null;tool=tableTool()
+ }
+ function pickSetupSeat(i){
+   const ps=hand.pendingSeats;
+   if(!ps)return;
+   const active=activeCount(hand.seats),inPlay=TS.inPlay(hand.seats[i]);
+   if(ps.mode==='empty'&&inPlay&&active<=ps.target)return;
+   if(ps.mode==='fill'&&!inPlay&&active>=ps.target)return;
+   update(h=>{
+     h.seats[i]=TS.inPlay(h.seats[i])?empty():unnamed();
+     if(activeCount(h.seats)===ps.target)delete h.pendingSeats
+   },false);
+   setupStep=hand.pendingSeats?'seats':'';
+   actor=null;tool=tableTool();render()
+ }
  function resize(n){
    if(!numbers.includes(n))return;
-   if(n===activeCount(hand.seats)&&!hand.pendingCount)return;
+   if(setupStep==='count'||hand.pendingCount)return startCountSetup(n);
+   if(n===activeCount(hand.seats))return;
    const keep=hand.seats.map((s,i)=>!!protectedSeat(hand,i));
    if(keep.filter(Boolean).length>n)throw Error(T('请先移走多出的玩家或调整 BTN'));
    const free=hand.seats.map((_,i)=>i).filter(i=>!keep[i]);
@@ -255,7 +313,7 @@ const HandBook=(()=>{
    const priority=i=>TS.inPlay(hand.seats[i])?i===hand.button?0:1:i===hand.button?3:2;
    free.sort((a,b)=>priority(a)-priority(b));
    update(h=>{
-     delete h.pendingCount;
+     delete h.pendingCount;delete h.pendingSeats;
      if(n===activeCount(h.seats))return;
      for(const i of free)h.seats[i]=empty();
      while(activeCount(h.seats)<n)h.seats[free.shift()]=unnamed()
@@ -272,13 +330,20 @@ const HandBook=(()=>{
    })
  }
  function changeSeat(i){
+   if(setupStep==='seats')return pickSetupSeat(i);
    if(tool==='action')return selectActor(i);
    if(tool==='fill')return toggleSeat(i);
    if(tool==='people')return openSeat(i);
+   if(tool==='me'&&!TS.inPlay(hand.seats[i]))throw Error(T('空位不能设为本人，请点在座位置'));
    update(h=>{
      if(tool==='btn')return placeButton(h,i);
      delete h.pendingHero;
      const me=meIndex(h.seats);
+     if(me<0){
+       const s=h.seats[i];
+       h.seats[i]={type:'me',cards:s.cards,stack:s.stack};
+       return
+     }
      if(i===me)return;
      [h.seats[me],h.seats[i]]=[h.seats[i],h.seats[me]];
      for(const rows of h.lines)for(const a of rows){
@@ -288,6 +353,7 @@ const HandBook=(()=>{
    actor=null;tool=tableTool();render()
  }
  function pickPlayer(i){
+   if(setupStep)return toast(setupPrompt());
    const s=hand.seats[i];
    if(s.type==='me'){
      if(hand.pendingHero)return toast(T('请先选择自己的座位'));
@@ -353,11 +419,13 @@ const HandBook=(()=>{
  function skipped(h,st,target){
    const deal=dealFor(h);
    if(!deal||target==null||!TS.inPlay(h.seats[target]))return [];
-   const seen=unavailable(h,st),rows=h.lines[st],out=[];
+   const rs=roundState(h,st);
+   if(rs.closed||!rs.due.has(target))return [];
+   const rows=h.lines[st],out=[];
    const prev=rows.length?rows[rows.length-1].seat:st===0?deal.bb:h.button;
-   if(seen.has(target)||rows.length&&prev===target)return [];
+   if(rows.length&&prev===target)return [];
    for(let i=(prev+1)%10;i!==target;i=(i+1)%10){
-     if(TS.inPlay(h.seats[i])&&!seen.has(i))out.push(i)
+     if(rs.due.has(i))out.push(i)
    }
    return out
  }
@@ -375,7 +443,13 @@ const HandBook=(()=>{
  function selectActor(i){
    if(!TS.inPlay(hand.seats[i]))return openSeat(i);
    if(hand.button==null){tool='btn';actor=null;render();return}
-   if(unavailable(hand,street).has(i))return openSeat(i);
+   const rs=roundState(hand,street),rows=hand.lines[street];
+   const lastIdx=rows.map(a=>a.seat).lastIndexOf(i);
+   if((!rs.due.has(i)||rs.closed)&&lastIdx>=0){
+     actor=null;
+     return moveSheet(street,lastIdx,rows[lastIdx])
+   }
+   if(unavailable(hand,street).has(i)||!rs.due.has(i))return openSeat(i);
    actor=actor===i?null:i;render()
  }
  function lineButton(h,a,st,index,editable){
@@ -573,7 +647,7 @@ const HandBook=(()=>{
    const able=active(),only=able[0];
    const runout=able.length===0||able.length===1&&(!due.has(only)||high!=null&&paid[only]>=high);
    const complete=live.size>1&&(runout||!due.size&&able.every(i=>high==null||paid[i]==null||paid[i]>=high));
-   return {paid,high,complete,runout,posted,closed:live.size===1||complete}
+   return {paid,high,complete,runout,posted,closed:live.size===1||complete,live,allIn,due}
  }
  // An override is a street's opening balance. Preflop already includes both
  // blinds and one ante. Raise/All-in replace a seat's bet, calls add the delta.
@@ -643,30 +717,143 @@ const HandBook=(()=>{
    };
    drawPicker();aux.showModal();aux.scrollTop=0;document.activeElement?.blur()
  }
+ function legalMoveError(h,st,rowsBefore,a){
+   if(!TS.inPlay(h.seats[a.seat]))return T('空位不能行动');
+   const rs=roundState(h,st,rowsBefore);
+   if(rs.closed)return T('本街行动已结束');
+   if(!rs.live.has(a.seat)||rs.allIn.has(a.seat))return T('这位玩家 Fold 或 All-in 后还有行动，请先核对行动线');
+   if(!rs.due.has(a.seat))return T('当前不轮到这位玩家行动');
+   const blinds=st===0&&dealFor(h);
+   const facing=rs.high==null||rs.paid[a.seat]==null||rs.high>rs.paid[a.seat]||(blinds&&h.bb==null&&a.seat!==blinds.bb);
+   if(a.move==='Check'&&facing)return T('当前有人下注，不能 Check');
+   if((a.move==='Call'||a.move==='Limp')&&!facing)return T('当前无人下注，不能 Call');
+   if(a.move==='Bet'&&(blinds||facing))return T('当前已有下注，请选 Raise 或 All-in');
+   if(a.move==='Raise'&&!blinds&&!facing)return T('当前无人下注，请选 Bet 或 All-in');
+   if(a.move==='Bet'&&a.amount!=null&&a.amount<=0)return T('下注金额须大于 0');
+   if(a.move==='Raise'&&a.amount!=null&&rs.high!=null&&a.amount<=rs.high)return T('加注金额须大于当前最高注 {0}',fmt(rs.high));
+   if(a.move==='All-in'&&a.amount!=null&&a.amount<=0)return T('全下金额须大于 0');
+   return null
+ }
+ function trimAutoTail(rows){
+   while(rows.length&&rows.at(-1).auto)rows.pop()
+ }
+ // Replay from an edited or deleted step: auto-sync subsequent Calls and flag any illegal suffix.
+ function reconcile(copy,startSt,startIdx,isDelete=false){
+   const headEnd=isDelete?startIdx:startIdx+1;
+   const prefix=copy.lines[startSt].slice(0,headEnd);
+   if(!isDelete){
+     const err=legalMoveError(copy,startSt,prefix.slice(0,-1),prefix.at(-1));
+     if(err)throw Error(err)
+   }
+   let recalc=0,conflicts=0;
+   const rest=copy.lines[startSt].slice(headEnd);
+   const built=prefix.slice();
+   let stopped=false;
+   for(let j=0;j<rest.length;j++){
+     const rs=roundState(copy,startSt,built);
+     if(rs.closed){conflicts+=rest.length-j;stopped=true;break}
+     let step={...rest[j]};
+     if(!rs.live.has(step.seat)||rs.allIn.has(step.seat)||!rs.due.has(step.seat)){
+       conflicts+=rest.length-j;stopped=true;break
+     }
+     const blinds=startSt===0&&dealFor(copy);
+     const facing=rs.high==null||rs.paid[step.seat]==null||rs.high>rs.paid[step.seat]||(blinds&&copy.bb==null&&step.seat!==blinds.bb);
+     if(step.move==='Call'||step.move==='Limp'){
+       if(!facing){conflicts+=rest.length-j;stopped=true;break}
+       if(rs.high!=null&&rs.paid[step.seat]!=null){
+         const need=rs.high-rs.paid[step.seat],cap=streetStack(copy,startSt,step.seat);
+         if(cap!=null&&cap>rs.paid[step.seat]&&cap<=rs.high){
+           if(step.move!=='All-in'||step.amount!==cap){step={seat:step.seat,move:'All-in',amount:cap};recalc++}
+         }else if(step.amount!==need){
+           step={...step,amount:need};recalc++
+         }
+       }
+     }else if(legalMoveError(copy,startSt,built,step)){
+       conflicts+=rest.length-j;stopped=true;break
+     }
+     built.push(step)
+   }
+   if(stopped)trimAutoTail(built);
+   copy.lines[startSt]=built;
+   for(let k=startSt+1;k<4;k++){
+     const rows=copy.lines[k];
+     if(!rows.length)continue;
+     if(stopped||!roundState(copy,k-1).complete){
+       conflicts+=rows.length;copy.lines[k]=[];stopped=true;continue
+     }
+     const next=[];
+     for(let j=0;j<rows.length;j++){
+       const rs=roundState(copy,k,next);
+       if(rs.closed){conflicts+=rows.length-j;stopped=true;break}
+       let step={...rows[j]};
+       if(!rs.live.has(step.seat)||rs.allIn.has(step.seat)||!rs.due.has(step.seat)){
+         conflicts+=rows.length-j;stopped=true;break
+       }
+       const facing=rs.high==null||rs.paid[step.seat]==null||rs.high>rs.paid[step.seat];
+       if(step.move==='Call'||step.move==='Limp'){
+         if(!facing){conflicts+=rows.length-j;stopped=true;break}
+         if(rs.high!=null&&rs.paid[step.seat]!=null){
+           const need=rs.high-rs.paid[step.seat],cap=streetStack(copy,k,step.seat);
+           if(cap!=null&&cap>rs.paid[step.seat]&&cap<=rs.high){
+             if(step.move!=='All-in'||step.amount!==cap){step={seat:step.seat,move:'All-in',amount:cap};recalc++}
+           }else if(step.amount!==need){
+             step={...step,amount:need};recalc++
+           }
+         }
+       }else if(legalMoveError(copy,k,next,step)){
+         conflicts+=rows.length-j;stopped=true;break
+       }
+       next.push(step)
+     }
+     if(stopped)trimAutoTail(next);
+     copy.lines[k]=next
+   }
+   return {recalc,conflicts}
+ }
  function removeStep(rows,index){
    let first=index;
    if(!rows[index]?.auto)while(first>0&&rows[first-1].auto)first--;
-   rows.splice(first,index-first+1)
+   rows.splice(first,index-first+1);
+   return first
  }
- function commitMove(st,a,index=-1){
-   const skips=index<0?skipped(hand,st,a.seat):[];
-   update(h=>{
-     const rows=h.lines[st];
-     if(index<0){
-       for(const seat of skips)rows.push({seat,move:'Fold',amount:null,auto:true});
-       rows.push(a)
-     }else rows[index]=a;
-     const out=new Set();
-     for(const action of h.lines.flat()){
-       if(out.has(action.seat))throw Error(T('这位玩家 Fold 或 All-in 后还有行动，请先核对行动线'));
-       if(action.move==='Fold'||action.move==='All-in')out.add(action.seat)
-     }
-   },false);
+ async function commitMove(st,a,index=-1){
+   const copy=clone(hand),rows=copy.lines[st];
+   let info={recalc:0,conflicts:0};
+   if(index<0){
+     const skips=skipped(copy,st,a.seat);
+     for(const seat of skips)rows.push({seat,move:'Fold',amount:null,auto:true});
+     const err=legalMoveError(copy,st,rows,a);
+     if(err)throw Error(err);
+     rows.push(a)
+   }else{
+     const prev=rows[index];
+     const edited=a.move==='Fold'&&prev?.auto&&prev.seat===a.seat?{...a,auto:true}:a;
+     rows[index]=edited;
+     info=reconcile(copy,st,index,false);
+     if(info.conflicts&&!await ask(T('修改会影响后续行动'),
+       T('此修改会使后续 {0} 步行动不合法。确认后将保存修改并清除冲突的后续行动。',info.conflicts),
+       T('确认并清理后续'),true))return
+   }
+   update(h=>Object.assign(h,copy),false);
    modal.close();actor=null;render();
+   if(info.recalc)toast(T('已修改行动，同步更新 {0} 步跟注金额',info.recalc));
    if(index<0&&st<3&&!hand.lines.slice(st+1).some(rows=>rows.length)){
      const round=roundState(hand,st);
      if(round.complete)advanceBoard(round.runout?3:st+1)
    }
+ }
+ async function removeMove(){
+   const {st,index}=actionEdit;
+   const copy=clone(hand);
+   const startIdx=removeStep(copy.lines[st],index);
+   const info=reconcile(copy,st,startIdx,true);
+   if(info.conflicts&&!await ask(T('删除会影响后续行动'),
+     T('删除此步会使后续 {0} 步行动不合法。确认后将一并清除冲突的后续行动。',info.conflicts),
+     T('确认并清理后续'),true))return;
+   actor=null;
+   update(h=>Object.assign(h,copy));
+   modal.close();
+   if(info.recalc)toast(T('已删除，同步更新 {0} 步跟注金额',info.recalc))
  }
  function undoMove(){
    actor=null;
@@ -675,7 +862,7 @@ const HandBook=(()=>{
      if(rows.length)removeStep(rows,rows.length-1)
    })
  }
- function chooseMove(move){
+ async function chooseMove(move){
    if(actor==null||unavailable(hand,street).has(actor))return;
    const options=moveOptions(hand,street,actor);
    if(!options.buttons.includes(move))return;
@@ -693,8 +880,9 @@ const HandBook=(()=>{
  function moveSheet(st,index,a){
    actionEdit={st,index};
    const editing=index>=0,sizing=!editing&&['Bet','Raise'].includes(a.move);
-   sheet(streets[st]+' · '+label(hand,a.seat),`
-    ${editing?`<label>${T('行动玩家')}<select id="hbWho">${hand.seats.map((s,i)=>TS.inPlay(s)?`<option value="${i}" ${i===a.seat?'selected':''}>${esc(label(hand,i))}</option>`:'').join('')}</select></label>`:''}
+   sheet((editing?T('修改')+' · ':'')+streets[st]+' · '+label(hand,a.seat),`
+    ${editing?`<div class="spread"><small>${T('修改金额会自动同步后续跟注')}</small>${btn(T('总码量与底牌')+' ›','hb:editSeatFromMove:'+a.seat,'sub small accent')}</div>
+    <label>${T('行动玩家')}<select id="hbWho">${hand.seats.map((s,i)=>TS.inPlay(s)?`<option value="${i}" ${i===a.seat?'selected':''}>${esc(label(hand,i))}</option>`:'').join('')}</select></label>`:''}
     <div class="spread">
      ${sizing?`<div class="seg hbSize">${[a.move,'All-in'].map(m=>`<button type="button" data-size="${m}" aria-pressed="${m===a.move}">${m}</button>`).join('')}</div>`:
        editing?`<label>${T('行动')}<select id="hbMove"></select></label>`:`<strong>${a.move}</strong>`}
@@ -704,7 +892,7 @@ const HandBook=(()=>{
     ${input('hbAmount',`<span id="hbAmountLabel">${amountLabel(a.move)}</span>`,a.amount,'number',`placeholder="${T('可留空')}"`)}
      <div class="hbChipKeys">${[...denominations].reverse().map(n=>btn(chip(n)+'+'+(n>=1000?n/1000+'k':n),'hb:chip:'+n,'')).join('')}
      ${btn(T('清空'),'hb:chip:0','sub')}</div></div>
-    ${btn(T('记录')+' '+a.move,'hb:moveDone:'+a.seat+':'+a.move,'primary', 'id="hbMoveDone"')}
+    ${btn(T(editing?'保存修改':'记录')+' '+a.move,'hb:moveDone:'+a.seat+':'+a.move,'primary', 'id="hbMoveDone"')}
     ${editing?btn(T('删除这步'),'hb:removeMove','sub neg'):''}`);
    const field=$('hbAmount'),values={[a.move]:field.value};
    let prev=a.move;
@@ -712,7 +900,7 @@ const HandBook=(()=>{
      values[prev]=field.value;
      $('hbMoveAmount').hidden=!wantsAmount(m);
      $('hbAmountLabel').textContent=amountLabel(m);
-     $('hbMoveDone').textContent=T('记录')+' '+m;
+     $('hbMoveDone').textContent=T(editing?'保存修改':'记录')+' '+m;
      const {call,cap}=moveOptions(hand,st,seat,index);
      field.value=values[m]??(m==='All-in'?cap:m==='Call'?call:null)??'';
      prev=m
@@ -739,12 +927,12 @@ const HandBook=(()=>{
      };
    }
  }
- function doneMove(i,m){
+ async function doneMove(i,m){
    const {st,index}=actionEdit;
    const move=$('hbMove')?.value||modal.querySelector('[data-size][aria-pressed=true]')?.dataset.size||m;
    const seat=Number($('hbWho')?.value??i);
    const value=wantsAmount(move)?num('hbAmount'):null;
-   commitMove(st,{move,seat,amount:value},index)
+   await commitMove(st,{move,seat,amount:value},index)
  }
  function openPot(st){
    const {automatic,total}=potState(hand,st);
@@ -783,10 +971,10 @@ const HandBook=(()=>{
    }).join('')
  }
  function editor(h){
-   const me=meIndex(h.seats),s=h.seats[me],n=activeCount(h.seats);
-   const ready=!setupStep&&h.button!=null&&!h.pendingHero&&tool==='action';
+   const me=meIndex(h.seats),s=me>=0?h.seats[me]:null,n=activeCount(h.seats);
+   const ready=!setupStep&&h.button!=null&&!h.pendingHero&&me>=0&&tool==='action';
    const hasLevel=h.stake!=null||h.level!=null||h.bb!=null||h.sb!=null||h.ante!=null;
-   const modes=seg('hb:tool',tool,[['btn','BTN'+(h.button==null?'':' '+(h.button+1))],['me',h.pendingHero?T('我坐哪'):T('本人')+' '+(me+1)],['action',T('行动')],['people',T('玩家与总码量')],['fill',T('调空位')]],'seg seatModes');
+   const modes=seg('hb:tool',tool,[['btn','BTN'+(h.button==null?'':' '+(h.button+1))],['me',me<0||h.pendingHero?T('我坐哪'):T('本人')+' '+(me+1)],['action',T('行动')],['people',T('玩家与总码量')],['fill',T('调空位')]],'seg seatModes');
    const count=setupStep?'':btn(n+' '+T('人')+' ⌄','hb:count','hbCount');
    // A seat can be identified long before it acts. Keep these rows pinned
    // through edits, undo and reload without creating a synthetic action.
@@ -795,11 +983,11 @@ const HandBook=(()=>{
      if(TS.inPlay(seat)&&(seat.playerId||seat.name||seat.stack!=null||seat.cards.length))latest.set(i,null)
    });
    for(const a of h.lines.flat())if(!a.auto||latest.has(a.seat)||a.seat===me)latest.set(a.seat,a);
-   const hero=`<div class="hbHero">
+   const hero=s?`<div class="hbHero">
      ${btn(`<span>${h.pendingHero?T('我的手牌'):T('我')+' · '+esc(position(h,me)||title(me))}</span>${faces(s.cards,2)}`,'hb:hero','hbCardPair',`aria-label="${T('我的手牌')}"`)}
      ${btn(`<small>${T('总码量')}</small><b>${s.stack==null?'＋':fmt(s.stack)}</b>`,'hb:stack:'+me,'hbStack')}
      ${ready?moveBadge(latest.get(me)):count}
-   </div>`;
+   </div>`:'';
    const lines=timeline(h,true);
    return `<div class="shell notebook">
     <header class="hbHead">${btn('‹ '+T(handBy(h.id)?'详情':origin==='table'?'牌桌':'历史'),'hb:back','sub')}<h2>${T(handBy(h.id)?'编辑手牌':'记手牌')}</h2>${btn(T('手牌历史')+' ›','hb:library','sub accent')}</header>
@@ -991,12 +1179,14 @@ const HandBook=(()=>{
    }
  }
  function save(){
-   if(hand.pendingHero){tool='me';actor=null;render();root.scrollTo(0,0);return toast(T('点你坐的位置'))}
+   if(setupStep){render();root.scrollTo(0,0);return toast(setupPrompt())}
+   if(hand.button==null){tool='btn';actor=null;render();root.scrollTo(0,0);return toast(T('点座位放 BTN'))}
+   if(hand.pendingHero||meIndex(hand.seats)<0){tool='me';actor=null;render();root.scrollTo(0,0);return toast(T('点你坐的位置'))}
    if(!hand.board.length&&!hand.seats.some(s=>s.cards.length)&&!hand.lines.some(a=>a.length)&&!hand.note.trim())throw Error(T('先选牌、记行动或写一条笔记'));
-   if(!validRecord(hand))throw Error(T('请核对独立手牌记录'));
+   const saved=clone(hand);delete saved.pendingCount;delete saved.pendingSeats;delete saved.pendingHero;
+   if(!validRecord(saved,false))throw Error(T('请核对独立手牌记录'));
    change(()=>{
      const list=db.pokerHands??=[],index=list.findIndex(x=>x.id===hand.id);
-     const saved=clone(hand);delete saved.pendingCount;
      if(index<0)list.push(saved);else list[index]=saved;
      delete db.pokerDraft
    });
@@ -1057,7 +1247,10 @@ const HandBook=(()=>{
      if(!presets[i])break;
      if(hand.bb==null&&hand.sb==null&&hand.level==null&&!handBy(hand.id))update(h=>h.stake=i,false);
      selectedStake=i;setupStep='blinds';render();root.scrollTo(0,0);break;
-    case 'skipLevel':setupStep=hand.pendingCount?'count':'';selectedStake=hand.stake;render();root.scrollTo(0,0);break;
+    case 'skipLevel':setupStep=nextSetup(hand);selectedStake=hand.stake;tool=tableTool();render();root.scrollTo(0,0);break;
+    case 'recount':
+     update(h=>{h.seats=Array.from({length:10},empty);h.pendingCount=true;delete h.pendingSeats;h.button=null;h.pendingHero=true},false);
+     setupStep='count';actor=null;tool=tableTool();render();root.scrollTo(0,0);break;
     case 'level':{
      const [sb,bb]=presets[selectedStake][i];
      commitLevel(selectedStake,i+1,sb,bb,bb);
@@ -1070,11 +1263,11 @@ const HandBook=(()=>{
     case 'resize':{
      const initial=setupStep==='count';
      resize(i);actor=null;
-     if(initial){setupStep='';tool=tableTool()}
      if(modal.open)modal.close();
      render();if(initial)root.scrollTo(0,0);break
     }
-    case 'seat':if(setupStep){root.scrollTo(0,0);toast(setupPrompt());break}await changeSeat(i);break;
+    case 'seat':if(setupStep&&setupStep!=='seats'){root.scrollTo(0,0);toast(setupPrompt());break}await changeSeat(i);break;
+    case 'editSeatFromMove':modal.close();openSeat(i);break;
     case 'act':
      tool=tableTool();selectActor(i);
      root.querySelector('.hbActions')?.scrollIntoView({block:'nearest'});break;
@@ -1093,13 +1286,10 @@ const HandBook=(()=>{
      el.value=i?(num('hbAmount')||0)+i:'';
      break
     }
-    case 'move':chooseMove(v);break;
+    case 'move':await chooseMove(v);break;
     case 'editMove':moveSheet(i,Number(w),hand.lines[i][Number(w)]);break;
-    case 'moveDone':doneMove(i,w);break;
-    case 'removeMove':{
-     const {st,index}=actionEdit;actor=null;
-     update(h=>removeStep(h.lines[st],index));modal.close();break
-    }
+    case 'moveDone':await doneMove(i,w);break;
+    case 'removeMove':await removeMove();break;
     case 'undo':undoMove();break;
     case 'top':root.scrollTo(0,0);break;
     case 'scroll':$('hbLog').scrollIntoView({block:'start'});break;

@@ -477,7 +477,7 @@ html:lang(en) .filterButtons button:not(.monthPage){white-space:normal;font-size
 .diamonds{--suit:#095db9}
 .clubs{--suit:#087343}
 .handRead .cardText{display:inline-block;vertical-align:middle;white-space:nowrap;border-radius:4px;width:24px;height:33px}
-#odds .odCard:not(.vacant),#odds .deck button,#aux .deck button,.handRead .cardText,.miniCard:not(.blankCard){
+#odds .odCard:not(.vacant),#odds .deck button,#aux .deck button,.handRead .cardText,.evRow .cardText,.hbSeatCards .cardText,.miniCard:not(.blankCard){
  position:relative;color:white;background:var(--suit);background-image:linear-gradient(155deg,#ffffff10,transparent 47%,#0000001a);
  box-shadow:inset 0 0 0 1px #ffffff36,0 1px 2px #0004
 }
@@ -700,7 +700,15 @@ html:lang(en) .metrics .stat small,html:lang(en) .entryTime{white-space:normal}
 .dayHead h2{font-size:14px;letter-spacing:.1px}
 .dayHead small{display:block;font-size:12px;color:var(--light-muted,#9eb3c2)}
 .dayTotal{text-align:right;font-weight:500;color:var(--light-muted,#b6c7d3)}
-.dayTotal span{font-weight:700;font-size:16px;white-space:nowrap}
+.dayTotal .dayMain{display:inline-flex;align-items:baseline;justify-content:flex-end;gap:5px}
+.dayTotal .dayLabel{font-weight:500;font-size:13px;white-space:nowrap}
+.dayTotal .dayMain>span:last-child{font-weight:700;font-size:16px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.dayTotal.hasEV{display:grid;grid-template-columns:auto auto;align-items:baseline;justify-items:end;gap:2px 6px}
+.dayTotal.hasEV .dayMain,.dayTotal.hasEV .dayEV{display:contents}
+.dayTotal.hasEV .dayLabel{grid-column:1;text-align:right}
+.dayTotal.hasEV .dayMain>span:last-child,.dayTotal.hasEV .dayEV strong{grid-column:2;text-align:right}
+.dayTotal.hasEV .dayEV .dayLabel{color:var(--orange);font-size:12px;line-height:1.5}
+.dayTotal.hasEV .dayEst{grid-column:1/-1;justify-self:end}
 .dayBreakdown{margin-top:5px;padding-top:5px;border-top:1px solid #ffffff0d}
 .ledgerEntry{padding:10px 13px;gap:8px;line-height:1.4}
 .ledgerEntry .grow{min-width:0}
@@ -723,13 +731,18 @@ html:lang(en) .metrics .stat small,html:lang(en) .entryTime{white-space:normal}
 @media(max-width:359px){
  .ledgerEntry,.dayHead{padding-inline:9px}
  .entryTime{width:41px;font-size:12px}
- .dayHead h2,.dayHead b,.ledgerEntry .grow b{font-size:13px}
- .dayTotal span,.ledgerEntry .right b{font-size:14px}
+ .dayHead h2,.dayHead .dayTotal .dayLabel,.ledgerEntry .grow b{font-size:13px}
+ .dayTotal .dayMain>span:last-child,.ledgerEntry .right b{font-size:14px}
  .ledgerEntry .grow .entryMeta{column-gap:3px}
  .ledgerEntry small{font-size:11.5px}
  .filtersExtra{padding-inline:7px}
 }
-.ledgerEntry .evCount{display:block;width:fit-content;margin-top:3px;font-size:10px;color:var(--orange);background:#ffac5414;padding:1px 4px;white-space:nowrap;border-radius:4px}
+.ledgerEntry .evRow{display:flex;align-items:center;flex-wrap:wrap;gap:4px;margin-top:3px}
+.ledgerEntry .evCount{display:block;width:fit-content;font-size:10px;color:var(--orange);background:#ffac5414;padding:1px 4px;white-space:nowrap;border-radius:4px}
+.ledgerEntry .evPair{display:inline-flex;align-items:center;gap:1.5px;flex:none}
+.ledgerEntry .evPair+.evPair{margin-left:3px}
+.ledgerEntry .evRow .cardText{display:inline-block;width:15px;height:21px;border-radius:3px;flex:none;vertical-align:middle}
+.ledgerEntry .evMore{font-size:11px;line-height:1;color:var(--orange);font-weight:700}
 .ledgerEntry .entryEV{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:3px 7px}
 .ledgerEntry .entryEV small{margin:0;line-height:1.25;text-wrap:balance}
 .ledgerEntry .entryEV b,.entryEV .evNet,.dayTotal .dayEV strong{font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -842,7 +855,7 @@ html:lang(en) .metrics .stat small,html:lang(en) .entryTime{white-space:normal}
 .hbTabs button,.notebook .seatModes button{flex:1;padding:5px 1px;font-size:12px;min-height:34px}
 .notebook .seatModes{gap:3px;padding:3px}
 .notebook .seatModes button:nth-child(4){flex:1.35}
-.notebook .hbTable{aspect-ratio:1.33;margin:5px auto 8px;min-height:245px;max-width:425px}
+.notebook .hbTable{aspect-ratio:1.18;margin:16px auto 8px;min-height:275px;max-width:425px}
 .hbTable .oval>div{position:relative;z-index:1;max-width:100%}
 .hbTable .oval small{font-size:11px;white-space:nowrap;display:block;max-width:min(51vw,190px);text-overflow:ellipsis;overflow:hidden;margin:auto}
 .hbBoard{background:none;justify-content:center;border:0;padding:4px 0;min-height:0;margin:auto}
@@ -855,13 +868,22 @@ html:lang(en) .metrics .stat small,html:lang(en) .entryTime{white-space:normal}
 .hbCollected{height:21px;display:flex;align-items:center;justify-content:center;pointer-events:none}
 .hbOpponent .hbAct{padding:2px;font-size:12px;color:var(--accent)}
 .hbOpponent .hbAct[aria-pressed=true]{background:var(--light-mint,#18453a);border-color:var(--light-outline,#5dbfa1)}
-.hbTable .seat{height:20%;width:18.2%;min-height:48px;display:flex;flex-direction:column;justify-content:center;z-index:2;align-items:center}
+.hbTable .seat{height:18%;width:18.2%;min-height:46px;display:flex;flex-direction:column;justify-content:center;z-index:2;align-items:center}
 .hbTable .seat small{margin-bottom:1px;font-size:10px;white-space:nowrap;font-weight:600}
 .hbTable .seat em{font-size:11px;line-height:1.25;font-weight:650}
 .hbTable .seat span{font-size:12px;max-width:100%}
 .hbTable .seat.selected{z-index:3;box-shadow:0 0 0 2px #091619,0 0 0 4px #7bf7d3,0 0 14px #68e9c95c}
 .hbTable .seat.folded{background:var(--light-subtle,#111a21);border-color:var(--light-rule,#27353d);color:var(--light-muted,#687786)}
 .hbTable .seat.folded small{color:var(--light-muted,#70818d);background:none}
+.hbSeatCards{position:absolute;bottom:calc(100% - 6px);left:50%;transform:translateX(-50%);display:flex;align-items:flex-end;gap:1.5px;pointer-events:none;z-index:2}
+.hbBackCard{width:12px;height:16px;border-radius:2.5px;background:linear-gradient(145deg,#dc3747,#9c1928);border:1px solid #fffd;box-shadow:inset 0 0 0 1.5px #80111f,0 1px 2px #0007;display:block;flex:none}
+.hbBackCard:first-child{transform:rotate(-5deg) translateY(1px)}
+.hbBackCard:last-child{transform:rotate(5deg) translateY(1px)}
+.hbSeatCards .cardText{width:16px;height:21px;border-radius:3px;display:block;flex:none}
+@media(max-width:359px){
+ .hbBackCard{width:10.5px;height:14px}
+ .hbSeatCards .cardText{width:14px;height:19px}
+}
 .hbMove{position:absolute;left:50%;top:92%;transform:translateX(-50%);white-space:nowrap;font-size:10px;background:#09151e;padding:2px 4px;line-height:1.2;border-radius:5px;box-shadow:0 1px 2px #0005}
 [data-move="Fold"]{color:var(--light-muted,#b4c2cf)}
 [data-move="Bet"],[data-move="Raise"]{color:var(--light-gold-ink,#ffd388)}
@@ -1086,11 +1108,16 @@ html[lang=en] .hbCount{font-size:11px;padding-inline:2px}
 .timeAdjust button,.payoutKeys button,.confirmAdjust button{font-size:13px;min-height:37px;padding:6px 5px;border-radius:10px}
 .quickForm .cashFields input{font-size:20px;font-weight:600;min-height:45px;padding:7px 10px}
 .cashFields #cash::placeholder{font-size:14px;font-weight:450;color:var(--dim);opacity:1}
-.feeField{position:relative;min-width:0}
-.feeField input{padding-right:63px;appearance:textfield}
+.feeRow{align-items:start}
+.feeField{display:grid;gap:5px;min-width:0}
+.feeField input{appearance:textfield}
 .feeField input::-webkit-inner-spin-button{-webkit-appearance:none}
-.waiveKey{position:absolute;right:4px;bottom:4px;min-height:37px;padding:4px 6px;font-size:12px;border-radius:9px}
-.waiveKey[aria-pressed=true]{color:var(--accent);background:var(--light-mint,#19392f);border-color:var(--light-outline,#28594c)}
+.feeKeys{display:flex;gap:5px}
+.halfKey,.waiveKey{flex:1;min-height:35px;padding:4px 6px;font-size:12px;border-radius:9px}
+.halfKey[aria-pressed=true],.waiveKey[aria-pressed=true]{color:var(--accent);background:var(--light-mint,#19392f);border-color:var(--light-outline,#28594c)}
+.sessionTop{gap:6px;flex-wrap:wrap}
+.durationWrap{display:inline-flex;align-items:center;gap:6px;flex:none;margin-left:auto}
+.durationWrap>small{white-space:nowrap}
 .payoutKeys{display:grid;grid-template-columns:1.35fr 1fr 1fr;gap:6px}
 .payoutKeys .adjustPayout:nth-child(2){grid-column:2;grid-row:1}
 .payoutKeys .adjustPayout:last-child{grid-column:3;grid-row:1}
