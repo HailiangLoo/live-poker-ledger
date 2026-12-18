@@ -42,7 +42,9 @@ const TS=(()=>{
   }
   function calc(d){
     const rb=sum(d.rebuys,x=>x.buy),cost=d.entry+sum(d.rebuys,x=>x.fee)+d.misc;
-    return {rb,n:d.rebuys.length,fee:cost,net:d.cash-d.buy-rb-cost};
+    // Keep the field empty while typing so a later chip entry can still offer an estimate.
+    const cash=d.cash===''?0:d.cash;
+    return {cash,rb,n:d.rebuys.length,fee:cost,net:cash-d.buy-rb-cost};
   }
   function tableAt(log,t=Infinity){
     const list=log.filter(x=>x.at<=t&&x.seats);

@@ -28,6 +28,7 @@ const LPL = (() => {
    view?.addEventListener('scroll',refit)
  }
  const locale = 'zh-Hant';
+ const version='0.9.3';
  const label = (cn,tw,en) => I18n.current==='en' ? en : I18n.current==='zh-Hant' ? tw : cn;
  const url = 'https://github.com/HailiangLoo/live-poker-ledger/releases/latest';
  let state = window.Ledger?'native':'loading', tryWeb = false;
@@ -45,6 +46,9 @@ const LPL = (() => {
  }
  async function start(){
    if (window.Ledger) return;
+   // Use the original serialized ledger, before any edits or in-memory defaults.
+   const hasBook=db.events.length||db.players.length||db.draft||db.setup||db.pokerHands?.length||db.pokerDraft;
+   keepCopy(!storageIssue&&hasBook?loadedBook:null);
    if (!('serviceWorker' in navigator) || !isSecureContext) return refresh('online');
    // WebKit decides whether a Home Screen app qualifies. Backups remain essential.
    if(installed && navigator.storage?.persist){
@@ -126,13 +130,72 @@ const LPL = (() => {
    finally{if(button)button.disabled=false}
  }
  function help(){
-   return `<div class="versionPanel"><div class="lplStatus"><b>Live Poker Ledger · 0.9.2</b>${status()}</div>
+   return `<div class="versionPanel"><div class="lplStatus"><b>Live Poker Ledger · ${version}</b>${status()}</div>
      ${window.Ledger?'':`<div class="spread"><small>${label('更新请保留原图标和网站数据。','更新請保留原圖示和網站資料。','Keep the original icon and website data.')}</small>${btn(label('检查更新','檢查更新','Check for updates'),'updateWeb','sub')}</div><small id="updateNote" role="status" ${updateNote?'':'hidden'}>${updateNote}</small>`}
      ${apple&&!installed?`<details><summary>${label('添加到主屏幕','加入主畫面','Add to Home Screen')}</summary>${instructions()}</details>`:''}</div>`
  }
+ // One local recovery point, separate from both localStorage and the shell
+ // cache. Reading or deleting this copy never writes to the user's ledger.
+ let copy=null,copyFailed=false;
+ function recovery(action,raw){
+   return new Promise((resolve,reject)=>{
+     const open=indexedDB.open('live-poker-ledger.recovery',1);
+     open.onupgradeneeded=()=>open.result.createObjectStore('copies');
+     open.onerror=()=>reject(open.error);
+     open.onsuccess=()=>{
+       const store=open.result;
+       try{
+         const tx=store.transaction('copies','readwrite'),table=tx.objectStore('copies');
+         const read=table.get('upgrade');
+         let record;
+         read.onsuccess=()=>{
+           record=read.result;
+           if(action==='clear'){
+             if(!record||!copy||record.at!==copy.at||record.version!==copy.version)return;
+             record={version};
+           }else{
+             if(record?.version===version)return;
+             if(record&&record.version.localeCompare(version,'en',{numeric:true})>0)return;
+             if(raw)record={version,raw,at:TS.clock()};
+             else if(record?.raw||storageIssue)return;
+             else record={version}
+           }
+           table.put(record,'upgrade')
+         };
+         tx.oncomplete=()=>resolve(record?.raw?record:null);
+         tx.onabort=()=>reject(tx.error)
+       }catch(e){reject(e)}
+       finally{store.close()}
+     }
+   })
+ }
+ function copyControls(){
+   if(copyFailed)return `<small class="gold">${label('本机升级副本不可用，请导出完整备份。','本機升級副本無法使用，請匯出完整備份。','Local upgrade copy unavailable. Export a full backup.')}</small>`;
+   if(!copy)return '';
+   return `<details><summary>${label('升级前副本','升級前副本','Pre-update copy')} · ${esc(copy.at.replace('T',' '))}</summary>
+    <small>${label('只保留一份本机副本，清除网站数据也会删除它。可先下载，再从完整备份恢复。','只保留一份本機副本，清除網站資料也會刪除它。可先下載，再從完整備份還原。','One local copy. Clearing site data removes it. Download it first, then use Restore.')}</small>
+    <div class="spread">${btn(label('下载副本','下載副本','Download copy'),'downloadCopy','sub accent')+btn(label('删除副本','刪除副本','Delete copy'),'deleteCopy','sub neg')}</div></details>`
+ }
+ async function keepCopy(raw){
+   try{copy=await recovery('save',raw)}
+   catch{copyFailed=true}
+   const node=document.getElementById('upgradeCopy');
+   if(node)node.innerHTML=copyControls()
+ }
+ async function manageCopy(remove){
+   if(!copy)return;
+   if(!remove)return exportJSON('Poker-Ledger-'+copy.at.replace('T','_').replace(':','-')+'.json',copy.raw,true);
+   if(!await ask(label('删除升级前副本？','刪除升級前副本？','Delete pre-update copy?'),
+       label('当前账本保留，副本删除后无法撤销。','目前帳本保留，副本刪除後無法復原。','Keeps your current ledger. Deleting this copy cannot be undone.'),
+       label('删除副本','刪除副本','Delete copy'),true))return;
+   try{copy=await recovery('clear');document.getElementById('upgradeCopy').innerHTML=copyControls()}
+   catch{toast(label('未能删除副本。','未能刪除副本。','Could not delete copy.'))}
+ }
  function backupHelp(){
-   if(!apple||window.Ledger)return '';
-   return `<div class="backupHint"><small>${label('在分享菜单选「储存到文件」，建议存入 iCloud 云盘。恢复时从「文件」选取 JSON。','在分享選單點「儲存到檔案」，建議存入 iCloud 雲碟。還原時從「檔案」選取 JSON。','Choose Save to Files in the share sheet. Save in iCloud Drive, then select the JSON in Files to restore.')}</small>${btn(label('直接下载 JSON','直接下載 JSON','Download JSON'),'downloadJSON','sub')}</div>`
+   if(window.Ledger)return '';
+   const recoveryPanel=`<div id="upgradeCopy">${copyControls()}</div>`;
+   if(!apple)return recoveryPanel;
+   return `<div class="backupHint"><small>${label('在分享菜单选「储存到文件」，建议存入 iCloud 云盘。恢复时从「文件」选取 JSON。','在分享選單點「儲存到檔案」，建議存入 iCloud 雲碟。還原時從「檔案」選取 JSON。','Choose Save to Files in the share sheet. Save in iCloud Drive, then select the JSON in Files to restore.')}</small>${btn(label('直接下载 JSON','直接下載 JSON','Download JSON'),'downloadJSON','sub')}</div>`+recoveryPanel
  }
  async function exportJSON(name,bytes,download=false) {
    const file=new File([bytes],name,{type:'application/json'});
@@ -145,5 +208,5 @@ const LPL = (() => {
    const container=document.querySelector('dialog[open]')||document.body;
    container.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(src),60000)
  }
- return {start,locale,first,help,backupHelp,checkUpdate,exportJSON,openWeb:()=>{tryWeb=true;render();root.scrollTop=0}}
+ return {start,locale,first,help,backupHelp,manageCopy,checkUpdate,exportJSON,openWeb:()=>{tryWeb=true;render();root.scrollTop=0}}
 })();

@@ -6,6 +6,12 @@ const I18n=(()=>{
  // Simplified source label -> [Traditional Chinese, English].
  const labels={
   "搜索玩家或输入新昵称": ["搜尋玩家或輸入新暱稱","Find a player or enter a new name"],
+  "新增到玩家库并关联": ["新增至玩家庫並關聯","Add to players and link"],
+  "免服": ["免服","Waived"],
+  "留空按 0 元": ["留空以 0 元計","Blank = 0"],
+  "EV 后": ["EV 後","EV total"],
+  "EV 时薪": ["EV 時薪","EV/hr"],
+  "本机账本已变更。本次未保存，请重新打开后再试。": ["本機帳本已變更。本次未儲存，請重新開啟後再試。","The ledger changed. Nothing was saved. Reopen it and try again."],
   "已在桌": ["已在桌","Seated"],
   "设为有人": ["設為有人","Occupied"],
   "解除关联": ["解除關聯","Unlink"],
