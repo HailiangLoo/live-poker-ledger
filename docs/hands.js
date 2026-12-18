@@ -820,7 +820,7 @@ const HandBook=(()=>{
       ${setupStep?'':btn(`<span>${T('盲注级别')}</span><b>${esc(levelText(h)||T('未填级别'))} ›</b>`,'hb:stakes','levelSummary spread sub full')}
      </div>`:''}
      <label class="hbNote">${T('复盘笔记')}<textarea id="hbNote" rows="3" placeholder="${T('结果、思路或想复盘的问题')}">${esc(h.note)}</textarea></label>
-     <div class="spread">${btn(esc(h.at.replace('T',' '))+' ›','hb:date','sub small') }${btn(T('放弃草稿'),'hb:discard','sub neg small')}</div>
+     <div class="spread">${btn(`<span>${dateValue(h.at)}</span>${icon('pencil')}`,'hb:date','clockField dateField',`aria-label="${T('记录时间')} ${esc(h.at.replace('T',' '))}"`)}${btn(T('放弃草稿'),'hb:discard','sub neg small')}</div>
     </main>
     <div class="hbBottom"><small id="hbState">${T(db.pokerDraft?'已存草稿':'独立记录，不计盈亏')}</small>${btn(T('保存手牌'),'hb:save','primary')}</div>
    </div>`
@@ -1105,8 +1105,7 @@ const HandBook=(()=>{
     case 'scroll':$('hbLog').scrollIntoView({block:'start'});break;
     case 'pot':openPot(v==null?street:i);break;
     case 'potDone':update(h=>h.pots[i]=num('hbPotValue'));modal.close();break;
-    case 'date':sheet(T('记录时间'),input('hbDate',T('记录时间'),hand.at,'datetime-local')+btn(T('确定'),'hb:timeDone','primary'));break;
-    case 'timeDone':update(h=>h.at=$('hbDate').value);modal.close();break
+    case 'date':pickTime(T('记录时间'),hand.at,value=>update(h=>h.at=value));break;
    }
  }
  function entry(){

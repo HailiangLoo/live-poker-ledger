@@ -6,7 +6,7 @@ const amt=x=>`<span class="${color(x)}">${signed(x)}</span>`,dur=m=>`${Math.floo
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,9);
 const clone=x=>JSON.parse(JSON.stringify(x)),shareLabel=e=>(e.shareWith?e.shareWith+(I18n.en?' ':''):'')+T('股份'),shareDirection=e=>e.net>0?(e.shareWith||T('对方'))+T('给我'):T('我给')+(e.shareWith||T('对方'));
 const gameTitle=name=>['500锦标','800赏金','锦标赛'].includes(name)?T(name):name;
-const nameOf=e=>TS.kindOf(e)==='share'?shareLabel(e):e.kind==='cash'?`${e.stake} ${T('限时')}`:gameTitle(e.game)||({mtt:T('锦标赛'),bonus:T('独立奖励'),expense:T('独立费用'),transfer:T('存取款')})[e.kind];
+const nameOf=e=>TS.kindOf(e)==='share'?shareLabel(e):e.kind==='cash'?`${e.stake} ${T('限时')}`:gameTitle(e.game)||({mtt:T('锦标赛'),bonus:T('独立收入'),expense:T('独立费用'),transfer:T('存取款')})[e.kind];
 const key='live-poker-ledger.v1',native=window.Ledger;
 const blank=()=>({version:1,events:[],players:[],draft:null});
 let db,storageIssue=false,loadedBook;
@@ -90,7 +90,7 @@ const hourly=x=>x==null?'—':`<span class="${color(x)}">${x>0?'+':''}${x.toLoca
 // Each group represents the same single scope. Date selection is independent.
 const gameKinds=()=>[['cash',T('限时桌')],['mtt',T('锦标赛')],['games',T('全部牌局')]];
 const stakeKinds=['1200','2300','6600','11000'].map(k=>[k,k]);
-const moneyKinds=()=>[['share',T('股份')],['expense',T('费用')],['bonus',T('奖励')],['transfer',T('个人存取')]];
+const moneyKinds=()=>[['share',T('股份')],['expense',T('费用')],['bonus',T('收入')],...(scope==='transfer'||db.events.some(e=>TS.kindOf(e)==='transfer')?[['transfer',T('个人存取')]]:[])];
 const category=()=>[...gameKinds(),...stakeKinds];
 const defaultScope=()=>page==='list'?'all':'cash';
 let monthOffset=0;
@@ -171,7 +171,7 @@ function breakdown(){
  const count=x=>x==null?'—':fmt(x);
  let defs=summaryTab==='funds'?
  [[T('场次 / 买入次数'),s=>s.m+' / '+(s.m+s.rebuy)],[T('本金含重购'),s=>fmt(s.buy)],[T('现金兑出'),s=>fmt(s.cash)],[T('毛利'),s=>amt(s.gross)],[T('行政费'),s=>adminAmount(s.admin)],...(buckets[2].misc?[[T('场内杂费'),s=>amt(-s.misc)]]:[]),[T('牌局净利'),s=>amt(s.net)],
-  [T('独立奖励'),totalOnly('bonus')],[T('独立费用'),totalOnly('expense')],[T('含奖费结果'),(s,i)=>i===2&&extras?amt(s.result):'—'],[shareName(base),totalOnly('share')],...(base.some(e=>TS.kindOf(e)==='transfer')?[[T('个人存取'),totalOnly('transfer')]]:[]),[T('总结果'),totalOnly('movement')]]:
+  [T('独立收入'),totalOnly('bonus')],[T('独立费用'),totalOnly('expense')],[T('含收支结果'),(s,i)=>i===2&&extras?amt(s.result):'—'],[shareName(base),totalOnly('share')],...(base.some(e=>TS.kindOf(e)==='transfer')?[[T('个人存取'),totalOnly('transfer')]]:[]),[T('总结果'),totalOnly('movement')]]:
  [[T('场次'),s=>s.m],[T('小时'),s=>(s.mins/60).toFixed(2)],[T('手数/h'),s=>s.hph==null?'—':s.hph.toFixed(2)],[T('估计手数'),s=>count(s.handTotal)],
   ...(measured?[[T('BB 已计手数'),(_,i)=>i===0?+measured.toFixed(1):'—'],[T('计圈覆盖'),(_,i)=>i===0?dur(Math.round(sum(covered,o=>o.mins))):'—']]:[]),
   [T('每百手净利'),s=>money(s.per100)],
@@ -187,11 +187,11 @@ function reconcile(base,[cash,mtt,total]){
  const link=(kind,label,value)=>btn(`<span>${label}</span><b>${amt(value)}　›</b>`,'flow:'+kind,'flowLink');
  return `<div class="reconcile"><div class="spread"><h3>${T('从限时桌净利到总结果')}</h3><b>${amt(diff)}</b></div>
  ${link('mtt',`${T('锦标赛 ·')} ${mtt.m} ${T('场 /')} ${mtt.m+mtt.rebuy} ${T('次买入')}`,mtt.net)}
- ${link('bonus',T('独立奖励'),total.bonus)}${link('expense',T('独立费用'),total.expense)}
+ ${link('bonus',T('独立收入'),total.bonus)}${link('expense',T('独立费用'),total.expense)}
  ${link('share',shareName(base),total.share)}
  ${base.some(e=>TS.kindOf(e)==='share')?`<small>${T('收到')} ${amt(total.received)}　${T('付出')} ${amt(total.paid)}${T('，按净额计入一次。')}</small>`:''}
  ${base.some(e=>TS.kindOf(e)==='transfer')?link('transfer',T('个人存取'),total.transfer):''}
- <small>${T('总结果含全部流水。独立奖费与股份不计入牌桌净利和时薪。')}</small></div>`
+ <small>${T('总结果含全部流水。独立收支与股份不计入牌桌净利和时薪。')}</small></div>`
 }
 function monthly(){
  const cols=['month','prev'].map(r=>stats(filtered(games(),scope,r)));
@@ -199,11 +199,11 @@ function monthly(){
  const lines=[[T('场次 / 小时'),s=>`${s.m} / ${(s.mins/60).toFixed(1)}`],[T('毛利'),s=>amt(s.gross)],[T('行政费'),s=>adminAmount(s.admin)],...(cols.some(s=>s.misc)?[[T('场内杂费'),s=>amt(-s.misc)]]:[]),[T('净利'),s=>amt(s.net)],[T('净时薪'),s=>hourly(s.hr)]];
  if(summaryTab==='sessions')lines.push([T('赢 / 平 / 输'),s=>`${s.win} / ${s.tie} / ${s.loss}`],[T('盈利场占比'),s=>pct(s.m?s.win/s.m:null)],[T('场均净利'),s=>money(s.m?s.net/s.m:null)],[T('平均赢局'),s=>money(s.avgWin)],[T('平均输局'),s=>money(s.avgLoss)],[T('重购次数'),s=>s.rebuy],[T('重购场占比'),s=>pct(s.m?s.reGames/s.m:null)]);
  if(summaryTab==='funds')lines.splice(1,0,[T('买入含重购'),s=>fmt(s.buy)],[T('现金兑出'),s=>fmt(s.cash)]);
- if(monthlyExtra)lines.push([T('独立奖励'),(_,i)=>amt(other[i].bonus)],[T('独立费用'),(_,i)=>amt(other[i].expense)],[T('全牌局含奖费'),(_,i)=>amt(other[i].result)]);
+ if(monthlyExtra)lines.push([T('独立收入'),(_,i)=>amt(other[i].bonus)],[T('独立费用'),(_,i)=>amt(other[i].expense)],[T('含独立收支'),(_,i)=>amt(other[i].result)]);
  return `<section class="monthly ${summaryTab}"><div class="spread"><h2>${T('月度对比')}</h2><small>${T('本月至今 / 上月整月')}</small></div>
  ${dataTable([T('项目'),...['month','prev'].map(k=>I18n.month(+period(k)[0].slice(5,7)))],lines.map(([k,f])=>[k,...cols.map(f)]))}
- ${btn(monthlyExtra?T('收起全账奖费　−'):T('查看全账奖费　＋'),'monthly','sub small')}
- ${monthlyExtra?`<small class="explain">${T('最后三行取全部类型，含奖费结果不含股份和个人存取。')}</small>`:''}</section>`
+ ${btn(monthlyExtra?T('收起全账收支　−'):T('查看全账收支　＋'),'monthly','sub small')}
+ ${monthlyExtra?`<small class="explain">${T('最后三行合计全部牌局及独立收支，不含股份和转账。')}</small>`:''}</section>`
 }
 function headline(a,s,ev){
  return `<section class="headline"><div class="spread heading"><div class="row">${seg('summary',summaryTab,[['main',T('战绩摘要')],['funds',T('资金收支')],['sessions',T('牌局统计')]],'summaryTabs')}</div><small>NT$</small></div>
@@ -239,7 +239,7 @@ function home(){
 }
 
 function ledgerHeader(a,dayCount){
- const count=`${dayCount} ${T('个牌日 ·')} ${a.length}`;
+ const count=`${dayCount} ${I18n.en&&dayCount===1?'poker day ·':T('个牌日 ·')} ${a.length}`;
  const addEntry=btn(T('＋ 其他收支'),'money',scope==='all'?'sub accent':'minor');
  if(scope==='all')return `<div class="spread ledgerTools"><small>${count} ${T('笔')}</small>${addEntry}</div>`;
  const s=stats(a);
@@ -319,27 +319,28 @@ function ledgerEntry(e){
    :esc(TS.kindOf(e)==='share'?shareDirection(e):e.note||'');
  const next=dayOf(e)!==e.start.slice(0,10);
  const run=TS.adjustment(e),fee=TS.adminFee(e);
- const adjusted=run.used?signed(evTotal(e.net,run.delta)):'';
- const ev=e.hands?.length?`<div class="entryEV"><span class="evCount">EV ×${e.hands.length}</span>
-  ${adjusted?`<span class="evNet" aria-label="${T('调整后净利')} ${adjusted}">${adjusted}</span>`:''}</div>`:'';
- return btn(`<div class="entryTime">${next?`<span class="next">${T('次日')}</span>`:''}${e.start.slice(11)}</div>
+ const ev=e.hands?.length?`<span class="evCount">EV ×${e.hands.length}</span>`:'';
+ const fees=(fee?`<small class="feePaid">${T('行政费')} ${fmt(fee)}</small>`:e.kind==='cash'?`<small class="feeWaived">${T('免服')}</small>`:'')
+   +(TS.miscFee(e)?`<small>${T('杂费')} ${fmt(TS.miscFee(e))}</small>`:'');
+ const result=run.used?`<div class="entryEV">
+   <small>${T(e.cashEstimated?'预估净利':'实际净利')}</small><b>${amt(e.net)}</b>
+   <small class="evLabel">${T('EV 折算净利')}</small><strong class="evNet">${signed(evTotal(e.net,run.delta))}</strong>
+  </div>`:`<b>${amt(e.net)}</b>${fees}`;
+ return btn(`<div class="entryTime">${next?`<span class="next">${T('次日')}</span>`:''}${e.start.slice(11)}${ev}</div>
   <div class="grow">
    <div class="entryTitle"><b>${esc(nameOf(e))}</b>${game?gradeBadge(gradeOf(e)):''}</div>
    ${info?`<small class="entryMeta">${info}</small>`:''}
+   ${run.used&&fees?`<div class="entryFees">${fees}</div>`:''}
    ${e.arrival?`<small>${T('晚到 {0} 分钟',minuteGap(e.arrival.tableStart,e.start))}${e.arrival.position?' · '+esc(e.arrival.position):''}</small>`:''}
    ${e.kind==='mtt'?`<small>${T('本金')} ${fmt(e.buy+e.rb)}</small>`:''}
   </div>
-  ${ev}
-  <div class="right"><b>${e.cashEstimated?`<span class="estimateTag">${T('待确认')} <span aria-hidden="true">›</span></span>`:''}${amt(e.net)}</b>
-   ${fee?`<small class="feePaid">${T('行政费')} ${fmt(fee)}</small>`:e.kind==='cash'?`<small class="feeWaived">${T('免服')}</small>`:''}
-   ${TS.miscFee(e)?`<small>${T('杂费')} ${fmt(TS.miscFee(e))}</small>`:''}
-  </div>`,'entry:'+e.id,'line ledgerEntry')
+  <div class="right">${e.cashEstimated?`<span class="estimateTag">${T('待确认')} <span aria-hidden="true">›</span></span>`:''}${result}</div>`,'entry:'+e.id,'line ledgerEntry')
 }
 function dayBreakdown(t){
  const parts=[];
  if(t.m)parts.push(T('牌局')+' '+signed(t.net));
  if(t.share)parts.push(T('股份')+' '+signed(t.share));
- if(t.bonus)parts.push(T('奖励')+' '+signed(t.bonus));
+ if(t.bonus)parts.push(T('收入')+' '+signed(t.bonus));
  if(t.expense)parts.push(T('费用')+' '+signed(t.expense));
  if(t.transfer)parts.push(T('个人存取')+' '+signed(t.transfer));
  return parts.length>1?`<small class="dayBreakdown">${parts.join(' · ')}</small>`:''
@@ -355,7 +356,7 @@ function ledger(){
      <div><h2>${d.slice(0,4)} / ${shortDay(d)}　${weekday(d)}</h2>
        <small>${t.m?sessionCount(t.m)+' · '+dur(t.mins):g.length+` ${T('笔流水')}`}</small></div>
      <b class="dayTotal">${summary}
-      ${ev.used?`<small class="dayEV">${T('EV 后')} <strong>${signed(evTotal(t.movement,ev.delta))}</strong></small>`:''}
+      ${ev.used?`<small class="dayEV">${T('EV 折算总额')} <strong>${signed(evTotal(t.movement,ev.delta))}</strong></small>`:''}
       ${g.some(e=>e.cashEstimated)?`<small>${T('含预估')}</small>`:''}</b></div>${all?dayBreakdown(t):''}</div>
    ${g.map(ledgerEntry).join('')}</section>`
  }).join('')||emptyRange()}${limit<by.size?btn(T('更早的牌日'),'more','full pad'):''}`
@@ -652,7 +653,7 @@ function updateTags(){
  }
 }
 function noteRow(item){
- return `<div class="handMemo"><div class="spread"><input type="date" aria-label="${T('手牌日期')}" value="${esc(item.day)}">${btn(T('移除'),'removeMemo','sub small neg')}</div><textarea rows="3" aria-label="${T('手牌记录')}" placeholder="${T('位置、手牌、下注过程或印象…')}">${esc(item.body)}</textarea></div>`
+ return `<div class="handMemo"><div class="spread">${dateField('memoDay'+uid(),T('手牌日期'),item.day,true)}${btn(T('移除'),'removeMemo','sub small neg')}</div><textarea rows="3" aria-label="${T('手牌记录')}" placeholder="${T('位置、手牌、下注过程或印象…')}">${esc(item.body)}</textarea></div>`
 }
 function profileOptions(data){
  const names=toneNames();
@@ -707,7 +708,7 @@ async function closeSheet(){
  if(modal.querySelector('#value,#tGame,#nickname,#livefee,#plan,#lap,#seatedAt')){
    const picker=modal.querySelector('.gradePicker');
    const changed=(picker&&picker.dataset.value!==picker.dataset.initial)||[...modal.querySelectorAll('input,textarea')].some(el=>
-     el.type==='radio'?el.checked!==el.defaultChecked:el.value!==el.defaultValue);
+     el.type==='radio'?el.checked!==el.defaultChecked:el.value!==(el.dataset.initial??el.defaultValue));
    if(changed&&!await ask(T('放弃修改？'),T('未保存的更改会丢失。'),T('放弃修改'),true))return
  }
  if($('playerEditor'))Usage.finish('profile','left');
@@ -908,7 +909,7 @@ function analysis(){
  <small>${T('总时长')} ${dur(s.mins)}${s.handTotal?` · ${T('估计手数')} ${fmt(s.handTotal)} · ${s.hph.toFixed(2)} ${T('手/时')}`:''}</small>
  </section>`:''}${breakdowns(a)}
  ${runCharts?`<section class="stack"><h2>${T('场内跑马 · 筹码')}</h2>${runCharts}<small>${T('各级别单独累计已录手牌的净码和预期净码，按场次及记录顺序排列。不折算台币。')}</small></section>`:''}${companions(a)}
- <section class="stack"><h2>${T('全部账本 · 不随筛选变化')}</h2><div class="two">${stat(T('牌局净利'),amt(sum(games(),e=>e.net)))}${stat(T('独立奖费'),amt(book.bonus+book.expense))}${stat(shareName(db.events),amt(book.share))}${stat(T('总结果'),amt(book.movement))}</div>${btn(T('查看所有流水'),'all','outline')}</section>`
+ <section class="stack"><h2>${T('全部账本 · 不随筛选变化')}</h2><div class="two">${stat(T('牌局净利'),amt(sum(games(),e=>e.net)))}${stat(T('独立收支'),amt(book.bonus+book.expense))}${stat(shareName(db.events),amt(book.share))}${stat(T('总结果'),amt(book.movement))}</div>${btn(T('查看所有流水'),'all','outline')}</section>`
 }
 
 
@@ -1081,8 +1082,17 @@ function previewCash(d){
 }
 // Keep a Taipei-local ISO value for the ledger. Only the clock is normally edited.
 function clockField(id,label,value){
- return `<input type="hidden" id="${id}" value="${esc(value)}">`+
+ return `<input type="hidden" id="${id}" value="${esc(value)}" data-label="${esc(label)}">`+
    btn(`<span class="spread"><small>${label}</small>${icon('pencil')}</span><span class="spread" id="${id}Display"></span>`,'clockEdit:'+id,'clockField')
+}
+// Date and time fields within a sheet keep their parent form mounted while editing.
+function dateField(id,label,value,dayOnly=false){
+ return `<input type="hidden" id="${id}" value="${esc(value)}" data-initial="${esc(value)}" data-label="${esc(label)}" data-day-only="${dayOnly}">
+   ${btn(`<small>${esc(label)}</small><span id="${id}Display">${dateValue(value)}</span>${icon('pencil')}`,'clockEdit:'+id,'clockField dateField')}`
+}
+function dateValue(t){
+ if(!t)return '—';
+ return `${esc(t.slice(0,10).replaceAll('-','/'))}${t.length>10?` <b>${esc(t.slice(11,16))}</b>`:''}`
 }
 function refreshTimes(){
  for(const id of ['start','end','tableStart']){
@@ -1099,24 +1109,43 @@ function changeClock(id,value){
  $(id).value=value;preview()
 }
 function editClock(id){
- const initial=$(id).value||clock(),pad=n=>String(n).padStart(2,'0');
+ const field=$(id),{label,dayOnly}=field.dataset;
+ if(!modal.contains(field))return pickTime(label,field.value,value=>changeClock(id,value));
+ pickTime(label,field.value,value=>{
+   if(value===field.value)return;
+   field.value=value;
+   $(id+'Display').innerHTML=dateValue(value);
+   field.dispatchEvent(new Event('input',{bubbles:true}))
+ },dayOnly==='true',!!field.closest('.handMemo'))
+}
+function pickTime(title,initial,apply,dayOnly=false,clearable=false){
+ const pad=n=>String(n).padStart(2,'0'),layer=modal.open?aux:modal;
+ if(!Number.isFinite(ms(dayOnly?initial+'T00:00':initial)))initial=clock();
  let day=initial.slice(0,10),month=day.slice(0,7)+'-01';
  const dial=(n,label)=>`<div class="timeWheel" role="group" aria-label="${label}">${Array.from({length:n},(_,i)=>`<button type="button" data-tick="${i}">${pad(i)}</button>`).join('')}</div>`;
- sheet(T(id==='tableStart'?'牌局开场时间 · 台北':id==='start'?working.arrival?'入座时间 · 台北':'开始时间':'结束时间 · 台北'),`
+ const body=`
   <div class="dateSteps"><button type="button" aria-label="${T('前一天')}" id="prevDate">‹</button>
   <button type="button" id="dateLabel" aria-expanded="false"></button>
   <button type="button" aria-label="${T('后一天')}" id="nextDate">›</button></div>
   <div id="dateGrid" hidden></div>
-  <div class="timeWheels">${dial(24,T('时'))}<b>:</b>${dial(60,T('分'))}</div>
-  <div class="row"><button type="button" id="timeNow">${T('现在')}</button>
-  <button type="button" id="applyClock" class="primary grow"></button></div>`);
- const grid=$('dateGrid'),dateBtn=$('dateLabel'),wheels=[...modal.querySelectorAll('.timeWheel')];
- const row=wheels[0].firstElementChild.getBoundingClientRect().height;
+  ${dayOnly?'':`<div class="timeWheels">${dial(24,T('时'))}<b>:</b>${dial(60,T('分'))}</div>`}
+  <div class="row"><button type="button" id="timeNow">${T(dayOnly?'本日':'现在')}</button>
+  ${clearable?`<button type="button" id="clearDate" class="sub">${T('清除')}</button>`:''}
+  <button type="button" id="applyClock" class="primary grow"></button></div>`;
+ if(layer===modal)sheet(title,body);
+ else{
+   aux.innerHTML=`<div class="stack clockPicker"><div class="spread"><h2 id="auxTitle">${esc(title)}</h2>${btn(T('取消'),'auxClose','sub')}</div>${body}</div>`;
+   const picker=aux.firstElementChild;
+   aux.addEventListener('close',()=>picker.remove(),{once:true});
+   aux.showModal();aux.scrollTop=0;document.activeElement?.blur()
+ }
+ const grid=$('dateGrid'),dateBtn=$('dateLabel'),confirm=$('applyClock'),wheels=[...layer.querySelectorAll('.timeWheel')];
+ const row=wheels[0]?.firstElementChild.getBoundingClientRect().height;
  function read(w){return Math.max(0,Math.min(w.children.length-1,Math.round(w.scrollTop/row)))}
  function time(){return wheels.map(w=>pad(read(w))).join(':')}
  function refresh(){
    dateBtn.textContent=day.replaceAll('-','/')+' · '+weekday(day);
-   $('applyClock').textContent=T('确定')+'   '+time();
+   confirm.textContent=T('确定')+'   '+(dayOnly?shortDay(day):time());
    for(const w of wheels){
      w.querySelector('.picked')?.classList.remove('picked');
      w.children[read(w)].classList.add('picked')
@@ -1124,9 +1153,12 @@ function editClock(id){
  }
  function set(t){
    day=t.slice(0,10);month=day.slice(0,7)+'-01';
-   wheels[0].scrollTop=Number(t.slice(11,13))*row;
-   wheels[1].scrollTop=Number(t.slice(14,16))*row;
-   grid.hidden=true;dateBtn.setAttribute('aria-expanded','false');refresh()
+   if(dayOnly)calendar();
+   else{
+     wheels[0].scrollTop=Number(t.slice(11,13))*row;
+     wheels[1].scrollTop=Number(t.slice(14,16))*row
+   }
+   grid.hidden=!dayOnly;dateBtn.setAttribute('aria-expanded',String(dayOnly));refresh()
  }
  function calendar(){
    const first=new Date(month+'T00:00Z').getUTCDay(),next=TS.addDays(month,32).slice(0,7)+'-01';
@@ -1149,8 +1181,13 @@ function editClock(id){
    w.onscroll=refresh;
    w.onclick=e=>{if(e.target.dataset.tick!=null){w.scrollTop=Number(e.target.dataset.tick)*row;refresh()}}
  }
- $('timeNow').onclick=()=>set(clock());
- $('applyClock').onclick=()=>{changeClock(id,day+'T'+time());modal.close()};
+ $('timeNow').onclick=()=>set(dayOnly?pokerDay(clock()):clock());
+ function finish(value){
+   try{apply(value);layer.close()}
+   catch(e){toast(e.message)}
+ }
+ if(clearable)$('clearDate').onclick=()=>finish('');
+ confirm.onclick=()=>finish(dayOnly?day:day+'T'+time());
  set(initial)
 }
 function durationSheet(){
@@ -1328,7 +1365,7 @@ function lateControls(){
 }
 function lateEditor(){
  const {start}=lateTimes();
- sheet(T('晚到入座'),`${input('seatedAt',T('入座时间 · 台北'),start,'datetime-local')}
+ sheet(T('晚到入座'),`${dateField('seatedAt',T('入座时间 · 台北'),start)}
  ${input('elapsedMins',T('入座时已开场几分钟'),late.minutes,'number','max="179"')}
  <small id="clockPreview"></small>${btn(T('保存'),'lateSave','primary')}`);
  const update=()=>{
@@ -2305,7 +2342,7 @@ function openGuide(){
 function tournament(e){
  sheet(e?T('编辑锦标赛'):T('补记锦标赛'),`<small>${T('本金与行政费分开填。重购算同场再次买入。')}</small>
  ${input('tGame',T('赛事名称'),e?.game||'','text',`placeholder="${T('锦标赛')}"`)}
- ${input('tStart',T('开场时间'),e?.start||clock(),'datetime-local')}
+ ${dateField('tStart',T('开场时间'),e?.start||clock())}
  <div class="two">${input('tMins',T('时长（分钟）'),e?.mins)}${input('tBuy',T('首购本金'),e?.buy)}</div>
  <div class="two">${input('tN',T('重购次数'),e?.n??0)}${input('tRb',T('重购本金合计'),e?.rb??0)}</div>
  <div class="two">${input('tFee',T('行政费合计'),e?.fee)}${input('tCash',T('实领奖金'),e?.cash??0)}</div>
@@ -2601,7 +2638,7 @@ async function act(action){
  case 'range':
    if(v==='custom'){
      const dates=range==='custom'?custom:period('30');
-     sheet(T('选择牌日区间'),`${input('firstDay',T('开始牌日'),dates[0],'date')}${input('lastDay',T('结束牌日'),dates[1],'date')}<small>${T('含首尾两天，次日 08:00 前的牌局归到前一天。')}</small>${btn(T('应用区间'),'applyDates','primary')}`)
+     sheet(T('选择牌日区间'),`${dateField('firstDay',T('开始牌日'),dates[0],true)}${dateField('lastDay',T('结束牌日'),dates[1],true)}<small>${T('含首尾两天，次日 08:00 前的牌局归到前一天。')}</small>${btn(T('应用区间'),'applyDates','primary')}`)
    }else{range=v;limit=12;filterExpanded=false;render()}
    break;
  case 'applyDates':{
@@ -2646,12 +2683,16 @@ async function act(action){
  }
  case 'mttForm':tournament(find());break;
  case 'mttSave':saveTournament(find());break;
- case 'money':sheet(T('其他收支'),`<div class="moneyType">${[['expense',T('独立费用')],['bonus',T('独立奖励')],['in',T('存入')],['out',T('取出')]].map(([k,t])=>`<label><input type="radio" name="kind" value="${k}" ${k==='expense'?'checked':''}><span>${t}</span></label>`).join('')}</div>${input('value',T('金额'))}${input('when',T('发生时间'),clock(),'datetime-local')}${input('memo',T('备注'),'','text')}<small>${T('名次奖已包含在实领中，请勿重复记账。')}</small>${btn(T('保存'),'saveMoney','primary')}`);break;
+ case 'money':sheet(T('其他收支'),`
+  <div class="moneyType">${[['expense',T('独立费用')],['bonus',T('独立收入')]].map(([k,t])=>`<label><input type="radio" name="kind" value="${k}" ${k==='expense'?'checked':''}><span>${t}</span></label>`).join('')}</div>
+  ${input('value',T('金额'))}
+  ${dateField('when',T('发生时间'),clock())}
+  ${input('memo',T('备注'),'','text')}<small>${T('名次奖已包含在实领中，请勿重复记账。')}</small>${btn(T('保存'),'saveMoney','primary')}`);break;
  case 'saveMoney':{
-  let start=$('when').value,t=modal.querySelector('[name=kind]:checked').value,n=+$('value').value;
-  if(!valid(n)||!n||!Number.isFinite(ms(start)))throw Error(T('请填正确的金额和时间'));
-  const net=['out','expense'].includes(t)?-n:n;
-  change(()=>db.events.push({id:uid(),start,end:start,mins:0,kind:['in','out'].includes(t)?'transfer':t,n:0,rb:0,fee:0,cash:Math.max(0,net),buy:Math.max(0,-net),net,note:$('memo').value}));return act('all')
+  const start=$('when').value,t=modal.querySelector('[name=kind]:checked').value,n=$('value').valueAsNumber;
+  if(!['expense','bonus'].includes(t)||!valid(n)||!n||!Number.isFinite(ms(start)))throw Error(T('请填正确的金额和时间'));
+  const net=t==='expense'?-n:n;
+  change(()=>db.events.push({id:uid(),start,end:start,mins:0,kind:t,n:0,rb:0,fee:0,cash:Math.max(0,net),buy:Math.max(0,-net),net,note:$('memo').value}));return act('all')
  }
  case 'new':if(d)sheet(T('已有进行中的牌桌'),`${btn(T('结算现场牌桌'),'settle','primary')}${btn(T('另补记一场'),'separate','outline')}`);else begin(fresh(lastStake()),'new');break;
  case 'separate':begin(fresh(lastStake()),'new');break;
@@ -2732,7 +2773,7 @@ async function act(action){
  case 'swap':sheet(T('选择目标座位'),`<div class="two">${seated().map((s,j)=>seatNo===j?'':btn((j+1)+' · '+esc(seatName(s)),'swapWith:'+j)).join('')}</div>`);break;
  case 'swapWith':swapSeats(i);break;
 
- case 'planned':sheet(T('计划结束时间'),`${arrivalSummary(d)}${input('plan',T('用于判断重购阶段'),d.end,'datetime-local')}${btn(T('保存'),'planSave','primary')}`);break;
+ case 'planned':sheet(T('计划结束时间'),`${arrivalSummary(d)}${dateField('plan',T('用于判断重购阶段'),d.end)}${btn(T('保存'),'planSave','primary')}`);break;
  case 'planSave':if(!(ms($('plan').value)>ms(d.start)))throw Error(T('请核对结束时间'));change(()=>d.end=$('plan').value);go('table');break;
  case 'bb':await logBlind(d);break;
  case 'fix':sheet(T('校正最近一段'),`${input('lap',T('实际完成手数'),Math.round(TS.orbits(d.log).laps.at(-1).hands))}${btn(T('保存校正'),'lapSave','primary')}`);break;
