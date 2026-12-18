@@ -325,16 +325,15 @@ function ledgerEntry(e){
  const result=run.used?`<div class="entryEV">
    <small>${T(e.cashEstimated?'预估净利':'实际净利')}</small><b>${amt(e.net)}</b>
    <small class="evLabel">${T('EV 折算净利')}</small><strong class="evNet">${signed(evTotal(e.net,run.delta))}</strong>
-  </div>`:`<b>${amt(e.net)}</b>${fees}`;
+  </div>`:`<b>${amt(e.net)}</b>`;
  return btn(`<div class="entryTime">${next?`<span class="next">${T('次日')}</span>`:''}${e.start.slice(11)}${ev}</div>
   <div class="grow">
    <div class="entryTitle"><b>${esc(nameOf(e))}</b>${game?gradeBadge(gradeOf(e)):''}</div>
    ${info?`<small class="entryMeta">${info}</small>`:''}
-   ${run.used&&fees?`<div class="entryFees">${fees}</div>`:''}
    ${e.arrival?`<small>${T('晚到 {0} 分钟',minuteGap(e.arrival.tableStart,e.start))}${e.arrival.position?' · '+esc(e.arrival.position):''}</small>`:''}
    ${e.kind==='mtt'?`<small>${T('本金')} ${fmt(e.buy+e.rb)}</small>`:''}
   </div>
-  <div class="right">${e.cashEstimated?`<span class="estimateTag">${T('待确认')} <span aria-hidden="true">›</span></span>`:''}${result}</div>`,'entry:'+e.id,'line ledgerEntry')
+  <div class="right">${e.cashEstimated?`<span class="estimateTag">${T('待确认')} <span aria-hidden="true">›</span></span>`:''}${result}${fees}</div>`,'entry:'+e.id,'line ledgerEntry')
 }
 function dayBreakdown(t){
  const parts=[];
