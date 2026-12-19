@@ -1226,7 +1226,20 @@ const I18n=(()=>{
   "保存并返回详情": ["儲存並返回詳情","Save & view hand"],
   "继续编辑": ["繼續編輯","Keep editing"],
   "已放弃修改": ["已放棄修改","Changes discarded"],
-  "保存并离开": ["儲存並離開","Save & leave"]
+  "保存并离开": ["儲存並離開","Save & leave"],
+  "未含 {0} 位未知底牌": ["未含 {0} 位未知底牌","Excl. {0} unknown"],
+  "当前胜率仅计明牌玩家 · 未含 {0} 位未知底牌": ["目前勝率僅計明牌玩家 · 未含 {0} 位未知底牌","Equity among revealed hands only · excl. {0} unknown"],
+  "转为本场跑马": ["轉為本場跑馬","Log as All-in EV"],
+  "已记入本场跑马": ["已記入本場跑馬","Logged in All-in EV"],
+  "继续下滑加载更早手牌…": ["繼續下滑載入更早手牌…","Scroll down for earlier hands…"],
+  "手牌已保存 · 已同步 {0} 到牌桌": ["手牌已儲存 · 已同步 {0} 至牌桌","Hand saved · synced {0} to live table"],
+  "同桌阵容": ["同桌陣容","Table lineup"],
+  "换桌/补人": ["換桌/補人","Add lineup"],
+  "点座位编辑同桌": ["點座位編輯同桌","Tap seat to edit"],
+  "已新增一组阵容，可点座位标记换桌或新入座玩家": ["已新增一組陣容，可點座位標記換桌或新入座玩家","Added lineup snapshot — tap seats to assign players"],
+  "新昵称将自动加入玩家库": ["新暱稱將自動加入玩家庫","New name auto-adds to Players"],
+  "点其他座位可将本人换过去，或标记同桌玩家。": ["點其他座位可將本人換過去，或標記同桌玩家。","Tap another seat to move yourself or assign a player."],
+  "晚到开场座位不可清空本人": ["晚到開場座位不可清空本人","Hero seat is locked for late-arrival opening"]
  };
  function text(key,...args){
    const v=current==='zh-Hans'||!Object.hasOwn(labels,key)?key:labels[key][current==='en'?1:0];
