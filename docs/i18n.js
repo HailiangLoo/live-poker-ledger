@@ -1182,7 +1182,27 @@ const I18n=(()=>{
   "长按自定义分类可删除": ["長按自訂分類可刪除","Hold a custom category to delete"],
   "请检查常用标签设置": ["請檢查常用標籤設定","Check quick tag presets"],
   "请检查玩家分类设置": ["請檢查玩家分類設定","Check player categories"],
-  "重复玩家分类编号": ["重複玩家分類編號","Duplicate category ID"]
+  "重复玩家分类编号": ["重複玩家分類編號","Duplicate category ID"],
+  "补录跑马": ["補錄跑馬","Log all-in EV"],
+  "手牌/玩家": ["手牌/玩家","Hands"],
+  "返回牌局": ["返回牌局","Session"],
+  "完整牌面": ["完整牌面","Full hand"],
+  "回到开头": ["回到開頭","Start"],
+  "下一非 Fold": ["下一非 Fold","Next non-fold"],
+  "余": ["餘","Left"],
+  "关联的手牌历史": ["關聯的手牌歷史","Linked hand history"],
+  "暂无关联手牌。在记手牌或编辑手牌时点选对手座位关联这位玩家，就会显示在这里。": ["暫無關聯手牌。在記手牌或編輯手牌時點選對手座位關聯這位玩家，就會顯示在這裡。","No linked hands yet. Assign this player to a seat while recording or editing a hand to see it here."],
+  "查看详情与回放 ›": ["檢視詳情與回放 ›","Open hand & replay ›"],
+  "关联手牌": ["關聯手牌","Linked hands"],
+  "先处理现有草稿，再为本场新记一手？": ["先處理現有草稿，再為本場新記一手？","Finish your existing hand draft first?"],
+  "单点玩家编辑笔记，长按入座或换座": ["單點玩家編輯筆記，長按入座或換座","Tap a player to edit · hold to assign or swap"],
+  "本场随手记": ["本場隨手記","Live session notes"],
+  "随时记下桌况、思路或杂项，结算时自动带入牌局备注…": ["隨時記下桌況、思路或雜項，結算時自動帶入牌局備註…","Jot table notes or reads — carried over to session notes on settlement…"],
+  "编辑收支": ["編輯收支","Edit entry"],
+  "编辑其他收支": ["編輯其他收支","Edit extra entry"],
+  "已保存修改": ["已儲存修改","Changes saved"],
+  "未找到原记录": ["未找到原記錄","Original entry not found"],
+  "记独立收支": ["記獨立收支","Log income / expense"]
  };
  function text(key,...args){
    const v=current==='zh-Hans'||!Object.hasOwn(labels,key)?key:labels[key][current==='en'?1:0];

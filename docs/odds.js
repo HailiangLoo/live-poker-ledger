@@ -183,6 +183,10 @@ const Odds=typeof document==='undefined'?null:(()=>{
      <text x="${w-2}" y="${h-3}" text-anchor="end" font-size="${compact?(ten?18:21):(ten?27:31)}" letter-spacing="${ten?-1.6:0}">${rank}</text>
    </svg>`
  };
+ const miniFace=c=>{
+   const rank=ranks[c>>2].replace('T','10'),ten=rank==='10';
+   return `<svg class="pip miniPip" viewBox="0 0 24 30" aria-hidden="true"><text x="12" y="21.5" text-anchor="middle" font-size="${ten?16.5:19.5}" font-weight="800" letter-spacing="${ten?-1.2:0}">${rank}</text></svg>`
+ };
  const title=i=>i<0?T('公共牌'):i===0?T('我'):`${T('对手')} `+i;
  let board,rows,player,slot,iterations=10000,display='eq',result,revision=0,timer,apply,settings=false,statusText='';
  const selected=()=>player===-1?board:rows[player].cards;
@@ -373,5 +377,5 @@ const Odds=typeof document==='undefined'?null:(()=>{
    schedule()
  });
 
- return {open,configure,validState,keyboard,face,suitClass}
+ return {open,configure,validState,keyboard,face,miniFace,suitClass}
 })();
