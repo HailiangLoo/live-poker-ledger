@@ -37,7 +37,6 @@ const I18n=(()=>{
   "全下金额须大于 0": ["全下金額須大於 0","All-in amount must be greater than 0"],
   "修改": ["修改","Edit"],
   "修改金额会自动同步后续跟注": ["修改金額會自動同步後續跟注","Later calls update automatically"],
-  "保存修改": ["儲存修改","Save"],
   "修改会影响后续行动": ["修改會影響後續行動","Edit affects later actions"],
   "此修改会使后续 {0} 步行动不合法。确认后将保存修改并清除冲突的后续行动。": ["此修改會使後續 {0} 步行動不合法。確認後將儲存修改並清除衝突的後續行動。","This invalidates {0} later action(s). Save and clear conflicting actions?"],
   "确认并清理后续": ["確認並清理後續","Save and clear"],
@@ -1239,7 +1238,13 @@ const I18n=(()=>{
   "已新增一组阵容，可点座位标记换桌或新入座玩家": ["已新增一組陣容，可點座位標記換桌或新入座玩家","Added lineup snapshot — tap seats to assign players"],
   "新昵称将自动加入玩家库": ["新暱稱將自動加入玩家庫","New name auto-adds to Players"],
   "点其他座位可将本人换过去，或标记同桌玩家。": ["點其他座位可將本人換過去，或標記同桌玩家。","Tap another seat to move yourself or assign a player."],
-  "晚到开场座位不可清空本人": ["晚到開場座位不可清空本人","Hero seat is locked for late-arrival opening"]
+  "晚到开场座位不可清空本人": ["晚到開場座位不可清空本人","Hero seat is locked for late-arrival opening"],
+  "双方各两张牌，公共牌为 0、3、4 或 5 张": ["雙方各兩張牌，公共牌為 0、3、4 或 5 張","Two hole cards each, and 0, 3, 4 or 5 board cards"],
+  "每人 Ante": ["每人 Ante","Ante/player"],
+  "已保存的手牌不会改变。": ["已儲存的手牌不會改變。","The saved hand will remain unchanged."],
+  "补记阵容": ["補記陣容","Backfilled lineup"],
+  "换桌/补记阵容": ["換桌/補記陣容","Lineup snapshot"],
+  "手牌同步入座 · ": ["手牌同步入座 · ","Synced from hand · "]
  };
  function text(key,...args){
    const v=current==='zh-Hans'||!Object.hasOwn(labels,key)?key:labels[key][current==='en'?1:0];
@@ -1279,6 +1284,7 @@ function logTitle(ev){
    return I18n.seat(m[1])+' · '+(seat?seatName(seat):m[2])
  }
  if(s.startsWith('更新玩家 · '))return T('更新玩家 · ')+s.slice('更新玩家 · '.length);
+ if(s.startsWith('手牌同步入座 · '))return T('手牌同步入座 · ')+s.slice('手牌同步入座 · '.length);
  if((m=s.match(/^起始 BTN (\d+) 号 · (\d+) 人$/)))return T('起始 BTN {0} 号 · {1} 人',m[1],m[2]);
  if((m=s.match(/^重购 · (?:费用|行政费) (\d+)(?: · 余 (\d+) 码)?$/)))return T('重购 · 行政费 {0}',m[1])+(m[2]?T(' · 余 {0} 码',m[2]):'');
  if((m=s.match(/^(\d+) 人 · (.+?) · 权益 ([\d.]+%) · 调整 (.+?) 码$/)))return T('{0} 人 · {1} · 权益 {2} · 调整 {3} 码',m[1],T(m[2]),m[3],m[4]);

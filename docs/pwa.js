@@ -28,7 +28,7 @@ const LPL = (() => {
    view?.addEventListener('scroll',refit)
  }
  const locale = 'zh-Hant';
- const version='0.9.14';
+ const version='0.9.15';
  const label = (cn,tw,en) => I18n.current==='en' ? en : I18n.current==='zh-Hant' ? tw : cn;
  const url = 'https://github.com/HailiangLoo/live-poker-ledger/releases/latest';
  let state = window.Ledger?'native':'loading', tryWeb = false;
@@ -48,7 +48,7 @@ const LPL = (() => {
    if (window.Ledger) return;
    // Use the original serialized ledger, before any edits or in-memory defaults.
    const hasBook=db.events.length||db.players.length||db.draft||db.setup||db.pokerHands?.length||db.pokerDraft;
-   keepCopy(!storageIssue&&hasBook?loadedBook:null);
+   keepCopy(!storageIssue&&hasBook?(typeof rawLoadedBook==='string'?rawLoadedBook:loadedBook):null);
    if (!('serviceWorker' in navigator) || !isSecureContext) return refresh('online');
    // WebKit decides whether a Home Screen app qualifies. Backups remain essential.
    if(installed && navigator.storage?.persist){
@@ -155,7 +155,7 @@ const LPL = (() => {
              record={version};
            }else{
              if(record?.version===version)return;
-             if(record&&record.version.localeCompare(version,'en',{numeric:true})>0)return;
+             if(typeof record?.version==='string'&&record.version.localeCompare(version,'en',{numeric:true})>0)return;
              if(raw)record={version,raw,at:TS.clock()};
              else if(record?.raw||storageIssue)return;
              else record={version}

@@ -33,6 +33,8 @@ const HandBook=(()=>{
       (h.pendingHero!=null&&(h.pendingHero!==true||(!draftOK&&h.button===null)))||
       !(h.level===null||Number.isInteger(h.level)&&h.level>0&&h.level<1000)||
       (h.sessionId!=null&&!idOK(h.sessionId))||
+      (h.anteMode!=null&&!['bba','each'].includes(h.anteMode))||
+      (h.anteEach!=null&&!isChips(h.anteEach))||
       ![h.sb,h.bb,h.ante,h.stake].every(isChips)||!Array.isArray(h.pots)||h.pots.length!==4||!h.pots.every(isChips)||
       !Array.isArray(h.lines)||h.lines.length!==4||!h.lines.every(rows=>Array.isArray(rows)&&rows.every(a=>a&&isSeat(a.seat)&&TS.inPlay(h.seats[a.seat])&&moves.includes(a.move)&&isChips(a.amount)&&(a.auto==null||a.auto===true&&a.move==='Fold'))))return false;
    const settingUp=draftOK&&(h.pendingCount||h.pendingSeats!=null||h.pendingHero);
@@ -52,7 +54,15 @@ const HandBook=(()=>{
  }
  function merge(book,map){
    const fresh=incoming(book);
-   const remap=h=>{for(const s of h.seats)if(map.has(s.playerId))s.playerId=map.get(s.playerId)};
+   const remap=h=>{
+     for(const s of h.seats){
+       if(map.has(s.playerId))s.playerId=map.get(s.playerId);
+       if(s.playerId&&s.type!=='me'&&s.type!=='out'){
+         const p=personById(s.playerId);
+         if(p)Object.assign(s,{name:p.name,type:p.type})
+       }
+     }
+   };
    if(!db.pokerDraft&&book.pokerDraft&&!handBy(book.pokerDraft.id)){
      db.pokerDraft=book.pokerDraft;remap(db.pokerDraft)
    }
@@ -135,8 +145,9 @@ const HandBook=(()=>{
      });
      const lineup=activeCount(seats)>=2&&meIndex(seats)>=0?seats:fillPlan(8).seats.map(s=>({...s,cards:[],stack:null}));
      const button=source?null:dealMarker(live.log)?.button??null;
+     const anteFields=source?.anteMode==='each'?{anteMode:'each',...(source.anteEach!=null?{anteEach:source.anteEach}:{})}:{};
      return {id:uid(),at:clock(),...(!source&&live?{sessionId:live.id}:{}),level:source?.level??null,stake:source?source.stake:live?.stake??null,
-       sb:source?.sb??null,bb:source?.bb??null,ante:source?.ante??null,button,seats:lineup,
+       sb:source?.sb??null,bb:source?.bb??null,ante:source?.ante??null,...anteFields,button,seats:lineup,
        board:[],pots:[null,null,null,null],lines:[[],[],[],[]],note:''}
    }
    return {id:uid(),at:clock(),level:null,stake:null,sb:null,bb:null,ante:null,button:null,
@@ -209,9 +220,16 @@ const HandBook=(()=>{
    else if(screen==='editor'&&origin==='library')library();
    else go('table')
  }
+ function syncAnte(h){
+   if(h.anteMode==='each'&&h.anteEach!=null){
+     const n=h.pendingCount?0:activeCount(h.seats);
+     h.ante=h.anteEach*Math.max(1,n)
+   }
+ }
  function update(fn,repaint=true,add=null){
    const copy=clone(hand);
    fn(copy);
+   syncAnte(copy);
    if(!validRecord(copy,true))throw Error(T('请核对独立手牌记录'));
    change(()=>{if(add)db.players.push(add);db.pokerDraft=copy});
    hand=copy;
@@ -237,8 +255,19 @@ const HandBook=(()=>{
    return who||title(i)
  };
  const amount=n=>n==null?'—':fmt(n);
+ const totalAnte=h=>h.ante!=null?h.ante:h.anteMode==='each'&&h.anteEach!=null?h.anteEach*Math.max(1,activeCount(h.seats)):null;
+ function anteText(h){
+   if(h.anteMode==='each'){
+     const n=Math.max(1,activeCount(h.seats));
+     const each=h.anteEach??(h.ante!=null&&h.ante%n===0?h.ante/n:null);
+     if(each!=null)return T('每人 Ante')+' '+fmt(each);
+     if(h.ante!=null)return 'Ante '+fmt(h.ante);
+     return ''
+   }
+   return h.ante!=null?'BBA '+fmt(h.ante):''
+ }
  function levelText(h){
-   return [h.stake?fmt(h.stake):'',h.level?'Lv.'+h.level:'',bbOnly(h)?T('独立 BB')+' '+amount(h.bb):h.sb!=null||h.bb!=null?amount(h.sb)+' / '+amount(h.bb):'',h.ante!=null?'BBA '+fmt(h.ante):''].filter(Boolean).join(' · ')
+   return [h.stake?fmt(h.stake):'',h.level?'Lv.'+h.level:'',bbOnly(h)?T('独立 BB')+' '+amount(h.bb):h.sb!=null||h.bb!=null?amount(h.sb)+' / '+amount(h.bb):'',anteText(h)].filter(Boolean).join(' · ')
  }
  const countsRow=h=>seg('hb:resize',h.pendingCount?null:activeCount(h.seats),numbers.map(n=>[n,n]),'seatNumbers');
  function setupGuide(h){
@@ -263,7 +292,7 @@ const HandBook=(()=>{
        ${stakes?`<div class="three">${[2300,6600,11000].map(n=>btn(fmt(n),'hb:stake:'+n,'hbStakeKey',`aria-pressed="${n===h.stake}"`)).join('')}</div>`:
        `<div class="${choices.length===2?'two':'three'}">${choices.map(([sb,bb],k)=>
         btn(`<b>${fmt(sb)} / ${fmt(bb)}</b><span>BBA ${fmt(bb)}</span>`,'hb:level:'+k,'',
-          `aria-pressed="${h.stake===selectedStake&&h.sb===sb&&h.bb===bb&&h.ante===bb}"`)).join('')}</div>`}
+          `aria-pressed="${h.stake===selectedStake&&h.sb===sb&&h.bb===bb&&h.ante===bb&&h.anteMode!=='each'}"`)).join('')}</div>`}
        <div class="spread"><small>${!stakes&&selectedStake===6600?T('每级 40 分钟'):''}</small>
        ${btn(T(h.bb!=null||handBy(h.id)?'取消':'暂不填'),'hb:skipLevel','sub small')}</div>
      </div>`
@@ -278,14 +307,35 @@ const HandBook=(()=>{
  function openLevel(){
    const stake=setupStep?selectedStake:hand.stake;
    const data=hand.stake===stake?hand:{};
+   const each=data.anteMode==='each';
+   const n=Math.max(1,activeCount(hand.seats));
+   const anteVal=each?(data.anteEach??(data.ante!=null?Math.floor(data.ante/n):null)):data.ante;
    sheet(T('盲注级别'),`
      <div class="two">${input('hbStake',T('级别'),stake)}${input('hbLevel',T('盲注等级'),data.level)}</div>
-     <div class="three">${input('hbSB','SB',data.sb)}${input('hbBB','BB',data.bb)}${input('hbAnte','BBA',data.ante)}</div>
+     <div class="seg hbAnteMode">${[['bba','BBA'],['each',T('每人 Ante')]].map(([m,lbl])=>
+       `<button type="button" data-ante-mode="${m}" class="${(each?'each':'bba')===m?'on':''}" aria-pressed="${(each?'each':'bba')===m}">${lbl}</button>`).join('')}</div>
+     <div class="three">${input('hbSB','SB',data.sb)}${input('hbBB','BB',data.bb)}${input('hbAnte',`<span id="hbAnteLabel">${each?T('每人 Ante'):'BBA'}</span>`,anteVal)}</div>
      <small>${T('独立大盲时，SB 填 0，BTN 后第一位在座玩家付 BB。')}</small>
-     ${btn(T('完成'),'hb:levelDone','primary')}`)
+     ${btn(T('完成'),'hb:levelDone','primary')}`);
+   for(const el of modal.querySelectorAll('[data-ante-mode]'))el.onclick=()=>{
+     for(const other of modal.querySelectorAll('[data-ante-mode]')){
+       const on=other===el;
+       other.classList.toggle('on',on);
+       other.setAttribute('aria-pressed',String(on))
+     }
+     $('hbAnteLabel').textContent=el.dataset.anteMode==='each'?T('每人 Ante'):'BBA'
+   }
  }
- function commitLevel(stake,level,sb,bb,ante){
-   update(h=>Object.assign(h,{stake,level,sb,bb,ante}),false);
+ function commitLevel(stake,level,sb,bb,ante,anteMode='bba'){
+   update(h=>{
+     Object.assign(h,{stake,level,sb,bb});
+     if(anteMode==='each'&&ante!=null){
+       h.anteMode='each';h.anteEach=ante;
+       h.ante=ante*Math.max(1,h.pendingCount?0:activeCount(h.seats))
+     }else{
+       h.ante=ante;delete h.anteMode;delete h.anteEach
+     }
+   },false);
    selectedStake=stake;setupStep=nextSetup(hand);actor=null;tool=tableTool();
    if(modal.open)modal.close();
    render();root.scrollTo(0,0)
@@ -298,10 +348,11 @@ const HandBook=(()=>{
  function applyLevel(){
    const [stake,level,sb,bb,ante]=['hbStake','hbLevel','hbSB','hbBB','hbAnte'].map(num);
    if(level!==null&&(level<1||level>999)||bb!=null&&sb!=null&&bb<sb)throw Error(T('请核对级别和盲注'));
-   commitLevel(stake,level,sb,bb,ante)
+   const mode=modal.querySelector('[data-ante-mode][aria-pressed=true]')?.dataset.anteMode==='each'?'each':'bba';
+   commitLevel(stake,level,sb,bb,ante,mode)
  }
  // The number is exact. A short stack represents repeated chips of a denomination.
- const denominations=[5000,1000,500,100];
+ const denominations=[5000,1000,500,100],pileDenominations=[5000,1000,500,100,25,5,1];
  const wagerSpots=[[68.3,31.6],[74.5,38.3],[76,57],[62,68],[55.4,75],[44.6,75],[38,68],[24,57],[25.5,38.3],[31.7,31.6]];
  function chip(n,count=1){
    const depth=Math.min(count-1,3)*3;
@@ -311,7 +362,7 @@ const HandBook=(()=>{
  }
  function pile(n){
    let left=n;
-   return denominations.map(v=>{
+   return pileDenominations.map(v=>{
      const count=Math.floor(left/v);left%=v;
      return count?chip(v,count):''
    }).join('')
@@ -339,9 +390,7 @@ const HandBook=(()=>{
    eqPending.add(key);
    H.calculate(pairs.map(([,c])=>({cards:c})),board,10000).then(r=>{
      eqPending.delete(key);
-     const map=new Map();
-     pairs.forEach(([seat],idx)=>map.set(seat,r.results[idx].eq));
-     eqCache.set(key,map);
+     eqCache.set(key,r.results.map(x=>x.eq));
      if(page==='notebook'&&(screen==='detail'||screen==='replay')&&hand?.id===handId&&!modal.open&&!decision.open&&!aux.open){
        const top=root.scrollTop;render();root.scrollTo(0,top)
      }
@@ -360,14 +409,17 @@ const HandBook=(()=>{
    pairs.sort((a,b)=>a[0]-b[0]);
    const unknownCount=aliveSet.size-pairs.length;
    const key=eqKey(board,pairs);
-   if(eqCache.has(key))return {map:eqCache.get(key),unknownCount,pending:false};
+   if(eqCache.has(key)){
+     const eqs=eqCache.get(key);
+     return {map:new Map(pairs.map(([i],idx)=>[i,eqs[idx]])),unknownCount,pending:false}
+   }
    if(board.length===5){
      const scores=pairs.map(([i,c])=>[i,TS.rank([...c,...board])]);
      const best=Math.max(...scores.map(([,sc])=>sc));
      const winners=scores.filter(([,sc])=>sc===best).length;
-     const map=new Map(scores.map(([i,sc])=>[i,sc===best?1/winners:0]));
-     eqCache.set(key,map);
-     return {map,unknownCount,pending:false}
+     const eqs=scores.map(([,sc])=>sc===best?1/winners:0);
+     eqCache.set(key,eqs);
+     return {map:new Map(pairs.map(([i],idx)=>[i,eqs[idx]])),unknownCount,pending:false}
    }
    computeEquity(key,h.id,board,pairs);
    return {map:null,unknownCount,pending:true}
@@ -780,7 +832,7 @@ const HandBook=(()=>{
        const j=frames.findIndex(x=>x.st===i);
        return btn(s,'hb:jump:'+j,i===st?'on':'',j<0?'disabled':'')
      }).join('')}</div>
-     ${tableView(snap,false,{st,seat:a?.seat})}
+     ${tableView(snap,false,{st,seat:a?.seat,end:!!end})}
      <div class="spread hbNow"><strong>${esc(now)}</strong>${step}</div>
      <div class="hbControls">
       <div class="row"><small>${index+1}/${frames.length}</small><input type="range" aria-label="${T('回放进度')}" id="hbSeek" min="0" max="${frames.length-1}" value="${index}"></div>
@@ -853,15 +905,33 @@ const HandBook=(()=>{
    const [,second]=paid.slice().sort((a,b)=>b-a);
    return paid.map(n=>Math.min(n,second))
  }
- function startingStacks(h){
+ function antePaid(h){
+   const paid=Array(10).fill(0);
+   if(h.anteMode==='each'){
+     const active=h.seats.flatMap((s,i)=>TS.inPlay(s)?[i]:[]);
+     if(!active.length)return paid;
+     if(h.anteEach!=null){
+       for(const i of active)paid[i]=h.anteEach;
+       return paid
+     }
+     const tot=h.ante||0,each=Math.floor(tot/active.length),rem=tot%active.length;
+     active.forEach((i,idx)=>{paid[i]=each+(idx<rem?1:0)});
+     return paid
+   }
    const big=dealFor(h)?.bb;
-   return h.seats.map((s,i)=>s.stack==null?null:Math.max(0,s.stack-(i===big?h.ante||0:0)))
+   if(big!=null&&(h.ante||0)>0)paid[big]=h.ante;
+   return paid
+ }
+ function startingStacks(h){
+   const antes=antePaid(h);
+   return h.seats.map((s,i)=>s.stack==null?null:Math.max(0,s.stack-antes[i]))
  }
  function subtractChips(balance,paid){
    return balance==null||paid==null?null:Math.max(0,balance-paid)
  }
  function potState(h,st){
-   let total=h.bb==null&&h.sb==null&&h.ante==null?null:(h.sb||0)+(h.bb||0)+(h.ante||0);
+   const anteTot=totalAnte(h);
+   let total=h.bb==null&&h.sb==null&&anteTot==null?null:(h.sb||0)+(h.bb||0)+(anteTot||0);
    const remaining=startingStacks(h);
    for(let k=0;k<=st;k++){
      const {paid,posted,closed}=roundState(h,k);
@@ -1143,7 +1213,7 @@ const HandBook=(()=>{
  let history=true,origin='table',query='',handCache=null;
  function library(){history=true;go('players',{top:listScroll})}
  function clearList(){query='';filters={};handsShown=HAND_BATCH;listScroll=0}
- function reset(){history=true;clearList()}
+ function reset(){stop();replay=null;history=true;clearList()}
  function showPlayers(){history=false;go('players')}
  function setTab(isHist,repaint=true){history=!!isHist;if(repaint)render()}
  function heroLabel(h){
@@ -1212,7 +1282,7 @@ const HandBook=(()=>{
        const labelText=linkedEv?sessionCaption(linkedEv):liveEv?T('进行中的牌桌'):T('未关联（独立手牌）');
        return btn(`<span>${T('关联牌局')}</span><b>${esc(labelText)} ›</b>`,'hb:pickSession','levelSummary spread sub full hbSessionPick')
      })()}
-     <div class="spread">${btn(`<span>${dateValue(h.at)}</span>${icon('pencil')}`,'hb:date','clockField dateField',`aria-label="${T('记录时间')} ${esc(h.at.replace('T',' '))}"`)}${btn(T('放弃草稿'),'hb:discard','sub neg small')}</div>
+     <div class="spread">${btn(`<span>${dateValue(h.at)}</span>${icon('pencil')}`,'hb:date','clockField dateField',`aria-label="${T('记录时间')} ${esc(h.at.replace('T',' '))}"`)}${btn(T(handBy(h.id)?'放弃修改':'放弃草稿'),'hb:discard','sub neg small')}</div>
     </main>
     <div class="hbBottom"><small id="hbState">${T(db.pokerDraft?'已存草稿':'独立记录，不计盈亏')}</small>${btn(T('保存手牌'),'hb:save','primary')}</div>
    </div>`
@@ -1267,20 +1337,107 @@ const HandBook=(()=>{
    if(!ev||ev.kind!=='cash')return null;
    const me=meIndex(h.seats);
    if(me<0||h.seats[me].cards.length!==2)return null;
-   const allInSt=h.lines.findIndex(rows=>rows.some(a=>a.move==='All-in'));
-   if(allInSt<0)return null;
-   const rs=roundState(h,allInSt);
-   const alive=[...rs.live];
-   if(alive.length<2||!alive.includes(me))return null;
+   const firstAllIn=h.lines.findIndex(rows=>rows.some(a=>a.move==='All-in'));
+   if(firstAllIn<0)return null;
+   const lastSt=Math.max(0,stages.indexOf(h.board.length),...h.lines.map((r,k)=>r.length?k:0));
+   const anteTot=totalAnte(h),anteCost=antePaid(h);
+   let running=h.bb==null&&h.sb==null&&anteTot==null?null:(h.sb||0)+(h.bb||0)+(anteTot||0);
+   const betByStreet=[],betInvested=Array(10).fill(0),foldSt=Array(10).fill(-1);
+   h.lines.forEach((rows,st)=>rows.forEach(a=>{if(a.move==='Fold'&&foldSt[a.seat]<0)foldSt[a.seat]=st}));
+   let lastRound=null;
+   for(let k=0;k<=lastSt;k++){
+     const r=roundState(h,k);
+     lastRound=r;
+     if(!r.closed)return null;
+     const opening=h.pots[k]??running;
+     const contrib=matched(r.paid,r.closed);
+     if(opening==null||contrib.includes(null))return null;
+     betByStreet.push(contrib);
+     contrib.forEach((n,i)=>{betInvested[i]+=n});
+     const delta=contrib.reduce((s,n)=>s+n,0)-r.posted;
+     if(opening+delta<0)return null;
+     running=opening+delta
+   }
+   if(!lastRound||!lastRound.complete)return null;
+   if(h.board.length<5&&!lastRound.runout)return null;
+   const alive=[...lastRound.live];
+   if(alive.length<2||!alive.includes(me)||!alive.some(i=>lastRound.allIn.has(i)))return null;
    if(!alive.every(i=>h.seats[i].cards.length===2))return null;
-   const need=stages[allInSt];
+   const seatOrder=[me,...alive.filter(i=>i!==me)];
+   const levels=[...new Set(betInvested.filter(n=>n>0))].sort((a,b)=>a-b);
+   const extra=running-betInvested.reduce((s,n)=>s+n,0);
+   if(extra<0)return null;
+   const rawSlices=[];
+   let prev=0;
+   for(const cap of levels){
+     const amount=betInvested.reduce((s,n)=>s+Math.max(0,Math.min(n,cap)-prev),0);
+     const elig=seatOrder.flatMap((seat,idx)=>betInvested[seat]>=cap?[idx]:[]);
+     if(amount>0&&elig.length>=2)rawSlices.push({from:prev,to:cap,amount,elig,heroBet:elig.includes(0)?cap-prev:0});
+     prev=cap
+   }
+   if(!rawSlices.length){
+     if(extra<=0)return null;
+     rawSlices.push({from:0,to:0,amount:0,elig:seatOrder.map((_,idx)=>idx),heroBet:0})
+   }
+   if(rawSlices[0].elig.length!==seatOrder.length)return null;
+   const merged=[];
+   for(const sl of rawSlices){
+     const last=merged.at(-1);
+     if(last&&last.elig.length===sl.elig.length&&last.elig.every((v,idx)=>v===sl.elig[idx])){
+       last.to=sl.to;last.amount+=sl.amount;last.heroBet+=sl.heroBet
+     }else merged.push({...sl})
+   }
+   merged[0].amount+=extra;
+   if(merged.length>=seatOrder.length)return null;
+   const cumAt=(st,seat)=>{let s=0;for(let k=0;k<=st;k++)s+=betByStreet[k][seat];return s};
+   const bandAt=(st,from,to)=>{
+     let s=0;
+     for(let seat=0;seat<10;seat++)s+=Math.max(0,Math.min(cumAt(st,seat),to)-from);
+     return s
+   };
+   const potOverrideSt=h.pots.reduce((best,v,k)=>v!=null&&k<=lastSt?k:best,0);
+   for(let idx=0;idx<merged.length;idx++){
+     const L=merged[idx],full=bandAt(lastSt,L.from,L.to);
+     let st=firstAllIn;
+     if(full>0){
+       for(let k=0;k<=lastSt;k++){if(bandAt(k,L.from,L.to)===full){st=Math.max(k,firstAllIn);break}}
+     }
+     if(idx===0&&extra>0&&potOverrideSt>st)st=potOverrideSt;
+     for(let seat=0;seat<10;seat++){
+       if(!alive.includes(seat)&&betInvested[seat]>L.from&&foldSt[seat]>st)st=foldSt[seat]
+     }
+     L.lockSt=idx?Math.max(st,merged[idx-1].lockSt):st
+   }
+   if(!merged.some(L=>L.elig.includes(0)&&L.lockSt<3))return null;
+   const maxLockSt=merged.at(-1).lockSt,need=stages[maxLockSt];
    if(h.board.length<need)return null;
    const board=h.board.slice(0,need);
-   const out=handOutcome(h);
-   const opps=alive.filter(i=>i!==me).map(i=>({cards:h.seats[i].cards.slice(),playerId:h.seats[i].playerId||''}));
-   const cost=out.heroCost>0?out.heroCost:null;
-   const got=out.heroNet!=null&&cost!=null?Math.max(0,cost+out.heroNet):null;
-   return {ev,isLive:ev===draft(),st:allInSt,hero:h.seats[me].cards.slice(),opps,board,pot:out.total,cost,got,note:h.note||''}
+   const testLayers=merged.map(L=>({eligible:L.elig,boardCount:stages[L.lockSt]}));
+   if(!TS.validLayers(testLayers,seatOrder.length,board.length))return null;
+   const heroBetContested=merged.reduce((s,L)=>s+L.heroBet,0);
+   const heroCostVal=heroBetContested+Math.min(anteCost[me],extra);
+   const cost=heroCostVal>0?heroCostVal:null;
+   let got=null;
+   if(h.board.length===5){
+     const scores=new Map(seatOrder.map((seat,idx)=>[idx,TS.rank([...h.seats[seat].cards,...h.board])]));
+     let won=0;
+     for(const L of merged){
+       if(!L.elig.includes(0))continue;
+       const best=Math.max(...L.elig.map(idx=>scores.get(idx)));
+       const win=L.elig.filter(idx=>scores.get(idx)===best);
+       if(win.includes(0))won+=L.amount/win.length
+     }
+     got=Math.round(won)
+   }
+   const opps=seatOrder.slice(1).map(i=>({cards:h.seats[i].cards.slice(),playerId:h.seats[i].playerId||''}));
+   const mainStreet=stages[merged[0].lockSt]===board.length?null:stages[merged[0].lockSt];
+   const sides=merged.slice(1).map(L=>({
+     eligible:L.elig,
+     amount:L.amount,
+     street:stages[L.lockSt]===board.length?null:stages[L.lockSt]
+   }));
+   return {ev,isLive:ev===draft(),st:merged[0].lockSt,hero:h.seats[me].cards.slice(),opps,board,
+     pot:merged[0].amount,mainStreet,sides,cost,got,note:h.note||''}
  }
  function hasMatchingRunout(ev,ext){
    const hk=cardKey(ext.hero),bk=cardKey(ext.board);
@@ -1425,12 +1582,11 @@ const HandBook=(()=>{
  function handOutcome(h){
    const me=meIndex(h.seats);
    const lastSt=Math.max(0,stages.indexOf(h.board.length),...h.lines.map((r,k)=>r.length?k:0));
-   const deal=dealFor(h),big=deal?.bb;
-   const betInvested=Array(10).fill(0),anteCost=Array(10).fill(0),voluntary=Array(10).fill(false);
+   const betInvested=Array(10).fill(0),anteCost=antePaid(h),voluntary=Array(10).fill(false);
    for(const a of h.lines.flat())if(a.move!=='Fold')voluntary[a.seat]=true;
    const hasActions=h.lines.some(r=>r.length>0);
-   let total=h.bb==null&&h.sb==null&&h.ante==null?null:(h.sb||0)+(h.bb||0)+(h.ante||0);
-   if(big!=null&&(h.ante||0)>0)anteCost[big]=h.ante;
+   const anteTot=totalAnte(h);
+   let total=h.bb==null&&h.sb==null&&anteTot==null?null:(h.sb||0)+(h.bb||0)+(anteTot||0);
    let missing=false,lastRound;
    for(let k=0;k<=lastSt;k++){
      const r=roundState(h,k);
@@ -1455,7 +1611,7 @@ const HandBook=(()=>{
    if(heroParticipated&&total!=null&&!missing&&lastRound){
      if(alive.length===1){
        winners=[alive[0]];
-       if((heroVoluntary||winners[0]===me)&&(heroCost>0||winners[0]===me)){
+       if((heroVoluntary||heroCards.length===2||winners[0]===me)&&(heroCost>0||winners[0]===me)){
          heroNet=(winners[0]===me?total:0)-heroCost
        }
      }else if(alive.length>=2&&lastRound.closed&&h.board.length===5&&alive.every(i=>h.seats[i].cards.length===2)){
@@ -1469,20 +1625,19 @@ const HandBook=(()=>{
          if(elig.length){
            const best=Math.max(...elig.map(i=>scores.get(i)));
            const win=elig.filter(i=>scores.get(i)===best);
-           if(cap===levels[0])winners=win;
+           if(!winners.length)winners=win;
            if(win.includes(me))wonMe+=layer/win.length
          }
          prev=cap
        }
        const extra=total-distributed;
        if(extra>0){
-         if(!winners.length){
-           const best=Math.max(...alive.map(i=>scores.get(i)));
-           winners=alive.filter(i=>scores.get(i)===best)
-         }
-         if(winners.includes(me))wonMe+=extra/winners.length
+         const best=Math.max(...alive.map(i=>scores.get(i)));
+         const extraWin=alive.filter(i=>scores.get(i)===best);
+         if(!winners.length)winners=extraWin;
+         if(extraWin.includes(me))wonMe+=extra/extraWin.length
        }
-       if(heroVoluntary&&(heroCost>0||wonMe>0))heroNet=Math.round(wonMe-heroCost)
+       if((heroVoluntary||heroCards.length===2)&&(heroCost>0||wonMe>0))heroNet=Math.round(wonMe-heroCost)
      }
    }
    const rule=rules[h.stake];
@@ -1515,41 +1670,56 @@ const HandBook=(()=>{
      out.total>0?`<span class="hbOutcome"><span class="hbPotChip">${T('底池')} <b>${fmt(out.total)}</b></span>${out.potNT!=null?`<span class="hbNtTag">${ntPrefix}${fmt(out.potNT)}</span>`:''}</span>`:'';
 
    const boardBlock=h.board.length?`<span class="hbBoardCards">${faces(h.board,h.board.length)}</span>`:'';
-   let leadBlock='',extraRivals=revealedOpps;
+   const whoPillFor=i=>{
+     if(i===me)return `<span class="hbWhoPill isMe">${T('本人')}</span>`;
+     const s=h.seats[i],who=player(s);
+     return who?`<span class="hbWhoPill">${seatDot(s)}<em>${esc(who)}</em></span>`:'<span class="hbWhoSpacer"></span>'
+   };
+   const pairedRows=[
+     `<span class="hbLeftCell"><span class="hbTime">${h.at.slice(0,10)!==day?`<small>${T('次日')}</small>`:''}${time}</span></span>`+
+     `<div class="hbRightCell"><div class="hbTopRow">${stakeBadge(h)}${resultHtml}</div></div>`
+   ];
+   const shownSeats=new Set();
+   let extraRivals=revealedOpps;
    if(out.heroParticipated){
-     if(heroCards.length===2){
-       leadBlock=`<span class="hbHandGroup">${seatPosBadge(h,me)}${faces(heroCards,2)}</span>`
-     }else if(me>=0){
-       leadBlock=`<span class="hbHandGroup">${seatPosBadge(h,me)}</span>`
-     }
+     const leadBlock=heroCards.length===2?`<span class="hbHandGroup">${seatPosBadge(h,me)}${faces(heroCards,2)}</span>`:
+       me>=0?`<span class="hbHandGroup">${seatPosBadge(h,me)}</span>`:'';
+     shownSeats.add(me);
+     pairedRows.push(`<span class="hbLeftCell">${whoPillFor(me)}</span><div class="hbRightCell">${leadBlock||boardBlock?`<div class="hbFaces">${leadBlock}${leadBlock&&boardBlock?'<i></i>':''}${boardBlock}</div>`:''}</div>`)
    }else if(revealedOpps.length){
-     const first=revealedOpps[0];
-     leadBlock=`<span class="hbHandGroup hbRival">${seatDot(h.seats[first])}${seatPosBadge(h,first)}${faces(h.seats[first].cards,2)}</span>`;
-     extraRivals=revealedOpps.slice(1)
+     const first=revealedOpps[0],firstWho=player(h.seats[first]);
+     const leadBlock=`<span class="hbHandGroup hbRival">${firstWho?'':seatDot(h.seats[first])}${seatPosBadge(h,first)}${faces(h.seats[first].cards,2)}</span>`;
+     shownSeats.add(first);
+     extraRivals=revealedOpps.slice(1);
+     pairedRows.push(`<span class="hbLeftCell">${whoPillFor(first)}</span><div class="hbRightCell"><div class="hbFaces">${leadBlock}${boardBlock?'<i></i>'+boardBlock:''}</div></div>`)
+   }else if(namedOpps.length){
+     const first=namedOpps[0].i;
+     const leadBlock=`<span class="hbHandGroup">${seatPosBadge(h,first)}</span>`;
+     shownSeats.add(first);
+     extraRivals=[];
+     pairedRows.push(`<span class="hbLeftCell">${whoPillFor(first)}</span><div class="hbRightCell"><div class="hbFaces">${leadBlock}${boardBlock?'<i></i>'+boardBlock:''}</div></div>`)
+   }else if(boardBlock){
+     pairedRows.push(`<span class="hbLeftCell"><span class="hbWhoSpacer"></span></span><div class="hbRightCell"><div class="hbFaces">${boardBlock}</div></div>`)
    }
-   const facesRow=leadBlock||boardBlock?`<div class="hbFaces">${leadBlock}${leadBlock&&boardBlock?'<i></i>':''}${boardBlock}</div>`:'';
-   const rivalsHtml=extraRivals.map(i=>`<span class="hbRival">${seatDot(h.seats[i])}${seatPosBadge(h,i)}${faces(h.seats[i].cards,2)}</span>`).join('');
-   const rivalsRow=rivalsHtml?`<div class="hbRivals">${rivalsHtml}</div>`:'';
+   for(const i of extraRivals){
+     shownSeats.add(i);
+     const who=player(h.seats[i]);
+     pairedRows.push(`<span class="hbLeftCell">${whoPillFor(i)}</span><div class="hbRightCell"><div class="hbRivals"><span class="hbRival">${who?'':seatDot(h.seats[i])}${seatPosBadge(h,i)}${faces(h.seats[i].cards,2)}</span></div></div>`)
+   }
+   for(const o of namedOpps){
+     if(shownSeats.has(o.i))continue;
+     shownSeats.add(o.i);
+     pairedRows.push(`<span class="hbLeftCell">${whoPillFor(o.i)}</span><div class="hbRightCell"><div class="hbRivals"><span class="hbRival">${seatPosBadge(h,o.i)}</span></div></div>`)
+   }
 
    const detail=filters.move?streets.flatMap((_,st)=>filters.street!=null&&st!==+filters.street?[]:
      h.lines[st].filter(a=>a.move===filters.move&&(!filters.player||seatKey(h.seats[a.seat])===filters.player))
       .map(a=>streets[st]+' '+(position(h,a.seat)||title(a.seat))+' '+a.move+(a.amount==null?'':' '+fmt(a.amount)))).join(' · '):'';
-   const leftPeople=[
-     out.heroParticipated?`<span class="hbWhoPill isMe">${T('本人')}</span>`:'',
-     ...namedOpps.map(o=>`<span class="hbWhoPill">${o.dot}<em>${esc(o.name)}</em></span>`)
-   ].filter(Boolean).join('');
+   if(detail||h.note){
+     pairedRows.push(`<div class="hbFoot">${detail?`<span class="hbExcerpt hbMatch">${esc(detail)}</span>`:''}${h.note?`<span class="hbExcerpt">${esc(h.note)}</span>`:''}</div>`)
+   }
 
-   return btn(`<span class="hbLeftCol">
-      <span class="hbTime">${h.at.slice(0,10)!==day?`<small>${T('次日')}</small>`:''}${time}</span>
-      ${leftPeople?`<span class="hbWhoList">${leftPeople}</span>`:''}
-     </span>
-     <div class="grow">
-      <div class="hbTopRow">${stakeBadge(h)}${resultHtml}</div>
-      ${facesRow}
-      ${rivalsRow}
-      ${detail?`<span class="hbExcerpt hbMatch">${esc(detail)}</span>`:''}
-      ${h.note?`<span class="hbExcerpt">${esc(h.note)}</span>`:''}
-     </div><span class="hbArrow">›</span>`,'hb:read:'+h.id,'hbRecord')
+   return btn(`<div class="hbGrid">${pairedRows.join('')}</div><span class="hbArrow">›</span>`,'hb:read:'+h.id,'hbRecord')
  }
  function handDayMarkup([day,hands]){
    return `<section class="day" data-day="${day}">
@@ -1732,11 +1902,19 @@ const HandBook=(()=>{
        break
      }
      if(!origin.startsWith('session:'))origin='library';start(k==='repeat'?fresh(hand):db.pokerDraft||hand);break;
-    case 'discard':
+    case 'discard':{
+     const savedHand=page!=='players'&&hand?handBy(hand.id):null;
+     if(savedHand){
+       if(hasUnsavedEdit()&&!await ask(T('放弃修改？'),T('已保存的手牌不会改变。'),T('放弃修改'),true))return;
+       if(db.pokerDraft?.id===savedHand.id)change(()=>delete db.pokerDraft);
+       Usage.finish('editor','left');
+       show(savedHand);toast(T('已放弃修改'));break
+     }
      if(db.pokerDraft&&!await ask(T('放弃手牌草稿？'),T('已保存的手牌和牌局不会改变。'),T('放弃草稿'),true))return;
      change(()=>delete db.pokerDraft);
-     if(page==='players')render();else back();
-     break;
+     if(page==='players')render();else await back();
+     break
+    }
     case 'delete':
      if(await ask(T('删除手牌？'),T('整手牌及其行动线会一并删除。'),T('删除手牌'),true)){
        change(()=>{db.pokerHands=books().filter(h=>h.id!==hand.id);if(db.pokerDraft?.id===hand.id)delete db.pokerDraft});
@@ -1777,7 +1955,21 @@ const HandBook=(()=>{
     case 'pool':pickPlayer(i);break;
     case 'actorEdit':openSeat(actor);break;
     case 'person':$('hbName').value=personById(v)?.name||'';filterNames();break;
-    case 'editProfile':{const p=personById(v);if(p)editPerson(p);break}
+    case 'editProfile':{
+     const p=personById(v);
+     if(p){
+       if(seatEdit){
+         let pendingStack=hand.seats[seatEdit.i]?.stack??null;
+         try{if($('hbStack'))pendingStack=num('hbStack')}catch{}
+         const pendingCards=seatEdit.cards;
+         if(pendingStack!==hand.seats[seatEdit.i].stack||JSON.stringify(pendingCards)!==JSON.stringify(hand.seats[seatEdit.i].cards)){
+           update(h=>{h.seats[seatEdit.i].stack=pendingStack;h.seats[seatEdit.i].cards=pendingCards},false)
+         }
+       }
+       editPerson(p)
+     }
+     break
+    }
     case 'seatDone':doneSeat();break;
     case 'seatBTN':doneSeat(true);break;
     case 'vacate':await toggleSeat(seatEdit.i);modal.close();break;

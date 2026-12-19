@@ -300,6 +300,15 @@
         "ante": {
           "$ref": "#/$defs/chips"
         },
+        "anteMode": {
+          "enum": [
+            "bba",
+            "each"
+          ]
+        },
+        "anteEach": {
+          "$ref": "#/$defs/chips"
+        },
         "button": {
           "type": [
             "integer",

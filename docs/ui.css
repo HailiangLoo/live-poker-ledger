@@ -994,20 +994,26 @@ html:lang(en) .metrics .stat small,html:lang(en) .entryTime{white-space:normal}
 .hbSearch input{flex:1;min-width:0;font-size:14px;min-height:40px;padding:8px}
 .hbSearch button{flex:none;padding-inline:13px}
 .hbStats{display:block;margin:0 0 9px 3px;font-size:13px}
-.hbRecord{display:grid;grid-template-columns:52px minmax(0,1fr) 8px;align-items:center;gap:8px;width:100%;padding:10px 10px 10px 11px;text-align:left;border-radius:0;background:transparent}
+.hbRecord{display:grid;grid-template-columns:minmax(0,1fr) 8px;align-items:center;gap:8px;width:100%;padding:10px 10px 10px 11px;text-align:left;border-radius:0;background:transparent}
 .hbRecord+.hbRecord{border-top:1px solid var(--line)}
-.hbLeftCol{display:flex;flex-direction:column;align-items:flex-start;gap:4px;align-self:start;min-width:0;max-width:100%}
+.hbGrid{display:grid;grid-template-columns:56px minmax(0,1fr);column-gap:8px;row-gap:6px;align-items:center;min-width:0}
+.hbLeftCell{display:flex;align-items:center;min-width:0;max-width:100%}
+.hbRightCell{min-width:0}
+.hbFoot{grid-column:2;min-width:0}
+.hbFoot .hbExcerpt{margin-top:0}
+.hbFoot .hbExcerpt+.hbExcerpt{margin-top:3px}
 .hbTime{font-size:13.5px;font-weight:600;color:var(--light-ink,#c8d7e3);line-height:1.2;font-variant-numeric:tabular-nums;white-space:nowrap}
 .hbTime small{display:block;color:var(--purple);font-size:10.5px;font-weight:600;margin-bottom:1px}
-.hbWhoList{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0;max-width:100%}
 .hbWhoPill{display:inline-flex;align-items:center;gap:3.5px;max-width:100%;font-size:11px;line-height:1.25;color:var(--light-ink,#d4dfe8)}
 .hbWhoPill em{font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .hbWhoPill.isMe{font-size:10.5px;font-weight:700;padding:1.5px 5px;border-radius:5px;color:var(--accent);background:var(--light-mint,#163d33);border:1px solid var(--light-outline,#286050);line-height:1.2}
+.hbWhoSpacer{display:block;height:1px}
 .hbDot{display:inline-block;width:6.5px;height:6.5px;border-radius:50%;flex:none;box-shadow:0 0 0 1px #6d879955}
 :root[data-theme=light] .hbDot{box-shadow:0 0 0 1px #96a4af}
 .hbRecord .grow{min-width:0}
 .hbRecord .spread{flex-wrap:wrap;gap:3px;font-size:13px}
-.hbRecord .hbFaces{padding:6px 0 0;gap:5px;flex-wrap:nowrap}
+.hbRecord .hbFaces{padding:0;gap:5px;flex-wrap:nowrap}
+.hbRecord .hbRivals{margin-top:0}
 .hbRecord .hbFaces span.hbHandGroup,.hbRecord .hbFaces span.hbBoardCards{gap:2.5px}
 .hbRecord .miniCard{width:clamp(22px,6.1vw,26px);height:clamp(30px,8.3vw,35px);border-radius:4px}
 .hbMatch{color:var(--light-gold-ink,#ffd388)}
@@ -1082,6 +1088,9 @@ html[lang=en] .hbCount{font-size:11px;padding-inline:2px}
 .hbWager .hbChip:only-child,.hbWager .hbChip:first-child:nth-last-child(2),.hbWager .hbChip:nth-child(2):last-child{
   width:clamp(14px,4.65cqw,19px)
 }
+.hbChip[data-value="1"]{--chip:#cfd9e3;--edge:#637180;--rim:#f3f7fb}
+.hbChip[data-value="5"]{--chip:#d63c46;--edge:#7d1c24;--rim:#ffadb0}
+.hbChip[data-value="25"]{--chip:#6c4fd6;--edge:#362182;--rim:#c9bbff}
 .hbChip[data-value="100"]{--chip:#13171e;--edge:#020408;--rim:#a1abb0}
 .hbChip[data-value="500"]{--chip:#13ae78;--edge:#015f4f;--rim:#90e8be}
 .hbChip[data-value="1000"]{--chip:#e14649;--edge:#86202c;--rim:#ffafa1}
@@ -1457,7 +1466,8 @@ html:lang(en) .headerSeg button{padding:3px 7px;font-size:12px}
 .hbSessOption>strong{font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap;flex:none}
 .hbSessionList{max-height:min(48dvh,380px)}
 @media(max-width:385px){
- .hbRecord{gap:7px;padding:10px 8px 10px 9px;grid-template-columns:48px minmax(0,1fr) 7px}
+ .hbRecord{gap:7px;padding:10px 8px 10px 9px;grid-template-columns:minmax(0,1fr) 7px}
+ .hbGrid{grid-template-columns:51px minmax(0,1fr);column-gap:7px;row-gap:5.5px}
  .hbRecord .hbFaces{gap:4px}
  .hbRecord .hbFaces span.hbHandGroup,.hbRecord .hbFaces span.hbBoardCards{gap:2px}
  .hbRecord .miniCard{width:22px;height:30px}
@@ -1468,7 +1478,8 @@ html:lang(en) .headerSeg button{padding:3px 7px;font-size:12px}
  .hbNtTag{font-size:10.5px;padding:1.5px 5px}
 }
 @media(max-width:359px){
- .hbRecord{gap:6px;padding:9px 7px;grid-template-columns:43px minmax(0,1fr) 6px}
+ .hbRecord{gap:6px;padding:9px 7px;grid-template-columns:minmax(0,1fr) 6px}
+ .hbGrid{grid-template-columns:46px minmax(0,1fr);column-gap:6px;row-gap:5px}
  .hbRecord .hbFaces{gap:3.5px}
  .hbRecord .hbFaces span.hbHandGroup,.hbRecord .hbFaces span.hbBoardCards{gap:1.5px}
  .hbRecord .miniCard{width:19px;height:26px}
@@ -1556,6 +1567,7 @@ html:lang(en) .headerSeg button{padding:3px 7px;font-size:12px}
 .liveFeeKeys{display:flex;flex-wrap:wrap;gap:6px}
 .liveFeeKeys button{flex:1 1 auto;min-height:38px;padding:5px 8px;font-size:13px;white-space:nowrap}
 .liveFeeKeys button[aria-pressed=true]{color:var(--accent);background:var(--light-mint,#19392f);border-color:var(--light-outline,#28594c)}
+.hbAnteMode{display:grid;grid-template-columns:1fr 1fr}
 @media(max-width:359px){.feeRow{grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:5px}.feeInline .halfKey,.feeInline .waiveKey{padding:4px 5px;font-size:11px}.sessionFelt .seat{width:17.8%;min-height:30px}.sessionFelt .seat span{font-size:9.5px}.hbLineEq{font-size:10px;padding:1px 4px;margin-left:4px}}
 
 /* Leave the top cutout and home indicator clear in standalone mode. */

@@ -46,8 +46,11 @@ function validate(book) {
   }
   for(const [i,h] of book.pokerHands.entries()){
     const w=`pokerHands[${i}]`,seen=new Set(),aliases=new Set(),done=new Set();
-    fields(h,w,'id at level stake sb bb ante button seats board pots lines note');
+    fields(h,w,'id at level stake sb bb ante button seats board pots lines note','sessionId anteMode anteEach');
     check(id(h.id),w+'.id','識別碼格式錯誤');unique(hands,h.id,w+'.id');
+    if('sessionId' in h)check(id(h.sessionId),w+'.sessionId','識別碼格式錯誤');
+    if('anteMode' in h)check(['bba','each'].includes(h.anteMode),w+'.anteMode','應為 bba 或 each');
+    if('anteEach' in h)check(chips(h.anteEach),w+'.anteEach','應為非負整數或 null');
     check(date(h.at),w+'.at','日期或時間錯誤');
     check(typeof h.note==='string',w+'.note','應為字串');
     check(h.level===null||natural(h.level)&&h.level>0&&h.level<=999,w+'.level','請用 1 到 999 或 null');
@@ -71,6 +74,9 @@ function validate(book) {
       if('playerId' in s){check(people.has(s.playerId),v+'.playerId','缺少對應的玩家');unique(aliases,s.playerId,v+'.playerId')}
     }
     check(h.seats.filter(s=>s.type==='me').length===1&&h.seats.filter(s=>s.type!=='out').length>=2,w+'.seats','本人只能有一位，至少兩人在桌');
+    if(h.anteMode==='each'&&h.anteEach!=null&&h.ante!=null){
+      check(h.ante===h.anteEach*h.seats.filter(s=>s.type!=='out').length,w+'.ante','anteMode 為 each 時，ante 應等於 anteEach × 在桌人數');
+    }
     check(Array.isArray(h.lines)&&h.lines.length===4&&h.lines.every(Array.isArray),w+'.lines','應為四街陣列');
     for(const [st,rows] of h.lines.entries())for(const [j,a] of rows.entries()){
       const v=`${w}.lines[${st}][${j}]`;
