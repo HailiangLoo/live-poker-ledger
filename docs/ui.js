@@ -66,8 +66,8 @@ function askChoice(title,message,choices){
    decision.showModal()
  })
 }
-function sheet(title,body){
- modal.innerHTML=`<div class="stack"><div class="spread"><h2>${esc(title)}</h2>${btn(T('关闭'),'close','sub')}</div>${body}<div id="err" role="alert"></div></div>`;
+function sheet(title,body,headExtra=''){
+ modal.innerHTML=`<div class="stack"><div class="spread sheetHead"><h2>${esc(title)}</h2><div class="row sheetHeadActions">${headExtra}${btn(T('关闭'),'close','sub')}</div></div>${body}<div id="err" role="alert"></div></div>`;
  if(!modal.open)modal.showModal();modal.scrollTop=0;document.activeElement?.blur()
 }
 function persist(){
@@ -362,7 +362,7 @@ function ledgerEntry(e){
    :esc(TS.kindOf(e)==='share'?shareDirection(e):e.note||'');
  const next=dayOf(e)!==e.start.slice(0,10);
  const run=TS.adjustment(e),fee=TS.adminFee(e);
- const ev=evHandChips(e.hands);
+ const ev=evHandChips(e.hands),hb=game?HandBook.sessionRow(e.id):'';
  const fees=(fee?`<small class="feePaid">${T('行政费')} ${fmt(fee)}</small>`:e.kind==='cash'?`<small class="feeWaived">${T('免服')}</small>`:'')
    +(TS.miscFee(e)?`<small>${T('杂费')} ${fmt(TS.miscFee(e))}</small>`:'');
  const result=run.used?`<div class="entryEV">
@@ -376,7 +376,7 @@ function ledgerEntry(e){
    ${e.arrival?`<small>${T('晚到 {0} 分钟',minuteGap(e.arrival.tableStart,e.start))}${e.arrival.position?' · '+esc(e.arrival.position):''}</small>`:''}
    ${e.kind==='mtt'?`<small>${T('本金')} ${fmt(e.buy+e.rb)}</small>`:''}
   </div>
-  <div class="right">${e.cashEstimated?`<span class="estimateTag">${T('待确认')} <span aria-hidden="true">›</span></span>`:''}${result}${fees}</div>`,'entry:'+e.id,'line ledgerEntry')
+  <div class="right">${e.cashEstimated?`<span class="estimateTag">${T('待确认')} <span aria-hidden="true">›</span></span>`:''}${result}${fees}</div>${hb}`,'entry:'+e.id,'line ledgerEntry'+(hb?' hasHands':''))
 }
 function dayBreakdown(t){
  const parts=[];
@@ -746,6 +746,7 @@ function mergeProfiles(incoming,records,includeSetup){
  HandBook.merge(incoming,map);
  for(const e of records){
    for(const l of e.log||[])for(const s of l.seats||[])if(map.has(s.playerId))s.playerId=map.get(s.playerId);
+   for(const list of e.seatRoster||[])for(const s of list||[])if(map.has(s.playerId))s.playerId=map.get(s.playerId);
    for(const h of e.hands||[])for(const obj of [h,...(h.opponents||[])])if(map.has(obj.playerId))obj.playerId=map.get(obj.playerId)
  }
 }
@@ -754,8 +755,7 @@ function playerList(){
  if(personFilter!=='all'&&!Object.hasOwn(classes,personFilter)&&!roleById(personFilter))personFilter='all';
  const matches=db.players.filter(p=>(personFilter==='all'||roleKeyOf(p)===personFilter||p.type===personFilter)&&[p.name,roleNameOf(p),...fields.map(k=>p[k]),displayTags(p.tags),...(p.handNotes||[]).map(m=>m.body)].join(' ').toLowerCase().includes(frag));
  return matches.sort((a,b)=>a.name.localeCompare(b.name,'zh')).map(p=>{
-   const pKey=playerNameKey(p.name);
-   const n=games().filter(e=>e.log?.some(l=>l.seats?.some(s=>TS.inPlay(s)&&(s.playerId===p.id||(!s.playerId&&s.name&&playerNameKey(s.name)===pKey))))).length;
+   const n=games().filter(e=>sessionHasPlayer(e,p)).length;
    return btn(`<div class="row">${avatar(p)}<div class="grow"><b>${esc(p.name)}</b><small>${esc(roleNameOf(p))}　${T('·　同桌')} ${sessionCount(n)}</small></div><span>›</span></div>
    ${p.tags?`<div class="tagList">${tagList(p.tags)}</div>`:''}
    <div class="description">${esc(p.traits||p.actions||p.handNotes?.[0]?.body||T('点开编辑笔记和手牌'))}</div>`,'person:'+p.id,'profileCard')
@@ -1024,6 +1024,9 @@ function savePerson(id){
    for(const h of [...(db.pokerHands||[]),db.pokerDraft].filter(Boolean)){
      for(const s of h.seats||[])if(s.playerId===p.id)Object.assign(s,{name,type})
    }
+   for(const e of db.events){
+     for(const list of e.seatRoster||[])for(const s of list||[])if(s.playerId===p.id)Object.assign(s,{name,type})
+   }
    if(draft()){
      const seats=clone(seated());
      const s=seats.find(x=>x.playerId===p.id);
@@ -1045,8 +1048,18 @@ function savePerson(id){
 }
 
 function lineup(e,type){
- if(!e.log?.length)return null;
- if(!e.log.some(x=>x.seats?.some(s=>s.type==='reg'||s.type==='fun')))return null;
+ const hasLogTagged=!!e.log?.some(x=>x.seats?.some(s=>s.type==='reg'||s.type==='fun'));
+ if(Array.isArray(e.seatRoster)&&e.seatRoster.length===10&&(!isLiveTrackedLog(e)||!hasLogTagged)){
+   const lists=sessionSeatLists(e);
+   let tagged=0,matched=0;
+   for(const list of lists){
+     if(!list.length)continue;
+     tagged+=list.filter(s=>s.type==='reg'||s.type==='fun').length/list.length;
+     matched+=list.filter(s=>s.type===type).length/list.length
+   }
+   return tagged>=.5?matched:null
+ }
+ if(!e.log?.length||!hasLogTagged)return null;
  const tagged=TS.meanCount(e.log,ms(e.start),ms(e.end),s=>s.type==='reg'||s.type==='fun');
  if(tagged==null||tagged<.5)return null;
  return TS.meanCount(e.log,ms(e.start),ms(e.end),s=>s.type===type);
@@ -1060,26 +1073,57 @@ function companions(a){
   return g
  };
  for(const e of a){
-  if(!e.log?.length)continue;
-  const seen=new Set(),log=e.log,finish=ms(e.end);
-  const times=log.filter(x=>x.seats);
-  times.forEach((x,j)=>{
-   const mins=(Math.min(finish,times[j+1]?.at??finish)-Math.max(ms(e.start),x.at))/60000;
-   if(mins<=0)return;
-   const active=x.seats.filter(s=>!['out','away'].includes(s.type)),me=active.findIndex(s=>s.type==='me');
-   active.forEach((s,i)=>{
-    if(!['reg','fun','unknown'].includes(s.type)||!s.name)return;
-    const p=personAt(s),label=p?.name||s.name;
-    const g=statFor(players,label,p?.id||s.playerId);g.mins+=mins;
-    const who=s.playerId||s.name;if(!seen.has(who)){g.count++;seen.add(who)}
-    if(me>=0&&active.length>2){
-     if(i===(me+1)%active.length)g.left+=mins;
-     if(i===(me+active.length-1)%active.length)g.right+=mins
+  const hasRoster=Array.isArray(e.seatRoster)&&e.seatRoster.length===10;
+  if(!e.log?.length&&!hasRoster)continue;
+  const seen=new Set(),live=isLiveTrackedLog(e);
+  const lists=hasRoster?sessionSeatLists(e):null;
+  const allowed=lists?new Set(lists.flat().map(sessionSeatKey).filter(Boolean)):null;
+  if(e.log?.length&&(live||!hasRoster)){
+   const log=e.log,finish=ms(e.end),times=log.filter(x=>x.seats);
+   times.forEach((x,j)=>{
+    const mins=(Math.min(finish,times[j+1]?.at??finish)-Math.max(ms(e.start),x.at))/60000;
+    if(mins<=0)return;
+    const active=x.seats.filter(s=>!['out','away'].includes(s.type)),me=active.findIndex(s=>s.type==='me');
+    active.forEach((s,i)=>{
+     if(!['reg','fun','unknown'].includes(s.type)||!s.name)return;
+     const sk=sessionSeatKey(s);
+     if(allowed&&!allowed.has(sk))return;
+     const p=personAt(s),label=p?.name||s.name;
+     const g=statFor(players,label,p?.id||s.playerId);g.mins+=mins;
+     const who=sk||s.playerId||s.name;if(!seen.has(who)){g.count++;seen.add(who)}
+     if(me>=0&&active.length>2){
+      if(i===(me+1)%active.length)g.left+=mins;
+      if(i===(me+active.length-1)%active.length)g.right+=mins
+     }
+    })
+   })
+  }
+  if(lists){
+   const base=sessionBaseSeats(e);
+   const activeIdx=base.map((s,i)=>TS.inPlay(s)||lists[i].length>0?i:-1).filter(i=>i>=0);
+   const mePos=activeIdx.findIndex(i=>base[i].type==='me');
+   lists.forEach((list,seatIdx)=>{
+    if(!list.length)return;
+    const pos=activeIdx.indexOf(seatIdx);
+    const shareMins=!live&&(e.mins||0)>0?e.mins/list.length:0;
+    for(const s of list){
+     const p=personAt(s),label=p?.name||s.name,sk=sessionSeatKey(s);
+     if(!label)continue;
+     const g=statFor(players,label,p?.id||s.playerId);
+     if(shareMins){
+      g.mins+=shareMins;
+      if(mePos>=0&&activeIdx.length>2&&pos>=0){
+       if(pos===(mePos+1)%activeIdx.length)g.left+=shareMins;
+       if(pos===(mePos+activeIdx.length-1)%activeIdx.length)g.right+=shareMins
+      }
+     }
+     const who=sk||s.playerId||label;
+     if(!seen.has(who)){g.count++;seen.add(who)}
     }
    })
-  });
+  }
  }
- const show=(m,fn)=>[...m].sort((a,b)=>b[1].mins-a[1].mins).map(([name,g])=>{
+ const show=(m,fn)=>[...m].sort((a,b)=>b[1].mins-a[1].mins||b[1].count-a[1].count||a[0].localeCompare(b[0],'zh')).map(([name,g])=>{
   const p=(g.id&&personById(g.id))||personByName(name);
   const dot=p?`<i class="hbDot" style="background:${tones[p.tone]}" aria-hidden="true"></i>`:'';
   const inner=`<div><span class="companionName">${dot}${esc(name)}</span><small>${fn(g)}</small></div><b>${Math.round(g.mins)} ${T('分')}${p?' ›':''}</b>`;
@@ -2339,7 +2383,7 @@ function handSheet(saved,edit=null,prefill=null){
    r.stack=String(h?.chipNotes?.stacks[i]??'');
    r.invested=String(h?.chipNotes?.invested[i]??'')
  });
- runout={rows,board,seats:TS.tableAt(session?.log||[]),version:0,edit,sides,stake:session?.stake,dead:String(h?.chipNotes?.dead??''),
+ runout={rows,board,seats:TS.tableAt(session?.log||[]),roster:session?sessionSeatLists(session):[],version:0,edit,sides,stake:session?.stake,dead:String(h?.chipNotes?.dead??''),
    liveTarget:!!prefill?.isLive,
    manual:h&&rows.every(r=>+r.stack>0)?(h.chipNotes?.autoSplit==null?'legacy':!h.chipNotes.autoSplit):false,
    mainStreet:prefill?(prefill.mainStreet??null):layers&&layers[0].boardCount!==board.length?layers[0].boardCount:null};
@@ -2551,7 +2595,9 @@ function applyPick(){
 }
 function linkPlayer(i){
  linkIndex=i;
- const roster=new Map(runout.seats.map((s,j)=>[s.playerId,j+1]));
+ const roster=new Map();
+ (runout.seats||[]).forEach((s,j)=>{if(s.playerId)roster.set(s.playerId,j+1)});
+ (runout.roster||[]).forEach((list,j)=>{for(const s of list||[])if(s.playerId&&!roster.has(s.playerId))roster.set(s.playerId,j+1)});
  const current=runout.rows[i].playerId,others=runout.rows.filter((_,j)=>j!==i).map(r=>r.playerId);
  const players=db.players.slice().sort((a,b)=>(roster.get(a.id)||11)-(roster.get(b.id)||11)||(b.type==='reg')-(a.type==='reg')||a.name.localeCompare(b.name,'zh'));
  const roleBtns=roleOptions().map((r,idx)=>btn('＋ '+T('新增为')+esc(r.name),'newRival:'+r.key,
@@ -2689,119 +2735,221 @@ async function recordHand(){
  toast(logTitle({type:'hand',title}))
 }
 let personReturn=null;
-const sessionSnapIdx=new Map();
 const sessionSeatsPos=[[72,15],[90.4,35],[90.4,64],[78,86],[59,90],[41,90],[22,86],[9.6,64],[9.6,35],[28,15]];
 function sessionSnapshots(e){
  return (e.log||[]).map((x,idx)=>x?.seats?.length===10?{x,idx}:null).filter(Boolean)
 }
-function sessionPeopleList(e){
- const snaps=sessionSnapshots(e),finish=ms(e.end),map=new Map();
+const sessionSeatKey=s=>{
+ const p=personAt(s);
+ if(p)return 'id:'+p.id;
+ if(s.playerId)return 'id:'+s.playerId;
+ return s.name?'n:'+playerNameKey(s.name):''
+};
+function isLiveTrackedLog(e){
+ const log=e?.log||[];
+ if(e?.arrival)return true;
+ if(log.some(x=>x.type!=='seat'))return true;
+ const snaps=sessionSnapshots(e);
+ return snaps.length>1||(snaps.length===1&&snaps[0].x.title!=='补记阵容')
+}
+function seatHistoryFromLog(e){
+ const lists=Array.from({length:10},()=>[]),seen=Array.from({length:10},()=>new Set());
+ for(const {x} of sessionSnapshots(e)){
+   x.seats.forEach((s,i)=>{
+     if(!TS.inPlay(s)||s.type==='me'||(!s.playerId&&!s.name))return;
+     const p=personAt(s),name=p?.name||s.name;
+     if(!name)return;
+     const k=sessionSeatKey(s);
+     if(!k||seen[i].has(k))return;
+     seen[i].add(k);
+     lists[i].push({type:p?p.type:(['reg','fun','unknown'].includes(s.type)?s.type:'unknown'),name,...(p?{playerId:p.id}:s.playerId?{playerId:s.playerId}:{})})
+   })
+ }
+ return lists
+}
+function sessionSeatLists(e){
+ if(Array.isArray(e?.seatRoster)&&e.seatRoster.length===10){
+   return e.seatRoster.map(list=>(list||[]).map(s=>{
+     const p=personAt(s);
+     return p?{type:p.type,name:p.name,playerId:p.id}:{type:s.type,name:s.name,...(s.playerId?{playerId:s.playerId}:{})}
+   }))
+ }
+ return seatHistoryFromLog(e)
+}
+function sessionHasPlayer(e,p){
+ const pKey=playerNameKey(p.name);
+ return sessionSeatLists(e).some(list=>list.some(s=>s.playerId===p.id||(!s.playerId&&s.name&&playerNameKey(s.name)===pKey)))
+}
+function rosterEquals(a,b){
+ return a.length===10&&b.length===10&&a.every((la,i)=>la.length===b[i].length&&la.every((x,k)=>sessionSeatKey(x)===sessionSeatKey(b[i][k])))
+}
+function sessionBaseSeats(e){
+ const snaps=sessionSnapshots(e);
+ return snaps.length?clone(snaps.at(-1).x.seats):fillPlan(10,0).seats
+}
+function sessionSeatMinutes(e){
+ const snaps=sessionSnapshots(e),finish=ms(e.end),minsBy=new Map();
  snaps.forEach(({x},j)=>{
    const nextAt=snaps[j+1]?.x.at??finish;
    const mins=Math.max(0,(Math.min(finish,nextAt)-Math.max(ms(e.start),x.at))/60000);
    for(const s of x.seats){
      if(!TS.inPlay(s)||s.type==='me'||(!s.playerId&&!s.name))continue;
-     const p=personAt(s),label=p?.name||s.name;
-     const k=p?.id||s.playerId||'n:'+playerNameKey(label);
-     if(!map.has(k))map.set(k,{id:p?.id||null,name:label,tone:p?p.tone:null,mins:0});
-     map.get(k).mins+=mins
+     const k=sessionSeatKey(s);
+     if(k)minsBy.set(k,(minsBy.get(k)||0)+mins)
    }
  });
- return [...map.values()].sort((a,b)=>b.mins-a.mins||a.name.localeCompare(b.name,'zh'))
+ return minsBy
 }
 function sessionTableBox(e){
  if(e.kind!=='cash')return '';
- const snaps=sessionSnapshots(e),hasSnaps=snaps.length>0;
- const pick=hasSnaps?Math.min(snaps.length-1,Math.max(0,sessionSnapIdx.get(e.id)??(snaps.length-1))):0;
- const seats=hasSnaps?snaps[pick].x.seats:fillPlan(10,0).seats;
- const people=sessionPeopleList(e);
- const tabs=snaps.length>1?`<div class="sessSnapBar hscroll">${snaps.map((s,k)=>btn(`#${k+1} ${clock(s.x.at).slice(11)}`,'sessSnap:'+e.id+':'+k,k===pick?'on':'')).join('')}</div>`:'';
+ const base=sessionBaseSeats(e),lists=sessionSeatLists(e),live=isLiveTrackedLog(e),minsBy=live?sessionSeatMinutes(e):new Map();
+ const unique=new Set();
+ lists.forEach(list=>list.forEach(s=>{const k=sessionSeatKey(s);if(k)unique.add(k)}));
+ const inPlayCount=base.filter((s,i)=>TS.inPlay(s)||lists[i].length>0).length;
  const oval=`<div class="felt sessionFelt">
-  <div class="oval"><div><b>${activeCount(seats)} ${T('人在桌')}</b><small>${T('点座位编辑同桌')}</small></div></div>
+  <div class="oval"><div><b>${inPlayCount} ${T('人在桌')}</b><small>${T('点座位可同位多人')}</small></div></div>
   <div class="dealerMark">${T('荷官')}</div>
-  ${seats.map((s,i)=>{
-    const p=personAt(s),name=seatName(s);
-    return btn(`<small>${i+1}</small><span>${esc(name)}</span>`,'sessSeat:'+e.id+':'+i,'seat '+s.type+(p?' linked':''),
-      `aria-label="${esc(I18n.seat(i+1)+' '+name)}" style="${p?'--player:'+tones[p.tone]+';':''}left:${sessionSeatsPos[i][0]}%;top:${sessionSeatsPos[i][1]}%"`)
+  ${base.map((s,i)=>{
+    const list=lists[i],me=s.type==='me';
+    if(me||!list.length){
+      const shown=me?s:(s.type==='out'?s:anonymous());
+      const name=seatName(shown);
+      return btn(`<small>${i+1}</small><span>${esc(name)}</span>`,'sessSeat:'+e.id+':'+i,'seat '+shown.type,
+        `aria-label="${esc(I18n.seat(i+1)+' '+name)}" style="left:${sessionSeatsPos[i][0]}%;top:${sessionSeatsPos[i][1]}%"`)
+    }
+    const lead=list[0],last=list.at(-1),pLast=personAt(last)||personAt(lead);
+    const multi=list.length>1;
+    const more=list.length>2?`<em class="seatMore">+${list.length-2}</em>`:'';
+    const names=list.slice(0,2).map(x=>`<span class="seatLine">${esc(personAt(x)?.name||x.name)}</span>`).join('');
+    const aria=I18n.seat(i+1)+' '+list.map(x=>personAt(x)?.name||x.name).join(' → ');
+    return btn(`<small>${i+1}${more}</small>${names}`,'sessSeat:'+e.id+':'+i,'seat '+last.type+(pLast?' linked':'')+(multi?' multi':''),
+      `aria-label="${esc(aria)}" style="${pLast?'--player:'+tones[pLast.tone]+';':''}left:${sessionSeatsPos[i][0]}%;top:${sessionSeatsPos[i][1]}%"`)
   }).join('')}</div>`;
- const chips=people.length?`<div class="sessPeople">${people.map(x=>{
-   const dot=`<i class="hbDot" style="background:${x.tone!=null?tones[x.tone]:'#8ea1b2'}" aria-hidden="true"></i>`;
-   const time=x.mins>=1?`<small>${Math.round(x.mins)}${T('分')}</small>`:'';
-   return x.id?btn(`${dot}<span>${esc(x.name)}</span>${time}`,'sessPerson:'+e.id+':'+x.id,'sessChip'):`<span class="sessChip">${dot}<span>${esc(x.name)}</span>${time}</span>`
- }).join('')}</div>`:'';
+ const groups=lists.map((list,i)=>{
+   if(!list.length)return '';
+   const items=list.map(s=>{
+     const p=personAt(s),name=p?.name||s.name,k=sessionSeatKey(s),m=minsBy.get(k)||0;
+     const dot=`<i class="hbDot" style="background:${p?tones[p.tone]:'#8ea1b2'}" aria-hidden="true"></i>`;
+     const time=live&&m>=1?`<small>${Math.round(m)}${T('分')}</small>`:'';
+     return p?btn(`${dot}<span>${esc(name)}</span>${time}`,'sessPerson:'+e.id+':'+p.id,'sessChip'):`<span class="sessChip">${dot}<span>${esc(name)}</span>${time}</span>`
+   }).join('<i class="sessArrow" aria-hidden="true">→</i>');
+   return `<div class="sessSeatGroup">${btn(I18n.seat(i+1),'sessSeat:'+e.id+':'+i,'sessSeatNo')}${items}</div>`
+ }).filter(Boolean).join('');
  return `<div class="sessTableBox">
-  <div class="spread"><h3>${T('同桌阵容')}${people.length?' · '+people.length+' '+T('人'):''}</h3>${btn('＋ '+T('换桌/补人'),'sessAddSnap:'+e.id,'sub small accent')}</div>
-  ${tabs}${oval}${chips}
+  <div class="spread"><h3>${T('同桌阵容')}${unique.size?' · '+unique.size+' '+T('人'):''}</h3><small class="dim">${T('按先后顺序记录')}</small></div>
+  ${oval}${groups?`<div class="sessPeople">${groups}</div>`:''}
  </div>`
 }
-function addSessionSnapshot(evId){
- const e=db.events.find(x=>x.id===evId&&x.kind==='cash');
- if(!e)return;
- const top=modal.scrollTop;
- const snaps=sessionSnapshots(e);
- const base=snaps.length?clone(snaps.at(-1).x.seats):fillPlan(10,0).seats;
- const startAt=ms(e.start),endAt=ms(e.end);
- const prevAt=snaps.length?snaps.at(-1).x.at:startAt;
- const at=snaps.length?Math.min(endAt,Math.max(prevAt+60000,Math.round((prevAt+endAt)/2))):startAt;
- change(()=>{
-   e.log??=[];
-   e.log.push({type:'seat',at,title:snaps.length?'换桌/补记阵容':'补记阵容',seats:base})
- });
- sessionSnapIdx.set(e.id,sessionSnapshots(e).length-1);
- detail(e,T('已新增一组阵容，可点座位标记换桌或新入座玩家'));
- modal.scrollTop=top
+function sessionSeatGroups(lists,seatIdx,query){
+ const onThis=new Set(lists[seatIdx].map(s=>s.playerId).filter(Boolean));
+ const onThisNames=new Set(lists[seatIdx].filter(s=>!s.playerId&&s.name).map(s=>playerNameKey(s.name)));
+ const otherSeat=new Map();
+ lists.forEach((list,j)=>{if(j!==seatIdx)for(const s of list)if(s.playerId&&!otherSeat.has(s.playerId))otherSeat.set(s.playerId,j)});
+ const order=['reg','fun',...customRoles().map(r=>r.id),'unknown','taken'];
+ const groups=Object.fromEntries(order.map(k=>[k,[]])),key=playerNameKey(query);
+ for(const p of db.players){
+   if(onThis.has(p.id)||onThisNames.has(playerNameKey(p.name)))continue;
+   if(key&&!playerNameKey([p.name,p.tags,displayTags(p.tags),roleNameOf(p),T(classes[p.type])].join(' ')).includes(key))continue;
+   const bucket=otherSeat.has(p.id)?'taken':roleKeyOf(p);
+   (groups[bucket]||groups[p.type]).push(p)
+ }
+ return Object.entries(groups).map(([type,list])=>{
+   if(!list.length)return '';
+   const label=type==='taken'?T('其他座位'):(roleById(type)?.name||T(classes[type]));
+   const rows=list.sort((a,b)=>a.name.localeCompare(b.name,'zh-Hant',{numeric:true})).map(p=>{
+     const i=otherSeat.get(p.id),title=[p.name,roleNameOf(p),displayTags(p.tags)].filter(Boolean).join(' · ');
+     const content=`<i aria-hidden="true" style="background:${tones[p.tone]}"></i><span>${esc(p.name)}</span>${i==null?'':`<small>${I18n.seat(i+1)}</small>`}`;
+     return `<button type="button" class="seatPick" data-ss="pick:${p.id}" title="${esc(title)}">${content}</button>`
+   });
+   return `<div class="seatGroup${type==='taken'?' taken':''}"><small>${esc(label)} · ${list.length}</small><div class="seatGrid">${rows.join('')}</div></div>`
+ }).join('')
 }
 function openSessionSeat(evId,seatIdx){
  const e=db.events.find(x=>x.id===evId&&x.kind==='cash');
  if(!e)return;
- const snaps=sessionSnapshots(e),hasSnaps=snaps.length>0;
- const pick=hasSnaps?Math.min(snaps.length-1,Math.max(0,sessionSnapIdx.get(e.id)??(snaps.length-1))):0;
- const seats=hasSnaps?snaps[pick].x.seats:fillPlan(10,0).seats;
- const s=seats[seatIdx],me=s.type==='me',empty=s.type==='out',current=personAt(s);
- const lockHero=!!(e.arrival&&hasSnaps&&snaps[pick].idx===0);
+ const base=sessionBaseSeats(e),lists=sessionSeatLists(e);
+ const s=base[seatIdx],me=s.type==='me',list=lists[seatIdx],empty=s.type==='out'&&!list.length;
+ const lockTable=!!(e.arrival||(e.log||[]).some(x=>['bb','deal','opening'].includes(x.type)));
  const roleBtns=roleOptions().map((r,idx)=>btn('＋ '+T('新增为')+esc(r.name),'',idx===0?'primary smallbtn':'outline smallbtn'+(idx===1?' accent':''),`data-ss-new="${esc(r.key)}"`)).join('');
+ const headTitle=I18n.seat(seatIdx+1)+(me?' · '+T('本人'):list.length?` · ${list.length} ${T('人')}`:' · '+seatName(empty?s:anonymous()));
+ const listHtml=list.length?`<div class="sessSeatList"><small class="dim">${T('本座位玩家 · 按入座先后顺序')}</small>${list.map((item,idx)=>{
+   const p=personAt(item),name=p?.name||item.name;
+   const dot=`<i class="hbDot" style="background:${p?tones[p.tone]:'#8ea1b2'}" aria-hidden="true"></i>`;
+   return `<div class="sessSeatItem">
+    <span class="sessOrder">${idx+1}</span>${dot}
+    <div class="grow"><b>${esc(name)}</b> <small>${p?esc(roleNameOf(p)):T(seatTypes[item.type])}</small></div>
+    <div class="row sessItemBtns">
+     ${list.length>1?`<button type="button" class="sub small" data-ss="up:${idx}" aria-label="${T('上移')}" ${idx===0?'disabled':''}>↑</button><button type="button" class="sub small" data-ss="down:${idx}" aria-label="${T('下移')}" ${idx===list.length-1?'disabled':''}>↓</button>`:''}
+     ${p?`<button type="button" class="sub small accent" data-ss="profile:${p.id}">${T('档案')} ›</button>`:''}
+     <button type="button" class="sub small neg" data-ss="rm:${idx}" aria-label="${T('移除')}">×</button>
+    </div>
+   </div>`
+ }).join('')}</div>`:'';
  aux.innerHTML=`<div class="stack sessSeatModal">
-  <div class="spread"><h2 id="auxTitle">${I18n.seat(seatIdx+1)} · ${esc(seatName(s))}</h2>${btn(T('关闭'),'auxClose','sub')}</div>
-  ${!me&&(current||s.name)?`<div class="spread poolCurrent"><div><b>${esc(current?.name||s.name)}</b> <small>${current?esc(roleNameOf(current)):T(seatTypes[s.type])}</small></div>
-   <div class="row">${current?`<button type="button" class="sub small accent" data-ss="profile:${current.id}">${T('编辑档案 ›')}</button>`:''}<button type="button" class="sub small neg" data-ss="anon">${T('取消入座')}</button></div></div>`:''}
-  ${me?`<small class="dim">${T('点其他座位可将本人换过去，或标记同桌玩家。')}</small>`:`<input type="search" id="ssQuery" maxlength="32" autocomplete="off" placeholder="${T('搜索玩家或输入新昵称')}">
+  <div class="spread"><h2 id="auxTitle">${esc(headTitle)}</h2>${btn(T('关闭'),'auxClose','sub')}</div>
+  ${listHtml}
+  ${me?`<small class="dim">${T('点其他座位可将本人换过去，或标记同桌玩家。')}</small>`:`<input type="search" id="ssQuery" maxlength="32" autocomplete="off" placeholder="${T(list.length?'搜索或输入新昵称，按顺序追加到本位':'搜索玩家或输入新昵称')}">
   <div id="ssCreate" hidden><small>${T('新昵称将自动加入玩家库')}</small><div class="seatTypeGrid rivalCreateGrid">${roleBtns}</div></div>`}
-  <div class="seatTools">${!me&&!lockHero?`<button type="button" class="sub" data-ss="me">${T('我坐这里')}</button>`:''}
-   ${!me&&!lockHero?(empty?`<button type="button" class="sub" data-ss="anon">${T('设为有人')}</button>`:`<button type="button" class="sub" data-ss="out">${T('设为空位')}</button>`):''}</div>
+  ${!me&&!lockTable?`<div class="seatTools"><button type="button" class="sub" data-ss="me">${T('我坐这里')}</button>
+   ${empty?`<button type="button" class="sub" data-ss="anon">${T('设为有人')}</button>`:`<button type="button" class="sub" data-ss="out">${T('设为空位')}</button>`}</div>`:''}
   ${me?'':`<div id="ssList" class="poolList"></div>`}
   <small id="ssErr" class="neg" role="alert"></small>
  </div>`;
  const box=aux.firstElementChild;
- aux.addEventListener('close',()=>box.remove(),{once:true});
- const applySeat=(mut,newPlayer=null)=>{
+ const saveRoster=(mutBase,mutLists,newPlayer=null,keepOpen=false)=>{
    const top=modal.scrollTop;
-   const nextSeats=clone(seats);
-   mut(nextSeats);
-   if(activeCount(nextSeats)<2)throw Error(T('至少保留两人'));
+   const liveLog=isLiveTrackedLog(e);
+   const nextBase=clone(sessionBaseSeats(e));
+   const nextLists=clone(sessionSeatLists(e));
+   if(mutBase)mutBase(nextBase,nextLists);
+   if(mutLists)mutLists(nextLists,nextBase);
    const testLog=clone(e.log||[]);
-   if(hasSnaps)testLog[snaps[pick].idx].seats=nextSeats;
-   else testLog.push({type:'seat',at:ms(e.start),title:'补记阵容',seats:nextSeats});
+   if(!liveLog){
+     for(let j=0;j<10;j++){
+       if(nextBase[j].type==='me')continue;
+       if(nextLists[j].length){
+         const first=nextLists[j][0];
+         nextBase[j]={type:first.type,name:first.name,...(first.playerId?{playerId:first.playerId}:{})}
+       }else if(nextBase[j].type!=='out'){
+         nextBase[j]=anonymous()
+       }
+     }
+     if(activeCount(nextBase)<2)throw Error(T('至少保留两人'));
+     const snaps=testLog.map((x,idx)=>x?.seats?.length===10?idx:-1).filter(x=>x>=0);
+     if(snaps.length)testLog[snaps[0]].seats=nextBase;
+     else testLog.push({type:'seat',at:ms(e.start),title:'补记阵容',seats:nextBase})
+   }else if(mutBase){
+     if(activeCount(nextBase)<2)throw Error(T('至少保留两人'));
+     const snaps=testLog.map((x,idx)=>x?.seats?.length===10?idx:-1).filter(x=>x>=0);
+     if(snaps.length)testLog[snaps.at(-1)].seats=nextBase
+   }
    if(e.arrival&&!validArrival({...e,log:testLog}))throw Error(T('晚到开场座位不可清空本人'));
+   const derived=seatHistoryFromLog({...e,log:testLog});
+   const needField=!rosterEquals(nextLists,derived);
    change(()=>{
      if(newPlayer&&!personById(newPlayer.id))db.players.push(newPlayer);
-     e.log=testLog
+     e.log=testLog;
+     if(needField)e.seatRoster=nextLists;
+     else delete e.seatRoster
    });
-   aux.close();
    detail(e);modal.scrollTop=top;
    if(page==='stats')render();
-   if(newPlayer)toast(T('已将「{0}」加入玩家库',newPlayer.name))
+   if(newPlayer)toast(T('已将「{0}」加入玩家库',newPlayer.name));
+   if(keepOpen)openSessionSeat(evId,seatIdx);
+   else aux.close()
  };
  const drawChoices=()=>{
    const q=$('ssQuery');if(!q)return;
    const raw=q.value.trim(),exact=raw&&personByName(raw);
+   const alreadyHere=exact&&list.some(x=>x.playerId===exact.id||(!x.playerId&&playerNameKey(x.name)===playerNameKey(exact.name)));
    $('ssCreate').hidden=!raw||!!exact;
-   $('ssList').innerHTML=seatGroups(seats,raw,null,(p,content,attrs)=>`<button type="button" class="seatPick" data-ss="pick:${p.id}" ${attrs}>${content}</button>`,current?.id,true)||
-     `<div class="empty">${T(db.players.length?'没有匹配的玩家':'尚无玩家档案')}</div>`
+   $('ssList').innerHTML=sessionSeatGroups(lists,seatIdx,raw)||
+     `<div class="empty">${T(alreadyHere?'已在当前座位':db.players.length?'没有匹配的玩家':'尚无玩家档案')}</div>`
  };
  if(!me){drawChoices();$('ssQuery').oninput=drawChoices}
  box.onclick=ev=>{
    const b=ev.target.closest('[data-ss],[data-ss-new]');
-   if(!b)return;
+   if(!b||b.disabled)return;
    $('ssErr').textContent='';
    try{
      if(b.dataset.ssNew){
@@ -2809,7 +2957,7 @@ function openSessionSeat(evId,seatIdx){
        if(personByName(raw))return;
        const key=b.dataset.ssNew,custom=roleById(key);
        const np={...newProfile(raw,custom?custom.base:key),...(custom?{role:custom.id}:{}),handNotes:[]};
-       applySeat(ns=>{ns[seatIdx]={type:np.type,name:np.name,playerId:np.id}},np);
+       saveRoster(null,nl=>{nl[seatIdx].push({type:np.type,name:np.name,playerId:np.id})},np,false);
        return
      }
      const [cmd,val]=b.dataset.ss.split(':');
@@ -2820,26 +2968,43 @@ function openSessionSeat(evId,seatIdx){
      }
      if(cmd==='pick'){
        const p=personById(val);if(!p)return;
-       applySeat(ns=>{
-         const from=ns.findIndex(x=>x.playerId===p.id);
-         if(from>=0&&from!==seatIdx)[ns[seatIdx],ns[from]]=[ns[from],ns[seatIdx]];
-         else ns[seatIdx]={type:p.type,name:p.name,playerId:p.id}
-       });
+       saveRoster(null,nl=>{
+         if(!nl[seatIdx].some(x=>x.playerId===p.id||(!x.playerId&&playerNameKey(x.name)===playerNameKey(p.name))))nl[seatIdx].push({type:p.type,name:p.name,playerId:p.id})
+       },null,false);
+       return
+     }
+     if(cmd==='up'||cmd==='down'){
+       const idx=Number(val),to=cmd==='up'?idx-1:idx+1;
+       saveRoster(null,nl=>{
+         const cur=nl[seatIdx];
+         if(idx>=0&&to>=0&&idx<cur.length&&to<cur.length)[cur[idx],cur[to]]=[cur[to],cur[idx]]
+       },null,true);
+       return
+     }
+     if(cmd==='rm'){
+       const idx=Number(val);
+       saveRoster(null,nl=>{nl[seatIdx].splice(idx,1)},null,true);
        return
      }
      if(cmd==='me'){
-       applySeat(ns=>{
-         const m=meIndex(ns);
-         if(m>=0)[ns[seatIdx],ns[m]]=[ns[m],ns[seatIdx]];
-         else ns[seatIdx]={type:'me'}
-       });
+       saveRoster((nb,nl)=>{
+         const m=meIndex(nb);
+         if(m>=0&&m!==seatIdx){
+           [nb[seatIdx],nb[m]]=[nb[m],nb[seatIdx]];
+           [nl[seatIdx],nl[m]]=[[],nl[seatIdx]]
+         }else{nb[seatIdx]={type:'me'};nl[seatIdx]=[]}
+       },null,null,false);
        return
      }
-     if(cmd==='anon')applySeat(ns=>{ns[seatIdx]=anonymous()});
-     if(cmd==='out')applySeat(ns=>{ns[seatIdx]={type:'out'}})
+     if(cmd==='anon')saveRoster(nb=>{nb[seatIdx]=anonymous()},null,null,false);
+     if(cmd==='out')saveRoster((nb,nl)=>{nb[seatIdx]={type:'out'};nl[seatIdx]=[]},null,null,false)
    }catch(err){$('ssErr').textContent=err.message}
  };
- aux.showModal();aux.scrollTop=0;document.activeElement?.blur()
+ if(!aux.open){
+   aux.addEventListener('close',()=>{aux.innerHTML=''},{once:true});
+   aux.showModal();aux.scrollTop=0
+ }
+ document.activeElement?.blur()
 }
 function sessionHeader(e){
  const o=TS.orbits(e.log||[]),end=shift(e.start,e.mins),misc=TS.miscFee(e);
@@ -2868,6 +3033,7 @@ function sessionHeader(e){
  </div>`
 }
 function detail(e,notice=''){
+ const headEdit=e.kind==='cash'?btn(T('编辑'),'edit:'+e.id,'sub accent'):e.kind==='mtt'?btn(T('编辑'),'mttForm:'+e.id,'sub accent'):['expense','bonus'].includes(e.kind)?btn(T('编辑'),'money:'+e.id,'sub accent'):'';
  sheet(nameOf(e),`${e.mins?sessionHeader(e):`<small>${esc(e.start.replace('T',' '))}</small><div class="big">${amt(e.net)}</div>`}
  ${arrivalSummary(e)}
  ${TS.kindOf(e)==='share'?`<b>${esc(shareDirection(e))}</b><small>${T('股份结算仅影响总结果，不影响牌局净利。')}</small>`:''}
@@ -2879,7 +3045,7 @@ function detail(e,notice=''){
  ${sessionTableBox(e)}
  ${['cash','mtt'].includes(e.kind)?HandBook.forSession(e.id):''}
  ${e.log?.length?`<details><summary>${T('阵容与现场记录')}</summary>${e.log.map(x=>`<p class="small">${clock(x.at).slice(11)}　${logLabel(x)}</p>${x.seats?`<small>${x.seats.map((s,i)=>(i+1)+' '+esc(seatName(s))).join(' · ')}</small>`:''}`).join('')}</details>`:''}
- ${e.kind==='cash'?`<div class="sessionActions three">${btn(T('补录跑马'),'runFor:'+e.id,'outline')}${btn(T('编辑牌局'),'edit:'+e.id,'outline')}${btn(T('记手牌'),'hb:forSession:'+e.id,'outline')}</div>`:''}${['expense','bonus'].includes(e.kind)?btn(T('编辑收支'),'money:'+e.id,'outline full'):''}${btn(T(e.kind==='cash'?'删除整场牌局':'删除这笔'),'delete:'+e.id,'sub neg')}`)
+ ${e.kind==='cash'?`<div class="sessionActions three">${btn(T('补录跑马'),'runFor:'+e.id,'outline')}${btn(T('编辑牌局'),'edit:'+e.id,'outline')}${btn(T('记手牌'),'hb:forSession:'+e.id,'outline')}</div>`:''}${['expense','bonus'].includes(e.kind)?btn(T('编辑收支'),'money:'+e.id,'outline full'):''}${btn(T(e.kind==='cash'?'删除整场牌局':'删除这笔'),'delete:'+e.id,'sub neg')}`,headEdit)
 }
 function moneySheet(e=null){
  const kind=e?.kind==='bonus'?'bonus':'expense',amount=e?Math.abs(e.net):'';
@@ -3040,6 +3206,11 @@ function validArrival(e){
  const check=TS.lateEntry(original,a.button,a.mode==='post');
  return check.seat>=0&&a.seat===check.seat&&a.position===check.position&&a.mode===check.mode
 }
+function validSeatRoster(r){
+ return Array.isArray(r)&&r.length===10&&r.every(list=>Array.isArray(list)&&list.length<=30&&list.every(s=>
+   s&&['reg','fun','unknown'].includes(s.type)&&typeof s.name==='string'&&s.name.trim().length>0&&s.name.length<=32&&
+   (s.playerId==null||typeof s.playerId==='string'&&/^[a-z0-9-]+$/.test(s.playerId))))
+}
 function validGame(e){
  return e&&/^[a-z0-9-]+$/.test(e.id)&&typeof e.id==='string'&&Number.isSafeInteger(e.net)&&['cash','mtt','bonus','expense','transfer'].includes(e.kind)&&
  (e.hph==null||TS.validHph(e.hph))&&
@@ -3052,6 +3223,7 @@ function validGame(e){
  (!['cash','mtt'].includes(e.kind)||e.mins>0)&&
  (e.kind!=='cash'||[1200,2300,6600,11000].includes(e.stake))&&
  (!e.hands||Array.isArray(e.hands)&&e.hands.every(validHand))&&
+ (!e.seatRoster||validSeatRoster(e.seatRoster))&&
  (!e.log||validLog(e.log))&&validArrival(e)&&(!e.flags||Array.isArray(e.flags))&&(!e.rebuys||Array.isArray(e.rebuys)&&e.rebuys.every(r=>r&&valid(r.fee)&&valid(r.buy)&&(!r.at||validTime(r.at))))
 }
 window.receiveLedger=async function(s){
@@ -3412,16 +3584,10 @@ async function act(action){
    change(()=>Object.assign(d.log.filter(x=>x.type==='bb').at(-1),{hands:n,corrected:true}));go('table');break
  }
  case 'undo':if(await ask(T('撤回上一条？'),logTitle(d.log.at(-1)),T('撤回'),true)){change(()=>{let ev=d.log.pop();if(ev.type==='buy')d.rebuys.pop();if(ev.type==='hand')d.hands.pop()});render()}break;
- case 'sessSnap':{
-  const idx=Number(action.split(':')[2]);
-  sessionSnapIdx.set(v,idx);
-  const top=modal.scrollTop,ev=find();if(ev){detail(ev);modal.scrollTop=top}break
- }
- case 'sessAddSnap':addSessionSnapshot(v);break;
  case 'sessSeat':openSessionSeat(v,Number(action.split(':')[2]));break;
  case 'sessPerson':{
   const pid=action.split(':')[2],p=personById(pid);
-  if(p){personReturn={evId:v};editPerson(p)}break
+  if(p){personReturn={evId:v,top:modal.scrollTop};editPerson(p)}break
  }
  case 'livebuy':{
   const r=rules[d.stake],t=Math.ceil((ms(d.end)-Date.now())/60000);

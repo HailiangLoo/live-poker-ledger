@@ -1500,6 +1500,50 @@ const HandBook=(()=>{
    if(!list.length)return '';
    return `<div class="hbSessionBox"><h3>${T('关联手牌')} · ${list.length}</h3>${list.map(h=>btn(summary(h),'hb:readSession:'+sessionId+':'+h.id,'hbSessionCard')).join('')}</div>`
  }
+ function sessionRow(sessionId){
+   const raw=books().filter(h=>h.sessionId===sessionId);
+   if(!raw.length)return '';
+   const hasHeroCards=h=>{const m=meIndex(h.seats);return m>=0&&h.seats[m].cards.length===2};
+   const list=raw.slice().sort((a,b)=>Number(hasHeroCards(b))-Number(hasHeroCards(a))||a.at.localeCompare(b.at)||a.id.localeCompare(b.id));
+   const entriesFor=h=>{
+     const me=meIndex(h.seats),named=[],unnamed=[];
+     let hero=null;
+     if(me>=0&&h.seats[me].cards.length===2)hero={isMe:true,name:T('本人'),dot:'',cards:h.seats[me].cards};
+     h.seats.forEach((s,i)=>{
+       if(i===me||s.cards.length!==2)return;
+       const who=player(s);
+       if(who)named.push({isMe:false,name:who,dot:seatDot(s),cards:s.cards});
+       else unnamed.push({isMe:false,name:position(h,i)||I18n.seat(i+1),dot:'',cards:s.cards})
+     });
+     const revealed=[...(hero?[hero]:[]),...named,...unnamed];
+     if(revealed.length)return revealed;
+     const out=handOutcome(h),fallback=[];
+     if(out.heroParticipated)fallback.push({isMe:true,name:T('本人'),dot:'',cards:[]});
+     h.seats.forEach((s,i)=>{
+       if(i===me||!TS.inPlay(s))return;
+       const who=player(s);
+       if(who&&(out.voluntary[i]||!out.hasActions))fallback.push({isMe:false,name:who,dot:seatDot(s),cards:[]})
+     });
+     return fallback
+   };
+   let items=[],more=false;
+   if(list.length===1){
+     const all=entriesFor(list[0]);
+     items=all.slice(0,2);
+     more=all.length>2
+   }else{
+     items=list.slice(0,2).map(h=>entriesFor(h)[0]).filter(Boolean);
+     more=list.length>2
+   }
+   const pairHtml=cards=>cards.length?`<span class="evPair">${cards.map(c=>`<span class="cardText ${Odds.suitClass(c)}" aria-label="${H.notation(c)}">${Odds.miniFace(c)}</span>`).join('')}</span>`:'';
+   const parts=items.map((it,idx)=>{
+     const repeatMe=idx>0&&it.isMe&&items[idx-1].isMe&&it.cards.length;
+     const sep=idx>0&&!repeatMe?'<span class="hbLedgerSep" aria-hidden="true">·</span>':'';
+     const who=repeatMe?'':`<span class="hbLedgerWho${it.isMe?' isMe':''}">${it.dot}<em>${esc(it.name)}</em></span>`;
+     return `${sep}<span class="hbLedgerItem">${who}${pairHtml(it.cards)}</span>`
+   }).join('');
+   return `<div class="hbLedgerRow"><span class="hbCount">${T('手牌')} ×${list.length}</span>${parts}${more?'<span class="hbLedgerMore" aria-hidden="true">…</span>':''}</div>`
+ }
  async function startForSession(ev){
    if(!ev)return;
    if(db.pokerDraft&&!await ask(T('已有手牌草稿'),T('先处理现有草稿，再为本场新记一手？'),T('继续草稿')))return;
@@ -2010,6 +2054,6 @@ const HandBook=(()=>{
  function entry(){
    return btn('♠ '+T(db.pokerDraft?'继续手牌':'记手牌'),'hb:start','hbLaunch smallbtn')
  }
- return {entry,playerPage,linked,forSession,startForSession,pickPlayer,syncPlayer,maybeLoadMore,rememberScroll:t=>{listScroll=t},scrollTop:()=>listScroll,inputEvent,handle,back,validate,merge,incoming,counts,reset,showPlayers,setTab,isHistory:()=>history,
+ return {entry,playerPage,linked,forSession,sessionRow,startForSession,pickPlayer,syncPlayer,maybeLoadMore,rememberScroll:t=>{listScroll=t},scrollTop:()=>listScroll,inputEvent,handle,back,validate,merge,incoming,counts,reset,showPlayers,setTab,isHistory:()=>history,
    screen:()=>screen,view:()=>screen==='editor'?editor(hand):screen==='replay'?replayView(hand):detailView(hand)}
 })();

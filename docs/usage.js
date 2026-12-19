@@ -34,7 +34,7 @@ const Usage=(()=>{
    now pace grade tracking cashAction zero rebuy discount unbuy save cancel timing elapsed lateEdit lateSave post count tool arrange start seat manage
    opening nextDeal openBtn roll set setRole player swap swapWith planned planSave bb fix lapSave undo livebuy third saveBuy opponent hand equity dropHand
    settle discard adjust theme updateWeb downloadJSON clockEdit duration useMinutes editHand sideAdd sideRemove sideSeat lockPot poolMode waiveFee halfFee
-   liveFee newRival editSeated roleAdd tagAdd tagReset sessAddSnap sessPerson sessSeat sessSnap`);
+   liveFee newRival editSeated roleAdd tagAdd tagReset sessPerson sessSeat`);
  const hbOps=operationSet(`copy replay play speed reveal step jump nextAct start library back read linked openFilter filter clearFilters applyFilters unfilter
    more edit repeat discard delete save stakes stake skipLevel level levelEdit levelDone tool count recount resize seat act stack pool actorEdit person
    editProfile editSeatFromMove seatDone seatBTN vacate hero board seatCards hole next street chip move editMove moveDone removeMove undo top scroll

@@ -1244,7 +1244,16 @@ const I18n=(()=>{
   "已保存的手牌不会改变。": ["已儲存的手牌不會改變。","The saved hand will remain unchanged."],
   "补记阵容": ["補記陣容","Backfilled lineup"],
   "换桌/补记阵容": ["換桌/補記陣容","Lineup snapshot"],
-  "手牌同步入座 · ": ["手牌同步入座 · ","Synced from hand · "]
+  "手牌同步入座 · ": ["手牌同步入座 · ","Synced from hand · "],
+  "点座位可同位多人": ["點座位可同位多人","Tap seat · multi-player"],
+  "按先后顺序记录": ["按先後順序記錄","Chronological per seat"],
+  "其他座位": ["其他座位","Other seats"],
+  "本座位玩家 · 按入座先后顺序": ["本座位玩家 · 按入座先後順序","Players at this seat · in order"],
+  "上移": ["上移","Move up"],
+  "下移": ["下移","Move down"],
+  "档案": ["檔案","Profile"],
+  "搜索或输入新昵称，按顺序追加到本位": ["搜尋或輸入新暱稱，按順序追加到本位","Search or add next player to seat"],
+  "已在当前座位": ["已在目前座位","Already at this seat"]
  };
  function text(key,...args){
    const v=current==='zh-Hans'||!Object.hasOwn(labels,key)?key:labels[key][current==='en'?1:0];
