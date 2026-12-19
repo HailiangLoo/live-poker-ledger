@@ -1206,7 +1206,18 @@ const I18n=(()=>{
   "编辑其他收支": ["編輯其他收支","Edit extra entry"],
   "已保存修改": ["已儲存修改","Changes saved"],
   "未找到原记录": ["未找到原記錄","Original entry not found"],
-  "记独立收支": ["記獨立收支","Log income / expense"]
+  "记独立收支": ["記獨立收支","Log income / expense"],
+  "关联牌局": ["關聯牌局","Linked session"],
+  "未关联（独立手牌）": ["未關聯（獨立手牌）","None (standalone)"],
+  "进行中的牌桌": ["進行中的牌桌","Live table"],
+  "选择要关联的牌局": ["選擇要關聯的牌局","Link to a session"],
+  "取消关联（独立手牌）": ["取消關聯（獨立手牌）","Unlink (standalone)"],
+  "搜索日期、级别或备注": ["搜尋日期、級別或備註","Search date, stake, or note"],
+  "还没有已记录的牌局。": ["還沒有已紀錄的牌局。","No logged sessions yet."],
+  "已取消关联牌局": ["已取消關聯牌局","Session unlinked"],
+  "已关联牌局": ["已關聯牌局","Linked to session"],
+  "已关联牌局，时间同步为 {0}": ["已關聯牌局，時間同步為 {0}","Linked · time synced to {0}"],
+  "关联后若时间不在该场区间内，将自动设为场次中段，之后仍可手动微调。": ["關聯後若時間不在該場區間內，將自動設為場次中段，之後仍可手動微調。","If outside the session window, hand time syncs to the midpoint and can still be adjusted."]
  };
  function text(key,...args){
    const v=current==='zh-Hans'||!Object.hasOwn(labels,key)?key:labels[key][current==='en'?1:0];
