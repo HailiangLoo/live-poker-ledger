@@ -169,24 +169,16 @@ if(typeof module!=='undefined')module.exports=Holdem;
 const Odds=typeof document==='undefined'?null:(()=>{
  const el=document.getElementById('odds'),H=Holdem;
  const get=id=>el.querySelector('#'+id);
- const ranks='23456789TJQKA',suits='♠♥♦♣',blank=()=>({cards:[null,null]});
+ const ranks='23456789TJQKA',blank=()=>({cards:[null,null]});
  const pct=x=>(100*x).toFixed(2)+'%';
  const button=(text,key,cls='',attr='')=>`<button type="button" class="${cls}" data-od="${key}" ${attr}>${text}</button>`;
  const suitClass=c=>['spades','hearts','diamonds','clubs'][c&3];
- // Keep T in stored notation. Use the printed 10 on card faces.
- const face=(c,compact=false)=>{
+ // Keep T in stored notation. Unified 4-color pure-rank card face across all sizes.
+ const face=c=>{
    const rank=ranks[c>>2].replace('T','10'),ten=rank==='10';
-   const w=compact?24:36,h=compact?40:50;
-   return `<svg class="pip" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">
-     <text x="2.4" y="${compact?10:12}" font-size="${compact?10:12}">${rank}</text>
-     <text x="${ten?8:6.5}" y="${compact?20:24}" font-size="${compact?12:15}" text-anchor="middle">${suits[c&3]}</text>
-     <text x="${w-2}" y="${h-3}" text-anchor="end" font-size="${compact?(ten?18:21):(ten?27:31)}" letter-spacing="${ten?-1.6:0}">${rank}</text>
-   </svg>`
+   return `<svg class="pip miniPip" viewBox="0 0 24 30" aria-hidden="true"><text x="${ten?11.6:12}" y="${ten?20.9:21.8}" text-anchor="middle" font-size="${ten?16.5:19.5}" font-weight="800" letter-spacing="${ten?-1.2:0}">${rank}</text></svg>`
  };
- const miniFace=c=>{
-   const rank=ranks[c>>2].replace('T','10'),ten=rank==='10';
-   return `<svg class="pip miniPip" viewBox="0 0 24 30" aria-hidden="true"><text x="12" y="21.5" text-anchor="middle" font-size="${ten?16.5:19.5}" font-weight="800" letter-spacing="${ten?-1.2:0}">${rank}</text></svg>`
- };
+ const miniFace=face;
  const title=i=>i<0?T('公共牌'):i===0?T('我'):`${T('对手')} `+i;
  let board,rows,player,slot,iterations=10000,display='eq',result,revision=0,timer,apply,settings=false,statusText='';
  const selected=()=>player===-1?board:rows[player].cards;

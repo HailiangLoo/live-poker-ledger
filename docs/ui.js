@@ -100,10 +100,9 @@ const hourly=x=>x==null?'—':`<span class="${color(x)}">${x>0?'+':''}${x.toLoca
 // Each group represents the same single scope. Date selection is independent.
 const gameKinds=()=>[['cash',T('限时桌')],['mtt',T('锦标赛')],['games',T('全部牌局')]];
 const stakeKinds=['1200','2300','6600','11000'].map(k=>[k,k]);
-const moneyKinds=()=>[['share',T('股份')],['expense',T('费用')],['bonus',T('收入')],...(scope==='transfer'||db.events.some(e=>TS.kindOf(e)==='transfer')?[['transfer',T('个人存取')]]:[])];
+const moneyKinds=()=>[['expense',T('费用')],['bonus',T('收入')],...(scope==='transfer'||db.events.some(e=>TS.kindOf(e)==='transfer')?[['transfer',T('个人存取')]]:[])];
 const category=()=>[...gameKinds(),...stakeKinds];
 const defaultScope=()=>page==='list'?'all':'cash';
-let monthOffset=0;
 
 let custom=['',''],statsRange='month',statsCustom=['',''],listRange='all',listCustom=['',''];
 let showFees=true,showEV=true,monthlyExtra=false,filterExpanded=false;
@@ -124,58 +123,46 @@ function filtered(list,kind=scope,r=activeRange()){
  }).sort((x,y)=>x.start.localeCompare(y.start));
  return r==='last'?a.slice(-20):a
 }
-function filterMonths(){
- const entries=page==='list'?db.events:games();
- return [...new Set(entries.map(e=>dayOf(e).slice(0,7)))].sort().reverse()
-}
-function filterPanel(ledger,recent){
- const curRange=activeRange();
+function filterPanel(ledger){
  const groups=[
    [T('分类'),ledger?[['all',T('全账')],...gameKinds()]:gameKinds()],
    [T('级别'),stakeKinds]
  ];
  if(ledger)groups.push([T('收支'),moneyKinds()]);
- const option=(key,[id,label])=>{
-   const selected=id===(key==='range'?curRange:scope);
-   return btn(esc(label),key+':'+id,selected?'on':'',`aria-pressed="${selected}"`)
+ const option=([id,label])=>{
+   const selected=id===scope;
+   return btn(esc(label),'scope:'+id,selected?'on':'',`aria-pressed="${selected}"`)
  };
- const row=(label,buttons,cls='')=>`<div class="filterSet ${cls}" role="group" aria-label="${label}">
+ const row=(label,buttons)=>`<div class="filterSet" role="group" aria-label="${label}">
    <small>${label}</small><div class="filterButtons">${buttons}</div></div>`;
- const months=filterMonths(),paged=months.length>3;
- const start=paged?Math.min(monthOffset,months.length-1):0;
- const pageButton=(step,title,disabled)=>btn(step<0?'‹':'›','monthPage:'+(start+step),'monthPage',`aria-label="${T(title)}" ${disabled?'disabled':''}`);
- const times=option('range',['last',I18n.en?'Last 20':recent])+
-   (paged?pageButton(-2,'较新月份',start===0):'')+
-   months.slice(start,start+(paged?2:3)).map(m=>option('range',[m,m])).join('')+
-   (paged?pageButton(2,'较早月份',start+2>=months.length):'');
  return `<div class="filtersExtra" id="filterPanel">
-  ${groups.map(([label,items])=>row(label,items.map(x=>option('scope',x)).join(''))).join('')}
-  ${row(T('时间'),times,'timeFilters'+(paged?' paged':''))}
+  ${groups.map(([label,items])=>row(label,items.map(option).join(''))).join('')}
  </div>`
 }
 function filterMeta(){
  const ledger=page==='list',curRange=activeRange(),curCustom=activeCustom();
  const recent=ledger?T('近 20 笔'):T('近 20 场');
- const scopeTitle=scope===defaultScope()?'':[...category(),...moneyKinds()].find(([k])=>k===scope)?.[1];
- const periodTitle=curRange==='last'?recent:curRange==='custom'?curCustom.join(' – '):/^\d{4}-\d\d$/.test(curRange)?curRange:'';
+ const rangeNames={today:T('本日'),week:T('本周'),month:T('本月'),7:T('7天'),30:T('近30天'),90:T('近3个月'),180:T('近半年')};
+ const scopeTitle=scope===defaultScope()?'':scope==='share'?T('股份'):[...category(),...moneyKinds()].find(([k])=>k===scope)?.[1];
+ const periodTitle=curRange==='last'?recent:curRange==='custom'?curCustom.join(' – '):/^\d{4}-\d\d$/.test(curRange)?curRange:(ledger&&rangeNames[curRange])||'';
  const tag=(title,action)=>title?btn(esc(title)+' <span aria-hidden="true">×</span>',action,'filterTag',`aria-label="${T('清除')} ${esc(title)}"`):'';
  const active=scopeTitle||periodTitle;
- return {ledger,curRange,recent,active,note:active?`<div class="filterNote">${tag(scopeTitle,'resetScope')}${tag(periodTitle,'range:all')}</div>`:''}
+ return {ledger,curRange,active:!!scopeTitle,note:active?`<div class="filterNote">${tag(scopeTitle,'resetScope')}${tag(periodTitle,'range:all')}</div>`:''}
 }
 function filters(){
- const {ledger,curRange,recent,active,note}=filterMeta();
- if(ledger)return `${filterExpanded?filterPanel(true,recent):''}${note}`;
+ const {ledger,curRange,active,note}=filterMeta();
+ if(ledger)return `${filterExpanded?filterPanel(true):''}${note}`;
  const choices=page==='stats'?
   [['all',T('全部')],['month',T('本月')],['30',T('近30天')],['90',T('近3个月')],['180',T('近半年')]]:
   [['all',T('全部')],['today',T('本日')],['week',T('本周')],['month',T('本月')],['7',T('7天')],['30',T('30天')],['90',T('90天')],['180',T('180天')]];
  return `<div class="toolbar">
   ${seg('range',curRange,choices,'hscroll range')}
   <div class="toolbarFixed">
-   ${btn(T('自选'),'range:custom','minor'+(curRange==='custom'?' selected':''))}
+   ${btn(T('时间'),'range:custom','minor'+(curRange==='custom'?' selected':''))}
    ${btn(icon('filter')+T('筛选'),'filterMore','minor row '+(active||filterExpanded?'selected':''),`aria-expanded="${filterExpanded}"`)}
   </div>
  </div>
- ${filterExpanded?filterPanel(false,recent):''}
+ ${filterExpanded?filterPanel(false):''}
  ${note}`
 }
 function dataTable(cols,lines,cls=''){
@@ -272,7 +259,7 @@ function ledgerHeader(a,dayCount){
  const {curRange,active}=filterMeta();
  const count=`${dayCount} ${I18n.en&&dayCount===1?'poker day ·':T('个牌日 ·')} ${a.length}`;
  const addEntry=btn(T('＋ 其他收支'),'money',scope==='all'?'sub accent':'minor');
- const controls=`<div class="row ledgerControls">${btn(T('自选'),'range:custom','minor'+(curRange==='custom'?' selected':''))}${btn(icon('filter')+T('筛选'),'filterMore','minor row '+(active||filterExpanded?'selected':''),`aria-expanded="${filterExpanded}"`)}</div>`;
+ const controls=`<div class="row ledgerControls">${btn(T('时间'),'range:custom','minor'+(curRange==='custom'?' selected':''))}${btn(icon('filter')+T('筛选'),'filterMore','minor row '+(active||filterExpanded?'selected':''),`aria-expanded="${filterExpanded}"`)}</div>`;
  if(scope==='all')return `<div class="spread ledgerTools"><small>${count} ${T('笔')}</small><div class="row ledgerRight">${controls}${addEntry}</div></div>`;
  const s=stats(a);
  const heading=scope==='share'?shareName(a)+T('净额'):scope==='mtt'?T('锦标赛净利'):T('所选合计');
@@ -2970,9 +2957,7 @@ async function act(action){
  case 'monthly':monthlyExtra=!monthlyExtra;saveView();render();break;
  case 'filterMore':
    filterExpanded=!filterExpanded;
-   if(filterExpanded)monthOffset=Math.max(0,Math.floor(filterMonths().indexOf(activeRange())/2)*2);
    render();break;
- case 'monthPage':monthOffset=Math.max(0,i);render();break;
  case 'scope':scope=v;filterExpanded=false;if(page==='list'){ledgerState={top:0,shown:LEDGER_BATCH};root.scrollTop=0}render();break;
  case 'range':
    if(v==='custom'){

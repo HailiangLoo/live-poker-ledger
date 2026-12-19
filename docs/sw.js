@@ -2,7 +2,7 @@
 // Cache only this project's static application. No ledger, exports or user files.
 const base = self.registration.scope;
 const family = 'lpl-shell-' + new URL(base).pathname + ':';
-const version = family + '91d6ca19541de70f9f4a';
+const version = family + '08bb180e2c60b2c91acd';
 const files = ["core.js", "hands.js", "i18n.js", "index.html", "odds.js", "ui.css", "ui.js", "usage.js", "pwa.js", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png", "install.png"].map(path=>new URL(path,base).href);
 self.addEventListener('install',event=>{
   event.waitUntil((async()=>{
