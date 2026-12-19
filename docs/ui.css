@@ -1505,6 +1505,17 @@ html:lang(en) .headerSeg button{padding:3px 7px;font-size:12px}
 .newModeBar{gap:6px;align-items:center}
 .newModeBar .seg{flex:1;min-width:0}
 .newModeBar>button{flex:none;white-space:nowrap}
+.hbSeatField{display:grid;gap:4px}
+.hbSeatHead{align-items:center}
+.hbSeatHead label{font-size:13px;color:var(--dim)}
+.hbSeatHead button{min-height:30px;padding:2px 0;font-size:12px}
+.hbNewRole{display:grid;gap:6px;padding:8px 10px;border-radius:11px;background:var(--light-subtle,#15202a);border:1px solid var(--line)}
+.hbNewRole>small{font-size:12px;color:var(--accent)}
+.choiceStack{display:grid;gap:8px;margin-top:4px}
+.choiceStack button{min-height:44px}
+.seatTypeGrid>button:last-child:nth-child(odd){grid-column:1/-1}
+.rivalCreateGrid{margin-top:6px}
+.rivalCreateGrid button{min-height:40px}
 @media(max-width:359px){.feeRow{grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);gap:5px}.feeInline .halfKey,.feeInline .waiveKey{padding:4px 5px;font-size:11px}}
 
 /* Leave the top cutout and home indicator clear in standalone mode. */

@@ -1217,7 +1217,16 @@ const I18n=(()=>{
   "已取消关联牌局": ["已取消關聯牌局","Session unlinked"],
   "已关联牌局": ["已關聯牌局","Linked to session"],
   "已关联牌局，时间同步为 {0}": ["已關聯牌局，時間同步為 {0}","Linked · time synced to {0}"],
-  "关联后若时间不在该场区间内，将自动设为场次中段，之后仍可手动微调。": ["關聯後若時間不在該場區間內，將自動設為場次中段，之後仍可手動微調。","If outside the session window, hand time syncs to the midpoint and can still be adjusted."]
+  "关联后若时间不在该场区间内，将自动设为场次中段，之后仍可手动微调。": ["關聯後若時間不在該場區間內，將自動設為場次中段，之後仍可手動微調。","If outside the session window, hand time syncs to the midpoint and can still be adjusted."],
+  "新昵称将自动加入玩家库 · 选择分类": ["新暱稱將自動加入玩家庫 · 選擇分類","New name auto-adds to Players · choose category"],
+  "编辑档案 ›": ["編輯檔案 ›","Edit profile ›"],
+  "已将「{0}」加入玩家库": ["已將「{0}」加入玩家庫","Added \"{0}\" to Players"],
+  "修改尚未保存": ["修改尚未儲存","Unsaved changes"],
+  "这手牌的修改还未写入详情，要保存还是放弃？": ["這手牌的修改還未寫入詳情，要儲存還是放棄？","Changes to this hand haven't been saved yet. Save or discard?"],
+  "保存并返回详情": ["儲存並返回詳情","Save & view hand"],
+  "继续编辑": ["繼續編輯","Keep editing"],
+  "已放弃修改": ["已放棄修改","Changes discarded"],
+  "保存并离开": ["儲存並離開","Save & leave"]
  };
  function text(key,...args){
    const v=current==='zh-Hans'||!Object.hasOwn(labels,key)?key:labels[key][current==='en'?1:0];

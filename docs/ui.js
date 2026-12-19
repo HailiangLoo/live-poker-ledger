@@ -54,6 +54,18 @@ function ask(title,message,ok=T('确定'),danger=false,preview=''){
    decision.showModal()
  })
 }
+function askChoice(title,message,choices){
+ if(decision.open)return Promise.resolve(null);
+ return new Promise(resolve=>{
+   decision.innerHTML=`<h2 id="decisionTitle">${esc(title)}</h2><p id="decisionText">${esc(message)}</p>
+    <div class="choiceStack">${choices.map((c,i)=>`<button type="button" class="${c.cls||'outline full'}" data-choice="${esc(c.id)}"${i===choices.length-1?' id="decline"':''}${i===0?' autofocus':''}>${esc(c.label)}</button>`).join('')}</div>`;
+   decision.returnValue='';
+   const answer=val=>{decision.close();resolve(val)};
+   decision.oncancel=ev=>{ev.preventDefault();answer(null)};
+   for(const b of decision.querySelectorAll('[data-choice]'))b.onclick=()=>answer(b.dataset.choice);
+   decision.showModal()
+ })
+}
 function sheet(title,body){
  modal.innerHTML=`<div class="stack"><div class="spread"><h2>${esc(title)}</h2>${btn(T('关闭'),'close','sub')}</div>${body}<div id="err" role="alert"></div></div>`;
  if(!modal.open)modal.showModal();modal.scrollTop=0;document.activeElement?.blur()
@@ -636,6 +648,31 @@ function validateSetup(book){
    ids.add(p.id);Object.assign(x,{name:p.name,type:p.type})
  }
 }
+let syncedOrphans=false;
+function syncOrphanHandPlayers(book){
+ let synced=false;
+ const hands=[...(book.pokerHands||[]),book.pokerDraft].filter(Boolean);
+ for(const h of hands){
+   if(!Array.isArray(h.seats))continue;
+   for(let i=0;i<h.seats.length;i++){
+     const s=h.seats[i];
+     if(!s||!TS.inPlay(s)||s.type==='me'||s.playerId||typeof s.name!=='string')continue;
+     const raw=s.name.trim();
+     if(!raw)continue;
+     const key=playerNameKey(raw);
+     let p=book.players.find(x=>playerNameKey(x.name)===key);
+     if(p&&h.seats.some((other,j)=>j!==i&&other?.playerId===p.id))continue;
+     if(!p){
+       const base=['reg','fun','unknown'].includes(s.type)?s.type:'unknown';
+       p={...newProfile(raw,base),handNotes:[]};
+       book.players.push(p)
+     }
+     s.playerId=p.id;s.name=p.name;s.type=p.type;delete s.anonymous;
+     synced=true
+   }
+ }
+ return synced
+}
 function normalizeBook(book){
  if(![1,2].includes(book.version)||!Array.isArray(book.players))throw Error(T('未知账本格式'));
  if(book.tagPresets!=null){
@@ -669,7 +706,7 @@ function normalizeBook(book){
    
    if(e.kind==='cash'&&e.rawHph==null&&e.hph==null)TS.setPace(e)
  }
- validateSetup(book);HandBook.validate(book);book.version=2;return book
+ validateSetup(book);HandBook.validate(book);syncedOrphans=syncOrphanHandPlayers(book);book.version=2;return book
 }
 function mergeProfiles(incoming,records,includeSetup){
  if(incoming.tagPresets?.length){
@@ -974,6 +1011,9 @@ function savePerson(id){
    if(!id)db.players.push(p);
    const pending=db.setup?.seats.find(s=>s.playerId===p.id);
    if(pending)Object.assign(pending,{name,type});
+   for(const h of [...(db.pokerHands||[]),db.pokerDraft].filter(Boolean)){
+     for(const s of h.seats||[])if(s.playerId===p.id)Object.assign(s,{name,type})
+   }
    if(draft()){
      const seats=clone(seated());
      const s=seats.find(x=>x.playerId===p.id);
@@ -983,8 +1023,13 @@ function savePerson(id){
      }
    }
  });
+ HandBook.syncPlayer(p);
  Usage.finish('profile');
- searchText='';personFilter='all';if(page==='table')go('table');else HandBook.showPlayers();toast(`${T('已保存')} `+name)
+ searchText='';personFilter='all';
+ if(page==='notebook'){modal.close();render()}
+ else if(page==='table')go('table');
+ else HandBook.showPlayers();
+ toast(`${T('已保存')} `+name)
 }
 
 function lineup(e,type){
@@ -1572,7 +1617,7 @@ async function finish(){
 }
 const seatTypes={me:'本人',reg:'常客',fun:'娱乐',unknown:'待观察',away:'暂离',out:'空位'};
 const storedSeatName=s=>s.anonymous&&s.type==='unknown'?'有人':(s.type==='away'&&s.name?'暂离·':'')+(s.name||seatTypes[s.type]);
-const seatName=s=>s.name||T(s.type==='away'?'空位':storedSeatName(s));
+const seatName=s=>personAt(s)?.name||s.name||T(s.type==='away'?'空位':storedSeatName(s));
 const seated=()=>draft()?TS.tableAt(draft().log):plan.seats;
 // Screen coordinates run clockwise, starting just right of the dealer at 12 o'clock.
 // Offsets relative to each seat place the dealer disk on the felt, even for a dead BTN.
@@ -1859,7 +1904,7 @@ function seatGroups(seats,query,existing,render,excludeId=null,swapHint=false){
 function seatSheet(i){
  seatNo=i;const s=seated()[i],me=s.type==='me',empty=s.type==='out',d=draft(),current=personAt(s);
  const btnSeat=!d||!TS.orbits(d.log).taps?btn(T(!d&&late?'入座 BTN':d?.arrival?'首手 BTN':'起始 BTN'),'openBtn:'+i,'sub'):'';
- const roleButtons=[['reg','set:reg',T('常客')],['guest','set:guest',T('娱乐玩家')],...customRoles().map(r=>[r.id,'setRole:'+r.id,r.name])];
+ const roleButtons=[['reg','set:reg',T('常客')],['guest','set:guest',T('娱乐玩家')],['unknown','set:unknown',T('待观察')],...customRoles().map(r=>[r.id,'setRole:'+r.id,r.name])];
  sheet(`${i+1} ${T('号 ·')} ${seatName(s)}`,`
  ${!me&&(current||s.name)?`<div class="spread poolCurrent"><div><b>${esc(current?.name||s.name)}</b> <small>${current?esc(roleNameOf(current)):T(seatTypes[s.type])}</small></div>
   <div class="row">${current?btn(T('编辑笔记'),'editSeated:'+i,'sub small accent'):''}${btn(T('取消入座'),'set:anon','sub small neg')}</div></div>`:''}
@@ -2473,11 +2518,11 @@ function linkPlayer(i){
  const roster=new Map(runout.seats.map((s,j)=>[s.playerId,j+1]));
  const current=runout.rows[i].playerId,others=runout.rows.filter((_,j)=>j!==i).map(r=>r.playerId);
  const players=db.players.slice().sort((a,b)=>(roster.get(a.id)||11)-(roster.get(b.id)||11)||(b.type==='reg')-(a.type==='reg')||a.name.localeCompare(b.name,'zh'));
+ const roleBtns=roleOptions().map((r,idx)=>btn('＋ '+T('新增为')+esc(r.name),'newRival:'+r.key,
+   idx===0?'primary smallbtn':'outline smallbtn'+(idx===1?' accent':''))).join('');
  aux.innerHTML=`<div class="spread"><h2 id="auxTitle">${T('关联对手')} ${i}</h2>${btn(T('取消'),'auxClose','sub')}</div>
  <input type="search" id="rivalSearch" autocomplete="off" maxlength="32" placeholder="${T('搜索玩家或输入新昵称')}" aria-label="${T('搜索玩家或输入新昵称')}">
- <div id="rivalCreate" hidden><small>${T('新增到玩家库并关联')}</small><div class="two">
- ${btn('＋ '+T('新增为常客'),'newRival:reg','primary smallbtn')}
- ${btn('＋ '+T('新增为娱乐玩家'),'newRival:fun','outline smallbtn accent')}</div></div>
+ <div id="rivalCreate" hidden><small>${T('新增到玩家库并关联')}</small><div class="seatTypeGrid rivalCreateGrid">${roleBtns}</div></div>
  <small id="rivalError" role="alert" class="neg"></small>
  <div class="stack rivalList">${btn(T('不关联'),'opponent:','outline')}
  ${players.map(p=>btn(`<i style="color:${tones[p.tone]}">●</i> ${roster.has(p.id)?roster.get(p.id)+` ${T('号 ·')} `:''}${esc(p.name)}${others.includes(p.id)?` ${T('· 已关联')}`:''}`,'opponent:'+p.id,current===p.id?'accent':'',others.includes(p.id)?'disabled':'')).join('')}</div>`;
@@ -2495,10 +2540,12 @@ function linkPlayer(i){
  };
  aux.showModal();aux.scrollTop=0;document.activeElement?.blur()
 }
-function createRival(type){
+function createRival(key){
  const name=$('rivalSearch')?.value.trim();
- if(!aux.open||!name||!['reg','fun'].includes(type)||personByName(name))return;
- const player={...newProfile(name,type),handNotes:[]};
+ if(!aux.open||!name||personByName(name))return;
+ const custom=roleById(key);
+ if(!custom&&!Object.hasOwn(classes,key))return;
+ const player={...newProfile(name,custom?custom.base:key),...(custom?{role:custom.id}:{}),handNotes:[]};
  try{change(()=>db.players.push(player))}
  catch(e){$('rivalError').textContent=e.message;return}
  return act('opponent:'+player.id)
@@ -2965,7 +3012,7 @@ async function act(action){
      change(()=>{
        db.players=db.players.filter(x=>x.id!==v);
        if(db.setup)db.setup.seats=db.setup.seats.map(s=>s.playerId===v?anonymous():s)
-     });if(page==='table')go('table');else HandBook.showPlayers()
+     });if(page==='notebook'){modal.close();render()}else if(page==='table')go('table');else HandBook.showPlayers()
    }
    break
  }
@@ -3138,7 +3185,7 @@ async function act(action){
  }
  case 'roll':$('wheel').setCount(i);break;
  case 'set':{
-  const name=['reg','guest'].includes(v)?$('nickname').value.trim():'';
+  const name=['reg','guest','unknown'].includes(v)?$('nickname').value.trim():'';
   setSeat(v==='guest'?'fun':v,name);break
  }
  case 'setRole':{
@@ -3260,7 +3307,7 @@ root.addEventListener('input',ev=>{
  if(ev.target.id==='chips')suggestCash();
  preview()
 });
-try{normalizeBook(db);configureBook()}catch{storageIssue=true;db=blank()}
+try{normalizeBook(db);configureBook();if(syncedOrphans&&!storageIssue&&(native||loadedBook))try{persist()}catch{}}catch{storageIssue=true;db=blank()}
 render();
 Usage.init();
 LPL.start()
