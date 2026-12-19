@@ -206,7 +206,7 @@ const TS=(()=>{
     else if(r==='week')from=addDays(today,-((new Date(today+'T00:00Z').getUTCDay()+6)%7));
     else if(r==='month')from=today.slice(0,7)+'-01';
     else if(r==='prev'){to=addDays(today.slice(0,7)+'-01',-1);from=to.slice(0,7)+'-01'}
-    else if(['7','30'].includes(r))from=addDays(today,1-Number(r));
+    else if(['7','30','90','180'].includes(r))from=addDays(today,1-Number(r));
     else if(/^\d{4}-\d{2}$/.test(r)){from=r+'-01';to=r+'-31'}
     else to='';
     return [from,to]

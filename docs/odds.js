@@ -353,7 +353,10 @@ const Odds=typeof document==='undefined'?null:(()=>{
      }
    }
    draw();if(changed)schedule();
-   if(['focus','range','addRange','add'].includes(cmd)){
+   if(cmd==='range'||cmd==='addRange'||(cmd==='focus'&&rows[player]?.range)){
+     el.scrollTop=el.scrollHeight;
+     requestAnimationFrame(()=>{if(el.open&&rows[player]?.range)el.scrollTop=el.scrollHeight})
+   }else if(['focus','add'].includes(cmd)){
      el.querySelector('.odPicker').scrollIntoView({block:'nearest'})
    }
  });

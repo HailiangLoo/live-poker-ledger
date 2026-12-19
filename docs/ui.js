@@ -16,7 +16,9 @@ try{
  if(!native)loadedBook=s;
  db=s?JSON.parse(s):blank()
 }catch{storageIssue=true;db=blank()}
-let page='home',scope='cash',range='month',curve='net',axis='idx',limit=12,timer,working,editing,mode,seatNo;
+const LEDGER_BATCH=200;
+let page='home',scope='cash',range='month',curve='net',axis='idx',timer,working,editing,mode,seatNo;
+let ledgerState={top:0,shown:LEDGER_BATCH},ledgerCache=null;
 let draft=()=>db.draft;
 const icons={
  pencil:'m4 16 11-11 4 4-11 11H4zM14 6l3-3a1.4 1.4 0 0 1 2 0l2 2a1.4 1.4 0 0 1 0 2l-3 3',
@@ -71,9 +73,17 @@ function change(fn){
  const old=clone(db);
  try{fn();persist()}catch(e){db=old;throw e}
 }
-function go(p,{shown=12,top=0}={}){
- clearTimeout(timer);$('toast').style.display='none';page=p;limit=shown;
- modal.close();render();root.scrollTo(0,top)
+function go(p,{top=null,resetLedger=false}={}){
+ if(page==='list')ledgerState.top=root.scrollTop;
+ if(resetLedger)ledgerState={top:0,shown:LEDGER_BATCH};
+ clearTimeout(timer);$('toast').style.display='none';page=p;
+ modal.close();render();
+ const target=p==='list'&&top==null?ledgerState.top:(top??0);
+ root.scrollTo(0,target);
+ if(p==='list'){
+   ledgerState.top=target;
+   requestAnimationFrame(()=>{if(page==='list'){root.scrollTo(0,target);ledgerState.top=root.scrollTop;maybeLoadMoreLedger()}})
+ }
 }
 const games=()=>db.events.filter(e=>e.kind==='cash'||e.kind==='mtt');
 
@@ -95,10 +105,18 @@ const category=()=>[...gameKinds(),...stakeKinds];
 const defaultScope=()=>page==='list'?'all':'cash';
 let monthOffset=0;
 
-let custom=['',''],summaryTab='main',showFees=true,showEV=true,monthlyExtra=false,filterExpanded=false;
+let custom=['',''],statsRange='month',statsCustom=['',''],listRange='all',listCustom=['',''];
+let showFees=true,showEV=true,monthlyExtra=false,filterExpanded=false;
+const activeRange=()=>page==='list'?listRange:page==='stats'?statsRange:range;
+const activeCustom=()=>page==='list'?listCustom:page==='stats'?statsCustom:custom;
+function setActiveRange(v,dates=null){
+ if(page==='list'){listRange=v;if(dates)listCustom=dates}
+ else if(page==='stats'){statsRange=v;if(dates)statsCustom=dates}
+ else{range=v;if(dates)custom=dates}
+}
 const daysInOrder=a=>new Map(a.map(e=>[dayOf(e),[]]));
-function filtered(list,kind=scope,r=range){
- const [from,to]=r==='custom'?custom:period(r);
+function filtered(list,kind=scope,r=activeRange()){
+ const [from,to]=r==='custom'?activeCustom():period(r);
  const a=list.filter(e=>{
    if(!(kind==='all'||kind===TS.kindOf(e)||(kind==='games'&&['cash','mtt'].includes(e.kind))||e.kind==='cash'&&String(e.stake)===kind))return false;
    const day=dayOf(e);
@@ -111,13 +129,14 @@ function filterMonths(){
  return [...new Set(entries.map(e=>dayOf(e).slice(0,7)))].sort().reverse()
 }
 function filterPanel(ledger,recent){
+ const curRange=activeRange();
  const groups=[
    [T('分类'),ledger?[['all',T('全账')],...gameKinds()]:gameKinds()],
    [T('级别'),stakeKinds]
  ];
  if(ledger)groups.push([T('收支'),moneyKinds()]);
  const option=(key,[id,label])=>{
-   const selected=id===(key==='range'?range:scope);
+   const selected=id===(key==='range'?curRange:scope);
    return btn(esc(label),key+':'+id,selected?'on':'',`aria-pressed="${selected}"`)
  };
  const row=(label,buttons,cls='')=>`<div class="filterSet ${cls}" role="group" aria-label="${label}">
@@ -134,20 +153,30 @@ function filterPanel(ledger,recent){
   ${row(T('时间'),times,'timeFilters'+(paged?' paged':''))}
  </div>`
 }
-function filters(){
- const ledger=page==='list';
- const choices=[['all',T('全部')],['today',T('本日')],['week',T('本周')],['month',T('本月')],['7',T('7天')],['30',T('30天')],['custom',T('自选')]];
+function filterMeta(){
+ const ledger=page==='list',curRange=activeRange(),curCustom=activeCustom();
  const recent=ledger?T('近 20 笔'):T('近 20 场');
  const scopeTitle=scope===defaultScope()?'':[...category(),...moneyKinds()].find(([k])=>k===scope)?.[1];
- const periodTitle=range==='last'?recent:range==='custom'?custom.join(' – '):/^\d{4}-\d\d$/.test(range)?range:'';
+ const periodTitle=curRange==='last'?recent:curRange==='custom'?curCustom.join(' – '):/^\d{4}-\d\d$/.test(curRange)?curRange:'';
  const tag=(title,action)=>title?btn(esc(title)+' <span aria-hidden="true">×</span>',action,'filterTag',`aria-label="${T('清除')} ${esc(title)}"`):'';
  const active=scopeTitle||periodTitle;
+ return {ledger,curRange,recent,active,note:active?`<div class="filterNote">${tag(scopeTitle,'resetScope')}${tag(periodTitle,'range:all')}</div>`:''}
+}
+function filters(){
+ const {ledger,curRange,recent,active,note}=filterMeta();
+ if(ledger)return `${filterExpanded?filterPanel(true,recent):''}${note}`;
+ const choices=page==='stats'?
+  [['all',T('全部')],['month',T('本月')],['30',T('近30天')],['90',T('近3个月')],['180',T('近半年')]]:
+  [['all',T('全部')],['today',T('本日')],['week',T('本周')],['month',T('本月')],['7',T('7天')],['30',T('30天')],['90',T('90天')],['180',T('180天')]];
  return `<div class="toolbar">
-  ${seg('range',range,choices,'hscroll range')}
-  ${btn(icon('filter')+T('筛选'),'filterMore','minor row '+(active||filterExpanded?'selected':''),`aria-expanded="${filterExpanded}"`)}
+  ${seg('range',curRange,choices,'hscroll range')}
+  <div class="toolbarFixed">
+   ${btn(T('自选'),'range:custom','minor'+(curRange==='custom'?' selected':''))}
+   ${btn(icon('filter')+T('筛选'),'filterMore','minor row '+(active||filterExpanded?'selected':''),`aria-expanded="${filterExpanded}"`)}
+  </div>
  </div>
- ${filterExpanded?filterPanel(ledger,recent):''}
- ${active?`<div class="filterNote">${tag(scopeTitle,'resetScope')}${tag(periodTitle,'range:all')}</div>`:''}`
+ ${filterExpanded?filterPanel(false,recent):''}
+ ${note}`
 }
 function dataTable(cols,lines,cls=''){
  return `<div class="tablewrap"><table class="numbers ${cls}"><thead><tr>${cols.map(k=>`<th>${k}</th>`).join('')}</tr></thead><tbody>${lines.map(([label,...cells])=>`<tr><th>${label}</th>${cells.map(cell=>`<td>${cell}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
@@ -158,8 +187,8 @@ function shareName(a){
 }
 const adminAmount=n=>`<span class="purple">${signed(-n||0)}</span>`;
 const rebuyAmount=n=>n?`<span class="rebuyCount">${n}</span>`:0;
-function breakdown(){
- const recent=range==='last';
+function breakdown(kind='funds'){
+ const recent=activeRange()==='last';
  const base=recent?filtered(games(),'games'):filtered(db.events,'all');
  const buckets=['cash','mtt','games'].map(k=>stats(k==='games'?base:base.filter(e=>e.kind===k)));
  const columns=[T('项目'),T('限时桌'),T('锦标赛'),T('合计')];
@@ -169,7 +198,7 @@ function breakdown(){
  const extras=!recent;
  const totalOnly=key=>(s,i)=>i===2&&extras?amt(s[key]):'—';
  const count=x=>x==null?'—':fmt(x);
- let defs=summaryTab==='funds'?
+ let defs=kind==='funds'?
  [[T('场次 / 买入次数'),s=>s.m+' / '+(s.m+s.rebuy)],[T('本金含重购'),s=>fmt(s.buy)],[T('现金兑出'),s=>fmt(s.cash)],[T('毛利'),s=>amt(s.gross)],[T('行政费'),s=>adminAmount(s.admin)],...(buckets[2].misc?[[T('场内杂费'),s=>amt(-s.misc)]]:[]),[T('牌局净利'),s=>amt(s.net)],
   [T('独立收入'),totalOnly('bonus')],[T('独立费用'),totalOnly('expense')],[T('含收支结果'),(s,i)=>i===2&&extras?amt(s.result):'—'],[shareName(base),totalOnly('share')],...(base.some(e=>TS.kindOf(e)==='transfer')?[[T('个人存取'),totalOnly('transfer')]]:[]),[T('总结果'),totalOnly('movement')]]:
  [[T('场次'),s=>s.m],[T('小时'),s=>(s.mins/60).toFixed(2)],[T('手数/h'),s=>s.hph==null?'—':s.hph.toFixed(2)],[T('估计手数'),s=>count(s.handTotal)],
@@ -179,7 +208,7 @@ function breakdown(){
   [T('场均买入'),s=>count(s.m?s.buy/s.m:null)],[T('场均净利'),s=>money(s.m?s.net/s.m:null)],[T('重购次数'),s=>rebuyAmount(s.rebuy)],[T('场均重购'),s=>s.m?(s.rebuy/s.m).toFixed(2):'—'],
   [T('重购场次'),s=>rebuyAmount(s.reGames)],[T('重购场占比'),s=>pct(s.m?s.reGames/s.m:null)],[T('平均赢局'),s=>money(s.avgWin)],[T('平均输局'),s=>money(s.avgLoss)]];
  return `<small>${T('对比全部牌局，不限级别 ·')} ${recent?T('最近 20 场牌局'):T('所选牌日范围')}</small>${dataTable(columns,rows(defs),'wide')}
- <small>${summaryTab==='funds'?(extras?'':T('按近 20 场查看时，独立流水无法归属，显示为 —。')):T('按每场手数/h 和时长估算，均速按时长加权。BB 计圈单列，锦标赛不估手数。')}</small>${summaryTab==='funds'&&extras?reconcile(base,buckets):''}`
+ <small>${kind==='funds'?(extras?'':T('按近 20 场查看时，独立流水无法归属，显示为 —。')):T('按每场手数/h 和时长估算，均速按时长加权。BB 计圈单列，锦标赛不估手数。')}</small>${kind==='funds'&&extras?reconcile(base,buckets):''}`
 }
 
 function reconcile(base,[cash,mtt,total]){
@@ -197,17 +226,15 @@ function monthly(){
  const cols=['month','prev'].map(r=>stats(filtered(games(),scope,r)));
  const other=['month','prev'].map(r=>stats(filtered(db.events,'all',r)));
  const lines=[[T('场次 / 小时'),s=>`${s.m} / ${(s.mins/60).toFixed(1)}`],[T('毛利'),s=>amt(s.gross)],[T('行政费'),s=>adminAmount(s.admin)],...(cols.some(s=>s.misc)?[[T('场内杂费'),s=>amt(-s.misc)]]:[]),[T('净利'),s=>amt(s.net)],[T('净时薪'),s=>hourly(s.hr)]];
- if(summaryTab==='sessions')lines.push([T('赢 / 平 / 输'),s=>`${s.win} / ${s.tie} / ${s.loss}`],[T('盈利场占比'),s=>pct(s.m?s.win/s.m:null)],[T('场均净利'),s=>money(s.m?s.net/s.m:null)],[T('平均赢局'),s=>money(s.avgWin)],[T('平均输局'),s=>money(s.avgLoss)],[T('重购次数'),s=>s.rebuy],[T('重购场占比'),s=>pct(s.m?s.reGames/s.m:null)]);
- if(summaryTab==='funds')lines.splice(1,0,[T('买入含重购'),s=>fmt(s.buy)],[T('现金兑出'),s=>fmt(s.cash)]);
  if(monthlyExtra)lines.push([T('独立收入'),(_,i)=>amt(other[i].bonus)],[T('独立费用'),(_,i)=>amt(other[i].expense)],[T('含独立收支'),(_,i)=>amt(other[i].result)]);
- return `<section class="monthly ${summaryTab}"><div class="spread"><h2>${T('月度对比')}</h2><small>${T('本月至今 / 上月整月')}</small></div>
+ return `<section class="monthly"><div class="spread"><h2>${T('月度对比')}</h2><small>${T('本月至今 / 上月整月')}</small></div>
  ${dataTable([T('项目'),...['month','prev'].map(k=>I18n.month(+period(k)[0].slice(5,7)))],lines.map(([k,f])=>[k,...cols.map(f)]))}
  ${btn(monthlyExtra?T('收起全账收支　−'):T('查看全账收支　＋'),'monthly','sub small')}
  ${monthlyExtra?`<small class="explain">${T('最后三行合计全部牌局及独立收支，不含股份和转账。')}</small>`:''}</section>`
 }
 function headline(a,s,ev){
- return `<section class="headline"><div class="spread heading"><div class="row">${seg('summary',summaryTab,[['main',T('战绩摘要')],['funds',T('资金收支')],['sessions',T('牌局统计')]],'summaryTabs')}</div><small>NT$</small></div>
- ${summaryTab!=='main'?breakdown():a.length?`
+ return `<section class="headline"><div class="spread heading"><h2>${T('战绩摘要')}</h2><small>NT$</small></div>
+ ${a.length?`
  <div class="heroRow"><div><span class="label">${category().find(([k])=>k===scope)?.[1]} ${T('· 累计净利')}${a.some(e=>e.cashEstimated)?` <small class="gold">${T('含预估')}</small>`:''}</span><div class="big ${color(s.net)}">${signed(s.net)}</div></div>
  <div class="right"><span class="label">${T('净时薪')}</span><div class="hourValue">${hourly(s.hr)}</div></div></div>
  <div class="metrics">${stat(T('场次'),s.m)}${stat(T('总时长'),dur(s.mins))}${stat(T('盈利场占比'),pct(s.win/s.m))}${stat(T('场均净利'),amt(s.net/s.m))}</div>
@@ -239,9 +266,11 @@ function home(){
 }
 
 function ledgerHeader(a,dayCount){
+ const {curRange,active}=filterMeta();
  const count=`${dayCount} ${I18n.en&&dayCount===1?'poker day ·':T('个牌日 ·')} ${a.length}`;
  const addEntry=btn(T('＋ 其他收支'),'money',scope==='all'?'sub accent':'minor');
- if(scope==='all')return `<div class="spread ledgerTools"><small>${count} ${T('笔')}</small>${addEntry}</div>`;
+ const controls=`<div class="row ledgerControls">${btn(T('自选'),'range:custom','minor'+(curRange==='custom'?' selected':''))}${btn(icon('filter')+T('筛选'),'filterMore','minor row '+(active||filterExpanded?'selected':''),`aria-expanded="${filterExpanded}"`)}</div>`;
+ if(scope==='all')return `<div class="spread ledgerTools"><small>${count} ${T('笔')}</small><div class="row ledgerRight">${controls}${addEntry}</div></div>`;
  const s=stats(a);
  const heading=scope==='share'?shareName(a)+T('净额'):scope==='mtt'?T('锦标赛净利'):T('所选合计');
  return `<section class="ledgerSum"><div class="spread">
@@ -249,7 +278,7 @@ function ledgerHeader(a,dayCount){
  ${scope==='mtt'?btn(T('＋ 补记锦标赛'),'mttForm','minor'):addEntry}</div>
  ${scope==='share'?`<div class="splitSum">${T('收到')} ${amt(s.received)}　${T('付出')} ${amt(s.paid)}</div>`:''}
  ${scope==='mtt'?`<div class="splitSum">${s.m} ${T('场 ·')} <span class="${s.rebuy?'rebuyCount':''}">${s.rebuy} ${T('次重购 · 共')}</span> ${s.m+s.rebuy} ${T('次买入')}<br>${T('本金')} ${fmt(s.buy)}　<span class="purple">${T('行政费')} ${fmt(s.admin)}</span>　${T('奖金')} ${fmt(s.cash)}</div>`:''}
- <small>${count} ${T('笔 · 台北 08:00 换日')}</small></section>`
+ <div class="spread ledgerSub"><small>${count} ${T('笔 · 台北 08:00 换日')}</small>${controls}</div></section>`
 }
 function durationText(mins,stake,detail=false){
  const standard=rules[stake]?.mins,duration=dur(mins);
@@ -300,7 +329,7 @@ function chooseGrade(g){
    change(()=>setGrade(e,next));
    // Keep the sheet and unconfirmed payout edits intact.
    if(page==='list')render()
- }else if(place==='form')setGrade(working,next);
+ }else if(place==='form'){setGrade(working,next);preview()}
  picker.dataset.value=next;
  const label=picker.querySelector('.gradeName');
  label.textContent=next;label.dataset.grade=next[0]||'';
@@ -356,21 +385,42 @@ function dayBreakdown(t){
  if(t.transfer)parts.push(T('个人存取')+' '+signed(t.transfer));
  return parts.length>1?`<small class="dayBreakdown">${parts.join(' · ')}</small>`:''
 }
+function sliceDays(days,targetEntries,startIdx=0){
+ const items=[];let entries=0,idx=startIdx;
+ while(idx<days.length&&(entries<targetEntries||!items.length)){
+   items.push(days[idx]);entries+=days[idx][1].length;idx++
+ }
+ return {items,nextIdx:idx,entries}
+}
+function dayMarkup([d,g],all,curRange){
+ const t=stats(g),ev=TS.evSummary(g),totalLabel=curRange==='last'||!all?T('所选合计'):T('当日总额');
+ return `<section class="day" data-day="${d}"><div class="dayHead"><div class="spread">
+   <div><h2>${d.slice(0,4)} / ${shortDay(d)}　${weekday(d)}</h2>
+     <small>${t.m?sessionCount(t.m)+' · '+dur(t.mins):g.length+` ${T('笔流水')}`}</small></div>
+   <div class="dayTotal${ev.used?' hasEV':''}"><span class="dayMain"><span class="dayLabel">${totalLabel}</span>${amt(t.movement)}</span>
+    ${ev.used?`<small class="dayEV"><span class="dayLabel">${T('EV 总额')}</span><strong>${signed(evTotal(t.movement,ev.delta))}</strong></small>`:''}
+    ${g.some(e=>e.cashEstimated)?`<small class="dayEst">${T('含预估')}</small>`:''}</div></div>${all?dayBreakdown(t):''}</div>
+ ${g.map(ledgerEntry).join('')}</section>`
+}
+function maybeLoadMoreLedger(){
+ if(page!=='list'||!ledgerCache||ledgerCache.renderedDays>=ledgerCache.days.length)return;
+ if(root.scrollTop+root.clientHeight<root.scrollHeight-480)return;
+ const host=$('ledgerDays');if(!host)return;
+ const batch=sliceDays(ledgerCache.days,LEDGER_BATCH,ledgerCache.renderedDays);
+ if(!batch.items.length)return;
+ host.insertAdjacentHTML('beforeend',batch.items.map(x=>dayMarkup(x,ledgerCache.all,ledgerCache.curRange)).join(''));
+ ledgerCache.renderedDays=batch.nextIdx;
+ ledgerCache.renderedEntries+=batch.entries;
+ ledgerState.shown=Math.max(ledgerState.shown,ledgerCache.renderedEntries);
+ if(ledgerCache.renderedDays>=ledgerCache.days.length)$('ledgerMore')?.remove()
+}
 function ledger(){
  const a=filtered(db.events).reverse(),by=daysInOrder(a);
  for(const e of a)by.get(dayOf(e)).push(e);
- const all=scope==='all',show=[...by].slice(0,limit);
- return `${filters()}${ledgerHeader(a,by.size)}
- ${show.map(([d,g])=>{
-   const t=stats(g),ev=TS.evSummary(g),totalLabel=range==='last'||!all?T('所选合计'):T('当日总额');
-   return `<section class="day" data-day="${d}"><div class="dayHead"><div class="spread">
-     <div><h2>${d.slice(0,4)} / ${shortDay(d)}　${weekday(d)}</h2>
-       <small>${t.m?sessionCount(t.m)+' · '+dur(t.mins):g.length+` ${T('笔流水')}`}</small></div>
-     <div class="dayTotal${ev.used?' hasEV':''}"><span class="dayMain"><span class="dayLabel">${totalLabel}</span>${amt(t.movement)}</span>
-      ${ev.used?`<small class="dayEV"><span class="dayLabel">${T('EV 总额')}</span><strong>${signed(evTotal(t.movement,ev.delta))}</strong></small>`:''}
-      ${g.some(e=>e.cashEstimated)?`<small class="dayEst">${T('含预估')}</small>`:''}</div></div>${all?dayBreakdown(t):''}</div>
-   ${g.map(ledgerEntry).join('')}</section>`
- }).join('')||emptyRange()}${limit<by.size?btn(T('更早的牌日'),'more','full pad'):''}`
+ const all=scope==='all',curRange=activeRange(),allDays=[...by];
+ const first=sliceDays(allDays,Math.max(LEDGER_BATCH,ledgerState.shown),0);
+ ledgerCache={days:allDays,renderedDays:first.nextIdx,renderedEntries:first.entries,all,curRange};
+ return `${ledgerHeader(a,by.size)}${filters()}<div id="ledgerDays">${first.items.map(x=>dayMarkup(x,all,curRange)).join('')||emptyRange()}</div>${first.nextIdx<allDays.length?`<div id="ledgerMore" class="ledgerMore"><small>${T('继续下滑加载更早记录…')}</small></div>`:''}`
 }
 // Positive adjustment means the observed result is below All-in EV.
 function vsEV(delta){
@@ -556,6 +606,14 @@ const noTone=16;
 const toneOrder=[8,9,10,11,12,13,14,15,4,3,6,0,5,1,2,7];
 const toneNames=()=>[T('薄荷绿'),T('浅蓝'),T('浅紫'),T('杏黄'),T('粉红'),T('青蓝'),T('豆绿'),T('银灰'),T('珊瑚红'),T('橘色'),T('明黄'),T('亮绿'),T('碧绿'),T('天蓝'),T('蓝紫'),T('洋红'),T('未标记')];
 const classes={reg:'常客',fun:'娱乐玩家',unknown:'待观察'};
+const defaultBasicTags=['偏紧','偏松','主动','被动','爱跟注','常 limp','常 3-bet','常 Bluff','爱慢打','河牌大注','短码','深码','爱 sqz','iso 宽','前位 limp'];
+const customRoles=()=>Array.isArray(db.playerRoles)?db.playerRoles:[];
+const roleById=id=>id?customRoles().find(r=>r.id===id):null;
+const roleKeyOf=p=>(p?.role&&roleById(p.role))?p.role:p.type;
+const roleNameOf=p=>{const r=roleById(p?.role);return r?r.name:T(classes[p.type])};
+const roleOptions=()=>[...Object.entries(classes).map(([k,l])=>({key:k,name:T(l),base:k,custom:false})),...customRoles().map(r=>({key:r.id,name:r.name,base:r.base,custom:true}))];
+const tagPresets=()=>Array.isArray(db.tagPresets)?db.tagPresets:defaultBasicTags;
+const tagLabel=t=>defaultBasicTags.includes(t)?T(t):t;
 const fields=['tags','traits','actions','examples'];
 const playerNameKey=name=>name.trim().toLowerCase();
 const personById=id=>db.players.find(p=>p.id===id);
@@ -595,10 +653,23 @@ function validateSetup(book){
 }
 function normalizeBook(book){
  if(![1,2].includes(book.version)||!Array.isArray(book.players))throw Error(T('未知账本格式'));
+ if(book.tagPresets!=null){
+   if(!Array.isArray(book.tagPresets)||book.tagPresets.some(t=>typeof t!=='string'||!t.trim()||t.trim().length>32))throw Error(T('请检查常用标签设置'));
+   book.tagPresets=[...new Set(book.tagPresets.map(t=>t.trim()))]
+ }
+ if(book.playerRoles!=null){
+   if(!Array.isArray(book.playerRoles)||book.playerRoles.some(r=>!r||typeof r.id!=='string'||!/^[a-z0-9_-]+$/.test(r.id)||typeof r.name!=='string'||!r.name.trim()||r.name.trim().length>24||!Object.hasOwn(classes,r.base)))throw Error(T('请检查玩家分类设置'));
+   if(new Set(book.playerRoles.map(r=>r.id)).size!==book.playerRoles.length)throw Error(T('重复玩家分类编号'));
+   book.playerRoles=book.playerRoles.map(r=>({id:r.id,name:r.name.trim(),base:r.base}))
+ }
+ const roleIds=new Set((book.playerRoles||[]).map(r=>r.id));
  const legacy=book.version===1;
  book.players=book.players.map(x=>{
    if(legacy&&typeof x==='string'&&x.trim())return newProfile(x.trim());
    if(!x||typeof x.id!=='string'||!/^[a-z0-9-]+$/.test(x.id)||typeof x.name!=='string'||!x.name.trim()||!Object.hasOwn(classes,x.type)||!Number.isInteger(x.tone)||!tones[x.tone]||fields.some(k=>typeof x[k]!=='string'))throw Error(T('请检查玩家档案'));
+   if(x.role!=null){
+     if(typeof x.role!=='string'||!roleIds.has(x.role))delete x.role;
+   }
    if(!x.handNotes)x.handNotes=x.examples?[{day:'',body:x.examples}]:[];
    if(!Array.isArray(x.handNotes)||x.handNotes.some(m=>!m||typeof m.body!=='string'||typeof m.day!=='string'||(m.day&&!/^\d{4}-\d\d-\d\d$/.test(m.day))))throw Error(T('请检查玩家手牌记录'));
    return x
@@ -616,10 +687,28 @@ function normalizeBook(book){
  validateSetup(book);HandBook.validate(book);book.version=2;return book
 }
 function mergeProfiles(incoming,records,includeSetup){
+ if(incoming.tagPresets?.length){
+   if(!Array.isArray(db.tagPresets))db.tagPresets=[...defaultBasicTags];
+   for(const t of incoming.tagPresets)if(!db.tagPresets.includes(t))db.tagPresets.push(t)
+ }
+ const roleMap=new Map();
+ if(incoming.playerRoles?.length){
+   if(!Array.isArray(db.playerRoles))db.playerRoles=[];
+   for(const r of incoming.playerRoles){
+     const same=db.playerRoles.find(x=>x.id===r.id||playerNameKey(x.name)===playerNameKey(r.name));
+     if(same)roleMap.set(r.id,same.id);
+     else{db.playerRoles.push({...r});roleMap.set(r.id,r.id)}
+   }
+ }
  const map=new Map();
  for(const p of incoming.players){
    const old=personById(p.id)||personByName(p.name);
-   if(old)map.set(p.id,old.id);else db.players.push(p)
+   if(old)map.set(p.id,old.id);
+   else{
+     const copy={...p};
+     if(copy.role&&roleMap.has(copy.role))copy.role=roleMap.get(copy.role);
+     db.players.push(copy)
+   }
  }
  if(includeSetup){
    db.setup=incoming.setup;
@@ -634,26 +723,27 @@ function mergeProfiles(incoming,records,includeSetup){
 }
 function playerList(){
  const frag=searchText.trim().toLowerCase();
- const matches=db.players.filter(p=>(personFilter==='all'||p.type===personFilter)&&[p.name,...fields.map(k=>p[k]),displayTags(p.tags),...(p.handNotes||[]).map(m=>m.body)].join(' ').toLowerCase().includes(frag));
+ if(personFilter!=='all'&&!Object.hasOwn(classes,personFilter)&&!roleById(personFilter))personFilter='all';
+ const matches=db.players.filter(p=>(personFilter==='all'||roleKeyOf(p)===personFilter||p.type===personFilter)&&[p.name,roleNameOf(p),...fields.map(k=>p[k]),displayTags(p.tags),...(p.handNotes||[]).map(m=>m.body)].join(' ').toLowerCase().includes(frag));
  return matches.sort((a,b)=>a.name.localeCompare(b.name,'zh')).map(p=>{
    const n=games().filter(e=>e.log?.some(l=>l.seats?.some(s=>s.playerId===p.id))).length;
-   return btn(`<div class="row">${avatar(p)}<div class="grow"><b>${esc(p.name)}</b><small>${T(classes[p.type])}　${T('·　同桌')} ${sessionCount(n)}</small></div><span>›</span></div>
+   return btn(`<div class="row">${avatar(p)}<div class="grow"><b>${esc(p.name)}</b><small>${esc(roleNameOf(p))}　${T('·　同桌')} ${sessionCount(n)}</small></div><span>›</span></div>
    ${p.tags?`<div class="tagList">${tagList(p.tags)}</div>`:''}
    <div class="description">${esc(p.traits||p.actions||p.handNotes?.[0]?.body||T('点开编辑笔记和手牌'))}</div>`,'person:'+p.id,'profileCard')
  }).join('')||`<div class="empty">${db.players.length?T('没有匹配的玩家'):T('还没有玩家。可以在这里建档，或在牌桌上输入昵称。')}</div>`
 }
-function tagList(tags){return pokerTags(tags).split(/[,，、\n]+/).filter(v=>v.trim()).map(t=>`<span>${esc(basicTags.includes(t.trim())?T(t.trim()):t.trim())}</span>`).join('')}
+function tagList(tags){return pokerTags(tags).split(/[,，、\n]+/).filter(v=>v.trim()).map(t=>`<span>${esc(tagLabel(t.trim()))}</span>`).join('')}
 function playersPage(){return HandBook.playerPage(playerDirectory)}
 function playerDirectory(){
+ const filters=[['all',T('全部')],...roleOptions().map(r=>[r.key,r.name])];
  return `<div class="spread"><div><h2>${T('玩家库')}　<small>${db.players.length} ${T('人')}</small></h2><small>${T('本机私密笔记')}</small></div>${btn(T('＋ 添加玩家'),'personEdit','primary')}</div>
- <div class="playerSearch">${input('personSearch',T('搜索昵称、标签或笔记'),searchText,'search',`placeholder="${T('输入昵称或打法关键词')}"`)}${seg('personType',personFilter,[['all',T('全部')],['reg',T('常客')],['fun',T('娱乐玩家')],['unknown',T('待观察')]])}</div>
+ <div class="playerSearch">${input('personSearch',T('搜索昵称、标签或笔记'),searchText,'search',`placeholder="${T('输入昵称或打法关键词')}"`)}${seg('personType',personFilter,filters,filters.length>4?'seg hscroll roleFilter':'seg')}</div>
  <div class="profileGrid" id="profileGrid">${playerList()}</div>`
 }
 
-const basicTags=['偏紧','偏松','主动','被动','爱跟注','常 limp','常 3-bet','常 Bluff','爱慢打','河牌大注','短码','深码'];
 const pokerTags=s=>s.replaceAll('常跛入','常 limp').replaceAll('常诈唬','常 Bluff');
-const displayTags=tags=>tagNames(pokerTags(tags)).map(t=>basicTags.includes(t)?T(t):t).join(I18n.en?', ':'，');
-const canonicalTag=t=>basicTags.find(tag=>T(tag)===t)||t;
+const displayTags=tags=>tagNames(pokerTags(tags)).map(tagLabel).join(I18n.en?', ':'，');
+const canonicalTag=t=>defaultBasicTags.find(tag=>T(tag)===t)||t;
 const tagNames=s=>[...new Set(s.split(/[,，、\n]+/).map(t=>t.trim()).filter(Boolean))];
 let editorDirty=false;
 function updateTags(){
@@ -663,13 +753,118 @@ function updateTags(){
   el.classList.toggle('picked',on);el.setAttribute('aria-pressed',String(on))
  }
 }
+function tagSectionMarkup(){
+ const list=tagPresets();
+ return `<div class="spread"><small>${T('常用标签 · 单点选，长按删')}</small>${Array.isArray(db.tagPresets)?btn(T('恢复默认'),'tagReset','sub small'):''}</div>
+ <div class="tagPicker" id="tagPicker">${list.map((t,i)=>btn(esc(tagLabel(t)),'tag:'+i,'',`data-tag="${esc(tagLabel(t))}" data-raw="${esc(t)}"`)).join('')}${btn('＋ '+T('新增'),'tagAdd','tagManage')}</div>`
+}
+function refreshTagSection(){
+ const host=$('tagSection');if(!host)return;
+ host.innerHTML=tagSectionMarkup();
+ updateTags()
+}
+function roleChoicesMarkup(selected){
+ return `<div class="choices roleChoices">${roleOptions().map(r=>`<label${r.custom?` data-role-id="${esc(r.key)}" title="${T('长按可删除自定义分类')}"`:''}><input type="radio" name="ptype" value="${esc(r.key)}" ${selected===r.key?'checked':''}><span>${esc(r.name)}</span></label>`).join('')}${btn('＋ '+T('分类'),'roleAdd','roleAddBtn')}</div>
+ ${customRoles().length?`<small class="roleHint">${T('长按自定义分类可删除')}</small>`:''}`
+}
+function refreshRoleChoices(selected){
+ const wrap=modal.querySelector('.roleChoicesWrap');
+ if(!wrap)return;
+ const cur=selected||modal.querySelector('[name="ptype"]:checked')?.value||'reg';
+ const validKey=roleOptions().some(r=>r.key===cur)?cur:'reg';
+ wrap.innerHTML=roleChoicesMarkup(validKey)
+}
+function openAddTag(){
+ aux.innerHTML=`<div class="stack">
+  <div class="spread"><h2>${T('新增常用标签')}</h2>${btn(T('取消'),'auxClose','sub')}</div>
+  ${input('newTagName',T('标签名称'),'','text',`maxlength="20" placeholder="${T('例如：爱 sqz、河牌偏实')}"`)}
+  <small>${T('加入后可直接勾选，长按标签可从常用库移除。')}</small>
+  <small id="auxErr" class="neg" role="alert"></small>
+  <button type="button" id="saveNewTag" class="primary full">${T('加入常用标签')}</button>
+ </div>`;
+ const box=aux.firstElementChild;
+ aux.addEventListener('close',()=>box.remove(),{once:true});
+ aux.showModal();
+ const field=$('newTagName'),err=$('auxErr');field.focus();
+ const commit=()=>{
+   err.textContent='';
+   const raw=field.value.trim();
+   if(!raw){err.textContent=T('请输入标签名称');return}
+   if(raw.length>20){err.textContent=T('标签最多 20 字');return}
+   const canon=canonicalTag(raw),list=[...tagPresets()];
+   try{
+     if(!list.some(x=>x.toLowerCase()===canon.toLowerCase()))change(()=>{db.tagPresets=[...list,canon]})
+   }catch(e){err.textContent=e.message;return}
+   const shown=tagLabel(canon),cur=tagNames($('tags').value);
+   if(!cur.includes(shown)){
+     $('tags').value=[...cur,shown].join(I18n.en?', ':'，');
+     editorDirty=true
+   }
+   aux.close();refreshTagSection()
+ };
+ $('saveNewTag').onclick=commit;
+ field.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();commit()}}
+}
+function openAddRole(){
+ aux.innerHTML=`<div class="stack">
+  <div class="spread"><h2>${T('新增玩家分类')}</h2>${btn(T('取消'),'auxClose','sub')}</div>
+  ${input('newRoleName',T('分类名称'),'','text',`maxlength="16" placeholder="${T('例如：老板、上班族')}"`)}
+  <div><small>${T('统计归属（用于牌桌计数与分析）')}</small>
+   <div class="choices baseChoices">
+    <label><input type="radio" name="roleBase" value="fun" checked><span>${T('归属娱乐玩家')}</span></label>
+    <label><input type="radio" name="roleBase" value="reg"><span>${T('归属常客')}</span></label>
+    <label><input type="radio" name="roleBase" value="unknown"><span>${T('独立不计入')}</span></label>
+   </div>
+  </div>
+  <small id="auxErr" class="neg" role="alert"></small>
+  <button type="button" id="saveNewRole" class="primary full">${T('添加分类')}</button>
+ </div>`;
+ const box=aux.firstElementChild;
+ aux.addEventListener('close',()=>box.remove(),{once:true});
+ aux.showModal();
+ const field=$('newRoleName'),err=$('auxErr');field.focus();
+ const commit=()=>{
+   err.textContent='';
+   const name=field.value.trim();
+   if(!name){err.textContent=T('请输入分类名称');return}
+   if(roleOptions().some(r=>playerNameKey(r.name)===playerNameKey(name))){err.textContent=T('该分类名称已存在');return}
+   const base=aux.querySelector('[name="roleBase"]:checked').value;
+   const role={id:'r_'+uid(),name,base};
+   try{change(()=>{db.playerRoles=[...customRoles(),role]})}
+   catch(e){err.textContent=e.message;return}
+   editorDirty=true;
+   aux.close();
+   refreshRoleChoices(role.id);
+   if(page==='players')render()
+ };
+ $('saveNewRole').onclick=commit;
+ field.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();commit()}}
+}
+async function removePresetTag(raw){
+ const shown=tagLabel(raw);
+ if(!await ask(T('移除常用标签？'),T('将「{0}」从常用标签库移除。已保存玩家身上的标签不会受影响。',shown),T('移除'),true))return;
+ const next=tagPresets().filter(t=>t!==raw);
+ change(()=>{db.tagPresets=next});
+ refreshTagSection()
+}
+async function removeCustomRole(id){
+ const r=roleById(id);if(!r)return;
+ if(!await ask(T('删除自定义分类？'),T('将删除分类「{0}」。该分类下已有玩家会保留，并归回「{1}」。',r.name,T(classes[r.base])),T('删除分类'),true))return;
+ change(()=>{
+   db.playerRoles=customRoles().filter(x=>x.id!==id);
+   for(const p of db.players)if(p.role===id)delete p.role
+ });
+ if(personFilter===id)personFilter='all';
+ refreshRoleChoices(r.base);
+ if(page==='players')render()
+}
 function noteRow(item){
  return `<div class="handMemo"><div class="spread">${dateField('memoDay'+uid(),T('手牌日期'),item.day,true)}${btn(T('移除'),'removeMemo','sub small neg')}</div><textarea rows="3" aria-label="${T('手牌记录')}" placeholder="${T('位置、手牌、下注过程或印象…')}">${esc(item.body)}</textarea></div>`
 }
 function profileOptions(data){
- const names=toneNames();
+ const names=toneNames(),selected=roleKeyOf(data);
  const swatch=i=>`<label style="--ink:${tones[i]}" title="${names[i]}"><input name="tone" type="radio" value="${i}" aria-label="${names[i]}" ${data.tone===i?'checked':''}><span></span>${i===noTone?names[i]:''}</label>`;
- return `<div class="choices">${Object.entries(classes).map(([k,l])=>`<label><input type="radio" name="ptype" value="${k}" ${data.type===k?'checked':''}><span>${T(l)}</span></label>`).join('')}</div>
+ return `<div class="roleChoicesWrap">${roleChoicesMarkup(selected)}</div>
  <div><div class="spread"><small>${T('标记颜色')}</small><div class="colors noTone">${swatch(noTone)}</div></div>
  <div class="colors palette">${toneOrder.map(swatch).join('')}</div></div>`
 }
@@ -678,8 +873,9 @@ function profileValues(value,id){
  if(!name)throw Error(T('请输入昵称'));
  const same=personByName(name);
  if(same&&same.id!==id)throw Error(T('该昵称已使用，请更换昵称'));
- const type=modal.querySelector('[name="ptype"]:checked').value,tone=+modal.querySelector('[name="tone"]:checked').value;
- return {name,type,tone}
+ const picked=modal.querySelector('[name="ptype"]:checked').value,tone=+modal.querySelector('[name="tone"]:checked').value;
+ const custom=roleById(picked);
+ return custom?{name,type:custom.base,role:custom.id,tone}:{name,type:picked,role:null,tone}
 }
 function editPerson(p,seat=null){
  Usage.begin('profile');
@@ -695,7 +891,7 @@ function editPerson(p,seat=null){
  ${seat!=null?`<div class="spread seatEditor"><small>${seat+1} ${T('号座位 ·')} ${esc(seatName(seated()[seat]))}</small>${btn(T('管理座位 ›'),'manage:'+seat,'sub small accent')}</div>`:''}
  <div class="row">${avatar({...data,name:data.name||'♤'})}${input('personName',T('昵称'),data.name,'text',`maxlength="32" placeholder="${T('牌桌上用的名字')}"`)}</div>
  ${profileOptions(data)}
- <div><small>${T('常用标签 · 可多选')}</small><div class="tagPicker">${basicTags.map((t,i)=>btn(T(t),'tag:'+i,'',`data-tag="${T(t)}"`)).join('')}</div>
+ <div><div id="tagSection">${tagSectionMarkup()}</div>
  <input id="tags" aria-label="${T('已选和自定义标签')}" value="${esc(displayTags(data.tags))}" placeholder="${T('也可以自填，用逗号分隔')}"></div>
  <label>${T('随手记')}<textarea rows="7" id="traits" placeholder="${T('想到什么就写在这里…')}">${esc(draftText)}</textarea></label>
  <div class="spread"><h3>${T('手牌记录')}</h3>${btn(T('＋ 记一手'),'addMemo','outline smallbtn accent')}</div>
@@ -783,9 +979,10 @@ modal.addEventListener('input',ev=>{
 });
 function savePerson(id){
  const p=id?personById(id):newProfile();
- const {name,type,tone}=profileValues($('personName').value,p.id);
+ const {name,type,role,tone}=profileValues($('personName').value,p.id);
  change(()=>{
    Object.assign(p,{name,type,tone});
+   if(role)p.role=role;else delete p.role;
    p.tags=tagNames($('tags').value).map(canonicalTag).join('，');p.traits=$('traits').value.trim();
    p.actions='';p.examples='';
    p.handNotes=[...modal.querySelectorAll('.handMemo')].map(el=>({day:el.querySelector('input').value,body:el.querySelector('textarea').value.trim()})).filter(m=>m.body);
@@ -807,6 +1004,7 @@ function savePerson(id){
 
 function lineup(e,type){
  if(!e.log?.length)return null;
+ if(!e.log.some(x=>x.seats?.some(s=>s.type==='reg'||s.type==='fun')))return null;
  return TS.meanCount(e.log,ms(e.start),ms(e.end),s=>s.type===type);
 }
 function companions(a){
@@ -918,13 +1116,19 @@ function analysis(){
  return `${filters()}${a.length?`<section class="stack"><div class="three">${stat(T('净时薪'),amt(s.hr))}${stat(T('盈利场次'),s.win+'/'+a.length)}${stat(T('重购场次'),rebuyAmount(s.reGames))}</div>
  <div class="three stats">${stat(T('毛利'),amt(s.net+s.fees))}${stat(T('行政费'),`<span class="purple">${fmt(s.admin)}</span>`)}${stat(T('净利'),amt(s.net))}</div>${s.misc?`<small>${T('另扣场内杂费')} `+signed(-s.misc)+'</small>':''}
  <small>${T('总时长')} ${dur(s.mins)}${s.handTotal?` · ${T('估计手数')} ${fmt(s.handTotal)} · ${s.hph.toFixed(2)} ${T('手/时')}`:''}</small>
- </section>`:''}${breakdowns(a)}
+ </section>`:''}
+ <section class="stack analysisReports">
+  <details class="analysisFold" data-panel="funds"><summary class="fold"><span>${T('资金收支')}</span><small>${T('限时桌 / 锦标赛 / 合计 · 对账')}</small></summary><div class="foldBody">${breakdown('funds')}</div></details>
+  <details class="analysisFold" data-panel="sessions"><summary class="fold"><span>${T('牌局统计')}</span><small>${T('手数、盈率、重购与均局')}</small></summary><div class="foldBody">${breakdown('sessions')}</div></details>
+ </section>
+ ${breakdowns(a)}
  ${runCharts?`<section class="stack"><h2>${T('场内跑马 · 筹码')}</h2>${runCharts}<small>${T('各级别单独累计已录手牌的净码和预期净码，按场次及记录顺序排列。不折算台币。')}</small></section>`:''}${companions(a)}
  <section class="stack"><h2>${T('全部账本 · 不随筛选变化')}</h2><div class="two">${stat(T('牌局净利'),amt(sum(games(),e=>e.net)))}${stat(T('独立收支'),amt(book.bonus+book.expense))}${stat(shareName(db.events),amt(book.share))}${stat(T('总结果'),amt(book.movement))}</div>${btn(T('查看所有流水'),'all','outline')}</section>`
 }
 
 
 function render(){
+ const keepListTop=page==='list'&&$('ledgerDays')?root.scrollTop:null;
  if(page==='notebook'){root.innerHTML=HandBook.view();return}
  if(page!=='list'&&['all','expense','bonus','transfer','share'].includes(scope))scope='cash';
  const links=[['home',T('总览')],['list',T('明细')],['new',T('记账')],['table',T('牌桌')],['players',T('玩家库')]];
@@ -943,7 +1147,19 @@ function render(){
  </main>${page==='form'?'':`<nav aria-label="${T('底部导航')}">${bars}</nav>`}</div>`;
  if(page==='form')preview();
  if(page==='table')mountWheel();
- if(page==='home')drawPlot()
+ if(page==='home')drawPlot();
+ if(page==='home'||page==='stats'){
+   const strip=root.querySelector('.toolbar .range'),cur=strip?.querySelector('button.on');
+   if(cur){
+     const left=cur.offsetLeft-strip.offsetLeft;
+     if(left<strip.scrollLeft)strip.scrollLeft=Math.max(0,left-8);
+     else if(left+cur.offsetWidth>strip.scrollLeft+strip.clientWidth)strip.scrollLeft=left+cur.offsetWidth-strip.clientWidth+8
+   }
+ }
+ if(page==='list'){
+   if(keepListTop!=null){root.scrollTo(0,keepListTop);ledgerState.top=root.scrollTop}
+   requestAnimationFrame(maybeLoadMoreLedger)
+ }
 }
 const stakes=[[2300,'2,300'],[6600,'6,600'],[11000,'11,000']];
 function lastStake(){
@@ -963,7 +1179,7 @@ function leaveSession(saved){
 }
 function begin(e,kind){
  Usage.begin(kind==='live'?'settle':kind,kind==='edit'?e:null);
- sessionOrigin={page,scope,shown:limit,top:root.scrollTop,autoZero:e.cash===0&&!e.chips};
+ sessionOrigin={page,scope,top:root.scrollTop,autoZero:e.cash===0&&!e.chips};
  mode=kind;editing=kind==='edit';working=clone(e);working.hph=TS.handRate(e);
  // Newly appended hands belong only to this form until the session is saved.
  sessionOrigin.storedHands=new WeakSet(kind==='new'?[]:working.hands||[]);
@@ -972,7 +1188,47 @@ function begin(e,kind){
   working.entry=e.fee/(1+e.n);working.misc=0;working.chips='';working.hands??=[];working.log??=[];working.note??='';
   if(e.rawMins!==e.mins)working.end=shift(e.start,e.mins);
  }
+ if(editing)sessionOrigin.baseline=clone(working);
  go('form')
+}
+function sessionChanges(base,cur){
+ const rows=[],push=(label,oldVal,newVal)=>{if(oldVal!==newVal)rows.push([label,oldVal,newVal])};
+ const normChips=v=>v===''||v==null?'':v;
+ const chipText=v=>v===''||v==null?T('空'):Number.isFinite(v)?fmt(v):String(v);
+ const cashVal=x=>x.cash===''||x.cash==null?0:x.cash;
+ const cashText=x=>(Number.isFinite(cashVal(x))?fmt(cashVal(x)):String(x.cash))+(x.cashEstimated?' ('+T('预估')+')':'');
+ const rebuyList=x=>(x.rebuys||[]).map(r=>({buy:r.buy,fee:r.fee}));
+ const rebuySummary=list=>list.length?T('{0} 组（行政费 {1}）',list.length,list.map(r=>r.fee===''||r.fee==null?'?':fmt(r.fee)).join(' / ')):T('无');
+ const noteText=s=>{const t=(s||'').trim();return !t?T('空'):t.length>26?t.slice(0,26)+'…':t};
+ const m0=Math.round((ms(base.end)-ms(base.start))/60000),m1=Math.round((ms(cur.end)-ms(cur.start))/60000);
+ push(T(base.arrival?'入座时间':'开始时间'),date(base.start),date(cur.start));
+ push(T('结束时间'),date(base.end),date(cur.end));
+ if(Number.isFinite(m0)&&Number.isFinite(m1)&&m0>0&&m1>0)push(T('持续时长'),dur(m0),dur(m1));
+ if(base.arrival&&cur.arrival)push(T('牌局开场时间'),date(base.arrival.tableStart),date(cur.arrival.tableStart));
+ if(normChips(base.chips)!==normChips(cur.chips))push(T('结算码量'),chipText(base.chips),chipText(cur.chips));
+ if(cashVal(base)!==cashVal(cur)||!!base.cashEstimated!==!!cur.cashEstimated)push(T('实领金额'),cashText(base),cashText(cur));
+ const g0=gradeOf(base),g1=gradeOf(cur);
+ if(g0!==g1)push(T('本场发挥'),g0||T('未评'),g1||T('未评'));
+ const rb0=rebuyList(base),rb1=rebuyList(cur);
+ if(JSON.stringify(rb0)!==JSON.stringify(rb1))push(T('重购'),rebuySummary(rb0),rebuySummary(rb1));
+ const h0=base.hands||[],h1=cur.hands||[];
+ if(JSON.stringify(h0)!==JSON.stringify(h1)){
+  push('All-in EV',handCount(h0.length),h1.length===h0.length?T('{0}（已更新）',handCount(h1.length)):handCount(h1.length))
+ }
+ if((base.entry??0)!==(cur.entry??0))push(T('首购行政费'),chipText(base.entry??0),chipText(cur.entry??0));
+ if((base.misc||0)!==(cur.misc||0))push(T('另付杂费'),chipText(base.misc||0),chipText(cur.misc||0));
+ if(base.hph!==cur.hph)push(T('手数/h'),String(base.hph),String(cur.hph));
+ if((base.note||'').trim()!==(cur.note||'').trim())push(T('牌局备注'),noteText(base.note),noteText(cur.note));
+ const c0=TS.calc({...base,rebuys:rb0}),c1=TS.calc({...cur,rebuys:rb1});
+ if(rows.length&&Number.isFinite(c0.net)&&Number.isFinite(c1.net)&&c0.net!==c1.net){
+  rows.push([T('本场净利'),signed(c0.net),signed(c1.net)])
+ }
+ return rows
+}
+function diffPreview(rows){
+ return `<div class="diffBox" role="region" aria-label="${T('改动明细')}">${rows.map(([label,oldVal,newVal])=>
+  `<div class="diffRow"><span>${esc(label)}</span><b><s class="diffOld">${esc(oldVal)}</s><i aria-hidden="true">→</i><em class="diffNew">${esc(newVal)}</em></b></div>`
+ ).join('')}</div>`
 }
 function trackingPanel(d,orbit){
  if(!orbit)return `<div class="tracking settleEV"><div class="spread"><h3>All-in EV${d.hands.length?' · '+handCount(d.hands.length):''}</h3>
@@ -1028,7 +1284,7 @@ function form(){
  <label>${T('牌局备注')}<textarea id="note" rows="2" placeholder="${T('桌况、位置或想复盘的决策')}">${esc(d.note)}</textarea></label>
  </div></details>
  <div class="saveDock"><div class="spread"><div><small id="pnlTitle"></small><h1 id="pnl">—</h1></div>
- ${btn(T('保存牌局'),'save','primary')}</div><small id="formula"></small><small id="warn" class="gold"></small></div>
+ ${btn(T('保存牌局'),'save','primary')}</div><small id="formula"></small><small id="editSummary" class="editSummary" hidden></small><small id="warn" class="gold"></small></div>
  </div>`
 }
 function collect(){
@@ -1135,11 +1391,14 @@ function pickTime(title,initial,apply,dayOnly=false,clearable=false){
  if(!Number.isFinite(ms(dayOnly?initial+'T00:00':initial)))initial=clock();
  let day=initial.slice(0,10),month=day.slice(0,7)+'-01';
  const dial=(n,label)=>`<div class="timeWheel" role="group" aria-label="${label}">${Array.from({length:n},(_,i)=>`<button type="button" data-tick="${i}">${pad(i)}</button>`).join('')}</div>`;
- const body=`
-  <div class="dateSteps"><button type="button" aria-label="${T('前一天')}" id="prevDate">‹</button>
+ const topBar=dayOnly?
+  `<div class="datePicked" id="datePicked" aria-live="polite"></div>`:
+  `<div class="dateSteps"><button type="button" aria-label="${T('前一天')}" id="prevDate">‹</button>
   <button type="button" id="dateLabel" aria-expanded="false"></button>
-  <button type="button" aria-label="${T('后一天')}" id="nextDate">›</button></div>
-  <div id="dateGrid" hidden></div>
+  <button type="button" aria-label="${T('后一天')}" id="nextDate">›</button></div>`;
+ const body=`
+  ${topBar}
+  <div id="dateGrid" ${dayOnly?'':'hidden'}></div>
   ${dayOnly?'':`<div class="timeWheels">${dial(24,T('时'))}<b>:</b>${dial(60,T('分'))}</div>`}
   <div class="row"><button type="button" id="timeNow">${T(dayOnly?'本日':'现在')}</button>
   ${clearable?`<button type="button" id="clearDate" class="sub">${T('清除')}</button>`:''}
@@ -1151,12 +1410,14 @@ function pickTime(title,initial,apply,dayOnly=false,clearable=false){
    aux.addEventListener('close',()=>picker.remove(),{once:true});
    aux.showModal();aux.scrollTop=0;document.activeElement?.blur()
  }
- const grid=$('dateGrid'),dateBtn=$('dateLabel'),confirm=$('applyClock'),wheels=[...layer.querySelectorAll('.timeWheel')];
+ const grid=$('dateGrid'),dateBtn=$('dateLabel'),datePicked=$('datePicked'),confirm=$('applyClock'),wheels=[...layer.querySelectorAll('.timeWheel')];
  const row=wheels[0]?.firstElementChild.getBoundingClientRect().height;
  function read(w){return Math.max(0,Math.min(w.children.length-1,Math.round(w.scrollTop/row)))}
  function time(){return wheels.map(w=>pad(read(w))).join(':')}
  function refresh(){
-   dateBtn.textContent=day.replaceAll('-','/')+' · '+weekday(day);
+   const label=day.replaceAll('-','/')+' · '+weekday(day);
+   if(dateBtn)dateBtn.textContent=label;
+   if(datePicked)datePicked.textContent=label;
    confirm.textContent=T('确定')+'   '+(dayOnly?shortDay(day):time());
    for(const w of wheels){
      w.querySelector('.picked')?.classList.remove('picked');
@@ -1170,25 +1431,38 @@ function pickTime(title,initial,apply,dayOnly=false,clearable=false){
      wheels[0].scrollTop=Number(t.slice(11,13))*row;
      wheels[1].scrollTop=Number(t.slice(14,16))*row
    }
-   grid.hidden=!dayOnly;dateBtn.setAttribute('aria-expanded',String(dayOnly));refresh()
+   grid.hidden=!dayOnly;
+   if(dateBtn)dateBtn.setAttribute('aria-expanded',String(dayOnly));
+   refresh()
  }
  function calendar(){
+   const year=Number(month.slice(0,4)),mon=Number(month.slice(5,7));
+   const todayYear=Number(pokerDay(clock()).slice(0,4));
+   const minY=Math.min(2020,year-4,todayYear-5),maxY=Math.max(todayYear+2,year+2);
+   const years=Array.from({length:maxY-minY+1},(_,k)=>minY+k);
    const first=new Date(month+'T00:00Z').getUTCDay(),next=TS.addDays(month,32).slice(0,7)+'-01';
    const days=Number(TS.addDays(next,-1).slice(-2));
-   grid.innerHTML=`<div class="dateSteps"><button type="button" data-step="-1" aria-label="${T('上个月')}">‹</button><b>${month.slice(0,7)}</b><button type="button" data-step="1" aria-label="${T('下个月')}">›</button></div>
+   grid.innerHTML=`<div class="calBar"><button type="button" data-step="-1" aria-label="${T('上个月')}">‹</button>
+    <div class="calYM">
+     <select id="calYear" aria-label="${T('年份')}">${years.map(y=>`<option value="${y}" ${y===year?'selected':''}>${I18n.en?y:y+T('年')}</option>`).join('')}</select>
+     <select id="calMonth" aria-label="${T('月份')}">${Array.from({length:12},(_,m)=>`<option value="${m+1}" ${m+1===mon?'selected':''}>${I18n.month(m+1)}</option>`).join('')}</select>
+    </div>
+    <button type="button" data-step="1" aria-label="${T('下个月')}">›</button></div>
     <div class="dateCells">${weekdays().map(d=>`<small>${d}</small>`).join('')}${'<i></i>'.repeat(first)}${Array.from({length:days},(_,i)=>{
      const date=month.slice(0,8)+pad(i+1);
      return `<button type="button" data-day="${date}" class="${day===date?'on':''}">${i+1}</button>`
-    }).join('')}</div>`
+    }).join('')}</div>`;
+   const syncYM=()=>{month=`${$('calYear').value}-${pad(Number($('calMonth').value))}-01`;calendar()};
+   $('calYear').onchange=syncYM;$('calMonth').onchange=syncYM
  }
- dateBtn.onclick=()=>{grid.hidden=!grid.hidden;dateBtn.setAttribute('aria-expanded',String(!grid.hidden));if(!grid.hidden)calendar()};
+ if(dateBtn)dateBtn.onclick=()=>{grid.hidden=!grid.hidden;dateBtn.setAttribute('aria-expanded',String(!grid.hidden));if(!grid.hidden)calendar()};
  grid.onclick=e=>{
    const {step,day:date}=e.target.dataset;
    if(step){month=TS.addDays(month,step==='1'?32:-1).slice(0,7)+'-01';calendar()}
    if(date)set(date+'T'+time())
  };
- $('prevDate').onclick=()=>set(TS.addDays(day,-1)+'T'+time());
- $('nextDate').onclick=()=>set(TS.addDays(day,1)+'T'+time());
+ if($('prevDate'))$('prevDate').onclick=()=>set(TS.addDays(day,-1)+'T'+time());
+ if($('nextDate'))$('nextDate').onclick=()=>set(TS.addDays(day,1)+'T'+time());
  for(const w of wheels){
    w.onscroll=refresh;
    w.onclick=e=>{if(e.target.dataset.tick!=null){w.scrollTop=Number(e.target.dataset.tick)*row;refresh()}}
@@ -1254,7 +1528,13 @@ function preview(){
  let msg=[];
  if(r&&m>r.mins+10)msg.push(`${T('超过标准')} `+(m-r.mins)+` ${T('分钟')}`);
  if(games().some(e=>e.id!==d.id&&e.start<d.end&&e.end>d.start))msg.push(T('与其他牌局时间重叠'));
- $('warn').textContent=msg.join(' · ')
+ $('warn').textContent=msg.join(' · ');
+ const summary=$('editSummary');
+ if(summary){
+  const diffs=editing&&sessionOrigin?.baseline?sessionChanges(sessionOrigin.baseline,d):[];
+  summary.hidden=!diffs.length;
+  summary.textContent=diffs.length?T('已改动 {0} 项：{1}',diffs.length,diffs.map(x=>x[0]).join('、')):''
+ }
 }
 async function finish(){
  preview();const d=working,amounts=TS.calc(d);
@@ -1266,6 +1546,10 @@ async function finish(){
  if(!validArrival(d)||d.arrival&&d.log.slice(1).some(x=>x.at<ms(d.start)))throw Error(T('请核对入座时间和已过分钟数'));
  if($('warn').textContent&&!await ask(T('核对时间'),$('warn').textContent+T('。仍要按当前时间保存吗？'),T('仍然保存')))return;
  if(d.hph>=100&&!await ask(T('核对手数/h'),T('确认每小时打 {0} 手吗？',d.hph),T('仍然保存')))return;
+ if(editing&&sessionOrigin?.baseline){
+  const diffs=sessionChanges(sessionOrigin.baseline,d);
+  if(diffs.length&&!await ask(T('确认保存以下修改？'),T('共 {0} 项改动，确认后写入账本。',diffs.length),T('确认保存'),false,diffPreview(diffs)))return
+ }
  let e={...d,rebuys:d.rebuys.map(({halfAuto,...x})=>x),...amounts,mins};
  TS.setPace(e);
  if(!e.chips||d.cash==='')delete e.cashEstimated;
@@ -1327,8 +1611,7 @@ function changePlan(i){
  if(planTool==='people'){
    if(i===me){planTool='me';render();return}
    seatNo=i;
-   const p=personAt(seats[i]);
-   if(p)editPerson(p,i);else seatSheet(i);
+   seatSheet(i);
    return
  }
  if(planTool==='fill'){
@@ -1415,7 +1698,7 @@ function arrivalSummary(d){
 }
 function setupTable(){
  const {seats,button}=plan,me=meIndex(seats),first=TS.opening(seats,button);
- const help=planTool==='people'?T('长按座位，从玩家库选人或新增'):planTool==='me'?T('点你坐的位置'):planTool==='btn'?T(late?'点入座时的 BTN':'点第一手的 BTN，空位也可以'):T('点座位切换空位和有人');
+ const help=planTool==='people'?T('单点座位入座或换座，长按编辑玩家'):planTool==='me'?T('点你坐的位置'):planTool==='btn'?T(late?'点入座时的 BTN':'点第一手的 BTN，空位也可以'):T('点座位切换空位和有人');
  return `<div class="spread hbLaunchRow"><div class="row"><h2>${T('开桌')}</h2>${HandBook.entry()}</div>${seg('timing',late?'late':'normal',[['normal',T('准时')],['late',T('晚到入座')]],'seg lateMode')}</div>
  ${late?lateControls():''}
  <div class="spread setupLabel"><b>${T('起始人数')}</b><small>${T('含本人 · 无需填写昵称')}</small></div>
@@ -1528,7 +1811,7 @@ function table(){
  const count=t=>seats.filter(s=>s.type===t).length;
  const marker=dealMarker(d.log);
  const advance=marker?.next!=null?btn(T('下一手 · BTN {0} 号 ›',marker.next+1),'nextDeal','nextDeal'):'';
- const text=o.taps?`${T('已记')} ${handCount(+o.hands.toFixed(1))}`:marker?.sub||T('长按座位，从玩家库选人或新增');
+ const text=o.taps?`${T('已记')} ${handCount(+o.hands.toFixed(1))}`:marker?.sub||T('单点座位入座或换座，长按编辑玩家');
  return `<div class="spread tableTitle hbLaunchRow"><div class="row"><h2>${fmt(d.stake)} ${T('限时')}</h2>${HandBook.entry()}</div><span class="pill">${T('●　进行中')}</span></div>
  <div class="spread"><small>${T('限时桌　·')}　${d.start.slice(11)} ${T(d.arrival?'入座':'开场')}</small>${btn(`${T('预计')} `+d.end.slice(11)+` ${T('结束 ›')}`,'planned','sub small')}</div>
  ${d.arrival?`<small class="arrivalLive">${esc(arrivalText(d))}</small>`:''}
@@ -1542,33 +1825,38 @@ function table(){
  ${btn(T('放弃本场草稿'),'discard','sub neg')}</div>`
 }
 // Both entry points show the same available players first, then occupied seats.
-function seatGroups(seats,query,existing,render){
+function seatGroups(seats,query,existing,render,excludeId=null,swapHint=false){
  const at=new Map();
  seats.forEach((s,i)=>{if(s.playerId)at.set(s.playerId,i)});
- const groups={reg:[],fun:[],unknown:[],taken:[]},key=playerNameKey(query);
+ const order=['reg','fun',...customRoles().map(r=>r.id),'unknown','taken'];
+ const groups=Object.fromEntries(order.map(k=>[k,[]])),key=playerNameKey(query);
  for(const p of db.players){
-   if(p===existing)continue;
-   if(key&&!playerNameKey([p.name,p.tags,displayTags(p.tags),T(classes[p.type])].join(' ')).includes(key))continue;
-   groups[at.has(p.id)?'taken':p.type].push(p)
+   if(p===existing||p.id===excludeId)continue;
+   if(key&&!playerNameKey([p.name,p.tags,displayTags(p.tags),roleNameOf(p),T(classes[p.type])].join(' ')).includes(key))continue;
+   const bucket=at.has(p.id)?'taken':roleKeyOf(p);
+   (groups[bucket]||groups[p.type]).push(p)
  }
  return Object.entries(groups).map(([type,list])=>{
    if(!list.length)return '';
-   const label=type==='taken'?T('已在桌'):T(classes[type]);
+   const label=type==='taken'?T(swapHint?'已在桌 · 点选换座':'已在桌'):(roleById(type)?.name||T(classes[type]));
    const rows=list.sort((a,b)=>a.name.localeCompare(b.name,'zh-Hant',{numeric:true})).map(p=>{
-     const i=at.get(p.id),title=[p.name,displayTags(p.tags)].filter(Boolean).join(' · ');
-     const content=`<i aria-hidden="true" style="background:${tones[p.tone]}"></i><span>${esc(p.name)}</span>${i==null?'':`<small>${I18n.seat(i+1)}</small>`}`;
+     const i=at.get(p.id),title=[p.name,roleNameOf(p),displayTags(p.tags)].filter(Boolean).join(' · ');
+     const content=`<i aria-hidden="true" style="background:${tones[p.tone]}"></i><span>${esc(p.name)}</span>${i==null?'':`<small>${I18n.seat(i+1)}${swapHint?' ⇄':''}</small>`}`;
      return render(p,content,`title="${esc(title)}"`,i)
    });
-   return `<div class="seatGroup${type==='taken'?' taken':''}"><small>${label} · ${list.length}</small><div class="seatGrid">${rows.join('')}</div></div>`
+   return `<div class="seatGroup${type==='taken'?' taken':''}"><small>${esc(label)} · ${list.length}</small><div class="seatGrid">${rows.join('')}</div></div>`
  }).join('')
 }
 function seatSheet(i){
- seatNo=i;const s=seated()[i],me=s.type==='me',empty=s.type==='out',d=draft();
+ seatNo=i;const s=seated()[i],me=s.type==='me',empty=s.type==='out',d=draft(),current=personAt(s);
  const btnSeat=!d||!TS.orbits(d.log).taps?btn(T(!d&&late?'入座 BTN':d?.arrival?'首手 BTN':'起始 BTN'),'openBtn:'+i,'sub'):'';
+ const roleButtons=[['reg','set:reg',T('常客')],['guest','set:guest',T('娱乐玩家')],...customRoles().map(r=>[r.id,'setRole:'+r.id,r.name])];
  sheet(`${i+1} ${T('号 ·')} ${seatName(s)}`,`
+ ${!me&&(current||s.name)?`<div class="spread poolCurrent"><div><b>${esc(current?.name||s.name)}</b> <small>${current?esc(roleNameOf(current)):T(seatTypes[s.type])}</small></div>
+  <div class="row">${current?btn(T('编辑笔记'),'editSeated:'+i,'sub small accent'):''}${btn(T('取消入座'),'set:anon','sub small neg')}</div></div>`:''}
  ${me?'':`<div class="stack seatSearch"><input id="nickname" type="search" autocomplete="off" enterkeyhint="done" aria-label="${T('昵称')}" placeholder="${T('搜索玩家或输入新昵称')}" maxlength="32">
  <div id="seatQuick" aria-live="polite"></div>
- <div class="two" id="seatTypes">${btn(T('常客'),'set:reg','outline')}${btn(T('娱乐玩家'),'set:guest','outline')}</div></div>`}
+ <div class="seatTypeGrid" id="seatTypes">${roleButtons.map(([key,actKey,label])=>btn(esc(label),actKey,'outline',`data-role-label="${esc(label)}"`)).join('')}</div></div>`}
  <div class="seatTools">${me?'':btn(T('我坐这里'),'set:me','sub')}${btn(T('换座'),'swap','sub')}
  ${me?'':empty?btn(T('设为有人'),'set:anon','sub'):btn(T('设为空位'),'set:out','sub')}${btnSeat}</div>
  ${me?'':`<div id="seatLibrary"><b>${T('从玩家库入座')}</b><div id="seatPlayers"></div></div>`}`);
@@ -1582,18 +1870,19 @@ function seatSheet(i){
  }
 }
 function refreshSeatChoices(){
- const name=$('nickname').value.trim(),existing=name&&personByName(name),seats=seated();
+ const name=$('nickname').value.trim(),existing=name&&personByName(name),seats=seated(),currentId=seats[seatNo]?.playerId;
  const from=existing?seats.findIndex(s=>s.playerId===existing.id):-1,swap=from>=0&&from!==seatNo;
  const quick=$('seatQuick');
  quick.hidden=!name;
  quick.innerHTML=!name?'':existing?
-   btn(`<span>${esc(existing.name)} · ${T(classes[existing.type])}</span><b>${swap?I18n.seat(from+1)+' · '+T('换座'):T('选择入座')}</b>`,'player:'+existing.id,'spread primary full',swap?'data-swap':''):
+   btn(`<span>${esc(existing.name)} · ${esc(roleNameOf(existing))}</span><b>${swap?I18n.seat(from+1)+' · '+T('换座'):T('选择入座')}</b>`,'player:'+existing.id,'spread primary full',swap?'data-swap':''):
    `<small>${T('新昵称加入玩家库')}</small>`;
  $('seatTypes').hidden=!!existing;
- const [reg,guest]=$('seatTypes').children;
- reg.textContent=name?'＋ '+T('新增为常客'):T('常客');
- guest.textContent=name?'＋ '+T('新增为娱乐玩家'):T('娱乐玩家');
- const groups=seatGroups(seats,name,existing,(p,content,attrs)=>btn(content,'player:'+p.id,'seatPick',attrs));
+ for(const b of $('seatTypes').children){
+   const label=b.dataset.roleLabel;
+   b.textContent=name?'＋ '+T('新增为')+label:label
+ }
+ const groups=seatGroups(seats,name,existing,(p,content,attrs)=>btn(content,'player:'+p.id,'seatPick',attrs),currentId,true);
  $('seatLibrary').hidden=!groups;
  $('seatPlayers').innerHTML=groups
 }
@@ -1644,7 +1933,8 @@ function openSeatPool(i,seats,assign){
      let p=null;
      if(k==='save'){
        const values=profileValues(name.value);
-       p={...newProfile(values.name,values.type),...values,handNotes:[]}
+       p={...newProfile(values.name,values.type),...values,handNotes:[]};
+       if(!p.role)delete p.role
      }else if(k==='pick'){
        p=personById(id);
        if(!p||taken.has(p.id))throw Error(T('这位玩家已在其他座位'))
@@ -1657,32 +1947,35 @@ function openSeatPool(i,seats,assign){
 function holdSeat(el){
  const i=Number(el.dataset.do.split(':').pop());
  if(el.closest('.hbTable'))return HandBook.pickPlayer(i);
- const seats=seated();
- if(seats[i].type==='me')return seatSheet(i);
- openSeatPool(i,seats,p=>{
-   seatNo=i;
-   setSeat(p?.type||'anon',p?.name||'',p)
- })
+ const seats=seated(),p=personAt(seats[i]);
+ if(p)return editPerson(p,i);
+ seatSheet(i)
 }
 // A held pointer can release over a newly opened bottom sheet. Ignore that
 // compatibility click, but never swallow the user's next tap or keyboard click.
 (()=>{
  let press=null,suppress=false;
+ const longTarget=node=>node?.closest?.('.felt button.seat, #tagPicker button[data-raw], .choices label[data-role-id]');
  function cancel(){
    if(press)clearTimeout(press.timer);
    press=null
  }
  function open(el){
    cancel();
-   if(!el.isConnected||document.querySelector('dialog[open]'))return;
+   if(!el.isConnected||decision.open||aux.open)return;
+   if(el.matches('.felt button.seat')&&document.querySelector('dialog[open]'))return;
    suppress=true;
-   try{holdSeat(el)}catch(err){toast(err.message)}
+   try{
+     if(el.matches('.felt button.seat'))holdSeat(el);
+     else if(el.dataset.raw!=null)removePresetTag(el.dataset.raw);
+     else if(el.dataset.roleId)removeCustomRole(el.dataset.roleId)
+   }catch(err){toast(err.message)}
  }
  document.addEventListener('pointerdown',e=>{
    cancel();
    if(!e.isPrimary)return;
    suppress=false;
-   const el=e.target.closest('.felt button.seat');
+   const el=longTarget(e.target);
    if(!el||e.button!==0)return;
    press={id:e.pointerId,x:e.clientX,y:e.clientY,timer:setTimeout(()=>open(el),480)}
  },true);
@@ -1693,8 +1986,8 @@ function holdSeat(el){
  },true);
  for(const event of ['pointercancel','pointerup','scroll'])document.addEventListener(event,cancel,true);
  window.addEventListener('blur',cancel);
- root.addEventListener('contextmenu',e=>{
-   const el=e.target.closest('.felt button.seat');
+ document.addEventListener('contextmenu',e=>{
+   const el=longTarget(e.target);
    if(!el)return;
    e.preventDefault();
    if(e.button===2&&e.pointerType!=='touch')open(el)
@@ -2517,7 +2810,7 @@ window.receiveLedger=async function(s){
   if(replace){
     if(!await ask(T('替换本机账本？'),`${T('整本恢复会替换本机全部记录、玩家与现场草稿。')}\n${T('当前')}　${inventory(db)}\n${T('备份')}　${inventory(incoming)}\n${T('请先另存当前备份。确定替换吗？')}`,T('替换账本'),true))return;
     change(()=>db=incoming);configureBook();
-    scope='cash';summaryTab='main';filterExpanded=false;range='all';personFilter='all';searchText='';go('home');
+    scope='cash';filterExpanded=false;range=statsRange=listRange='all';ledgerState={top:0,shown:LEDGER_BATCH};personFilter='all';searchText='';go('home');
     toast(T('已恢复整本备份'));return
   }
 
@@ -2535,7 +2828,7 @@ window.receiveLedger=async function(s){
     if(!db.view&&incoming.view)db.view=incoming.view;
     if(!db.odds&&incoming.odds)db.odds=incoming.odds;
     mergeProfiles(incoming,canDraft?[...fresh,incoming.draft]:fresh,canSetup);db.events.push(...fresh);if(canDraft)db.draft=incoming.draft});configureBook();
-  scope='cash';range='all';go('home');toast(`${T('已新增')} `+fresh.length+` ${T('笔')}`+(moreHands?' · '+T('独立手牌 {0} 手',moreHands):''))
+  scope='cash';range=statsRange=listRange='all';ledgerState={top:0,shown:LEDGER_BATCH};go('home');toast(`${T('已新增')} `+fresh.length+` ${T('笔')}`+(moreHands?' · '+T('独立手牌 {0} 手',moreHands):''))
  }catch{toast(T('导入失败，请核对文件格式和可用空间'))}
 };
 $('import').onchange=async e=>{
@@ -2558,7 +2851,17 @@ function back(){
  if(modal.open){closeSheet();return true}
  if(page==='notebook'){HandBook.back();return true}
  if(filterExpanded&&$('filterPanel')){filterExpanded=false;render();return true}
- if(page==='form'){ask(T('离开结算页？'),T('未保存的更改会丢失。')+(mode==='live'?T('现场草稿仍会保留。'):''),T('离开'),true).then(ok=>{if(ok)leaveSession()});return true}
+ if(page==='form'){
+  collect();
+  if(editing&&sessionOrigin?.baseline){
+    const diffs=sessionChanges(sessionOrigin.baseline,working);
+    if(!diffs.length){leaveSession();return true}
+    ask(T('放弃以下修改？'),T('已修改 {0} 项内容，离开结算页将不会保存。',diffs.length),T('放弃修改'),true,diffPreview(diffs)).then(ok=>{if(ok)leaveSession()});
+    return true
+  }
+  ask(T('离开结算页？'),T('未保存的更改会丢失。')+(mode==='live'?T('现场草稿仍会保留。'):''),T('离开'),true).then(ok=>{if(ok)leaveSession()});
+  return true
+ }
  if(page!=='home'){go('home');return true}return false
 }
 window.ledgerBack=()=>{Usage.note('systemBack');return back()};
@@ -2572,8 +2875,8 @@ async function act(action){
    if(v==='list'&&page!=='list'){scope='all'}
    if((v==='home'||v==='stats')&&page==='list'){scope='cash'}
    filterExpanded=false;go(v);break;
- case 'flow':scope=v;filterExpanded=false;go('list');break;
- case 'resetScope':scope=defaultScope();filterExpanded=false;limit=12;summaryTab='main';render();break;
+ case 'flow':listRange=statsRange;listCustom=[...statsCustom];scope=v;filterExpanded=false;go('list',{resetLedger:true});break;
+ case 'resetScope':scope=defaultScope();filterExpanded=false;if(page==='list'){ledgerState={top:0,shown:LEDGER_BATCH};root.scrollTop=0}render();break;
  case 'odds':if(v==='hand')openRunOdds();else Odds.open();break;
  case 'auxClose':aux.close();break;
  case 'pick':pickCards(i);break;
@@ -2619,10 +2922,18 @@ async function act(action){
  case 'personType':personFilter=v;render();break;
  case 'person':editPerson(personById(v));break;
  case 'tag':{
-   const tag=T(basicTags[i]),t=tagNames($('tags').value);
+   const raw=tagPresets()[i];if(!raw)break;
+   const tag=tagLabel(raw),t=tagNames($('tags').value);
    $('tags').value=(t.includes(tag)?t.filter(x=>x!==tag):[...t,tag]).join(I18n.en?', ':'，');
    editorDirty=true;updateTags();break
  }
+ case 'tagAdd':openAddTag();break;
+ case 'tagReset':
+   if(await ask(T('恢复默认常用标签？'),T('将恢复全部 15 个默认常用标签，不会修改已保存玩家的标签。'),T('恢复默认'))){
+     change(()=>{delete db.tagPresets});refreshTagSection()
+   }
+   break;
+ case 'roleAdd':openAddRole();break;
  case 'addMemo':{
    $('memos').insertAdjacentHTML('afterbegin',noteRow({day:page==='table'&&d?dayOf(d):pokerDay(clock()),body:''}));
    const box=$('memos').querySelector('textarea');box.focus();box.scrollIntoView({block:'center'});break
@@ -2641,29 +2952,28 @@ async function act(action){
  }
 
  case 'runFor':handSheet(find());break;
- case 'summary':summaryTab=v;render();break;
  case 'monthly':monthlyExtra=!monthlyExtra;saveView();render();break;
  case 'filterMore':
    filterExpanded=!filterExpanded;
-   if(filterExpanded)monthOffset=Math.max(0,Math.floor(filterMonths().indexOf(range)/2)*2);
+   if(filterExpanded)monthOffset=Math.max(0,Math.floor(filterMonths().indexOf(activeRange())/2)*2);
    render();break;
  case 'monthPage':monthOffset=Math.max(0,i);render();break;
- case 'scope':scope=v;filterExpanded=false;limit=12;summaryTab='main';render();break;
+ case 'scope':scope=v;filterExpanded=false;if(page==='list'){ledgerState={top:0,shown:LEDGER_BATCH};root.scrollTop=0}render();break;
  case 'range':
    if(v==='custom'){
-     const dates=range==='custom'?custom:period('30');
+     const dates=activeRange()==='custom'?activeCustom():period('30');
      sheet(T('选择牌日区间'),`${dateField('firstDay',T('开始牌日'),dates[0],true)}${dateField('lastDay',T('结束牌日'),dates[1],true)}<small>${T('含首尾两天，次日 08:00 前的牌局归到前一天。')}</small>${btn(T('应用区间'),'applyDates','primary')}`)
-   }else{range=v;limit=12;filterExpanded=false;render()}
+   }else{setActiveRange(v);filterExpanded=false;if(page==='list'){ledgerState={top:0,shown:LEDGER_BATCH};root.scrollTop=0}render()}
    break;
  case 'applyDates':{
    const a=$('firstDay').value,b=$('lastDay').value;
    if(!a||!b||a>b)throw Error(T('请选择有效的起止日期'));
-   range='custom';custom=[a,b];limit=12;filterExpanded=false;modal.close();render();break
+   setActiveRange('custom',[a,b]);filterExpanded=false;if(page==='list'){ledgerState={top:0,shown:LEDGER_BATCH};root.scrollTop=0}modal.close();render();break
  }
  case 'curve':curve=v;saveView();render();break;
  case 'axis':axis=v;saveView();render();break;
- case 'more':limit+=12;render();break;
- case 'all':scope=range='all';filterExpanded=false;go('list');break;
+ case 'more':ledgerState.shown+=LEDGER_BATCH;maybeLoadMoreLedger();break;
+ case 'all':scope='all';listRange='all';filterExpanded=false;go('list',{resetLedger:true});break;
  case 'entry':{
    detail(find());
    const index=action.split(':')[2];
@@ -2783,7 +3093,10 @@ async function act(action){
  case 'arrange':changePlan(i);break;
  case 'start':startGame(i);break;
  case 'seat':{
-   seatNo=i;const p=personAt(seated()[i]);if(p)editPerson(p,i);else seatSheet(i);break
+   seatNo=i;seatSheet(i);break
+ }
+ case 'editSeated':{
+   const p=personAt(seated()[i]);if(p)editPerson(p,i);break
  }
  case 'manage':
    if(editorDirty&&!await ask(T('转到座位管理？'),T('编辑中的修改尚未保存。可以先取消并保存笔记。'),T('放弃修改'),true))return;
@@ -2805,6 +3118,12 @@ async function act(action){
  case 'set':{
   const name=['reg','guest'].includes(v)?$('nickname').value.trim():'';
   setSeat(v==='guest'?'fun':v,name);break
+ }
+ case 'setRole':{
+  const r=roleById(v);if(!r)break;
+  const name=$('nickname').value.trim();
+  const profile=name?(personByName(name)||{...newProfile(name,r.base),role:r.id,handNotes:[]}):null;
+  setSeat(r.base,name,profile);break
  }
  case 'player':{const p=personById(v);setSeat(p.type,p.name,p);break}
  case 'swap':sheet(T('选择目标座位'),`<div class="two">${seated().map((s,j)=>seatNo===j?'':btn((j+1)+' · '+esc(seatName(s)),'swapWith:'+j)).join('')}</div>`);break;
@@ -2869,6 +3188,11 @@ document.addEventListener('change',ev=>{
  if(ev.target.id==='evToggle'){showEV=ev.target.checked;drawPlot();try{saveView()}catch(e){toast(T(e.message))}}
  if(ev.target.id==='costToggle'){showFees=ev.target.checked;drawPlot();try{saveView()}catch(e){toast(T(e.message))}}
 });
+root.addEventListener('scroll',()=>{
+ if(page!=='list')return;
+ ledgerState.top=root.scrollTop;
+ maybeLoadMoreLedger()
+},{passive:true});
 root.addEventListener('input',ev=>{
  if(ev.target.id==='personSearch'){searchText=ev.target.value;$('profileGrid').innerHTML=playerList();return}
  if(page!=='form')return;
