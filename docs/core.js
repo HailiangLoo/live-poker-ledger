@@ -6,19 +6,30 @@ const TS=(()=>{
   const ms=t=>Date.parse(t+'+08:00');
   const shift=(t,min)=>clock(ms(t)+min*60000);
   const fee=(s,remain)=>s===6600&&remain>=0&&remain<=50?400:rules[s].fee;
+  const isGame=e=>e.kind==='cash'||e.kind==='mtt'||e.kind==='plo';
+  const canRun=e=>e.kind==='cash'||e.kind==='plo';
+  // Omaha buy-ins are quoted per session, even when the amount matches a Hold’em tier.
+  function priceRule(source){
+    if(source?.kind==='plo'){
+      const {buy,entry,startChips}=source;
+      if(![buy,entry,startChips].every(Number.isSafeInteger)||buy<=0||entry<0||startChips<=0)return null;
+      return {buy,chips:startChips,fee:entry}
+    }
+    return rules[typeof source==='object'?source?.stake:source]
+  }
   // Keep the full chip value until the final NT$100 rounding step.
   function cashQuote(stake,chips){
-    const r=rules[stake];
+    const r=priceRule(stake);
     if(!r||!Number.isSafeInteger(chips)||chips<0)return null;
     const face=chips*r.buy/r.chips;
     // One percent of the listed buy-in funds the top three. Round only the remainder.
-    const deduction=stake/100,after=face-deduction;
+    const deduction=(r.buy+r.fee)/100,after=face-deduction;
     return {face,deduction,after,estimate:Math.max(0,Math.round(after/100)*100)}
   }
   const estimateCash=(stake,chips)=>cashQuote(stake,chips)?.estimate??null;
   // A payout can differ both from face value and from the rounded estimate.
   function payoutDetail(e){
-    const q=e.kind==='cash'&&cashQuote(e.stake,e.chips);
+    const q=canRun(e)&&cashQuote(e,e.chips);
     if(!q)return null;
     const {face,estimate}=q;
     const confirmed=!e.cashEstimated&&Number.isSafeInteger(e.cash);
@@ -145,7 +156,7 @@ const TS=(()=>{
     if(!/^([2-9TJQKA][SHDC])*$/.test(s))throw Error('按 As Kh 格式填牌，花色用 s h d c');
     return (s.match(/../g)||[]).map(p=>'23456789TJQKA'.indexOf(p[0])*4+'SHDC'.indexOf(p[1]));
   }
-  // 7 张牌直接取最大牌型。各踢脚以 15 进制编码，A 可作为轮子顺子的 1。
+  // 5 或 7 张牌直接取最大牌型。各踢脚以 15 进制编码，A 可作为轮子顺子的 1。
   function straight(mask){
     if(mask&(1<<14))mask|=2;
     let m=mask&(mask>>1)&(mask>>2)&(mask>>3)&(mask>>4);
@@ -159,7 +170,7 @@ const TS=(()=>{
   const unit=15**5;
   function rank(a){
     let one=0,two=0,three=0,four=0,s=0,h=0,d=0,c=0;
-    for(let i=0;i<7;i++){
+    for(let i=0;i<a.length;i++){
       const card=a[i],bit=1<<((card>>2)+2);
       four|=three&bit;three|=two&bit;two|=one&bit;one|=bit;
       switch(card&3){case 0:s|=bit;break;case 1:h|=bit;break;case 2:d|=bit;break;default:c|=bit}
@@ -226,7 +237,7 @@ const TS=(()=>{
   // Old PBT transfers are historical staking settlements. New deposits stay separate.
   const kindOf=e=>e.kind==='transfer'&&(e.shareWith||e.id?.startsWith('pbt-'))?'share':e.kind;
   // The stored fee includes misc. Preserve it for old ledger totals and backups.
-  const miscFee=e=>e.kind==='cash'&&Number.isSafeInteger(e.misc)&&e.misc>=0&&e.misc<=e.fee?e.misc:0;
+  const miscFee=e=>canRun(e)&&Number.isSafeInteger(e.misc)&&e.misc>=0&&e.misc<=e.fee?e.misc:0;
   const adminFee=e=>e.fee-miscFee(e);
   // Legacy PBT rows keep the logged rate, including the original 300 typo for auditing.
   const defaultHph=30;
@@ -239,7 +250,7 @@ const TS=(()=>{
     e.handsLo=e.handsHi=estimatedHands(e)
   }
   function totals(a){
-    const games=a.filter(e=>e.kind==='cash'||e.kind==='mtt'),m=games.length;
+    const games=a.filter(isGame),m=games.length;
     const byKind=kind=>sum(a.filter(x=>kindOf(x)===kind),x=>x.net);
     const net=sum(games,x=>x.net),mins=sum(games,x=>x.mins),fees=sum(games,x=>x.fee),buy=sum(games,x=>x.buy+x.rb),cash=sum(games,x=>x.cash);
     const win=games.filter(x=>x.net>0),loss=games.filter(x=>x.net<0);
@@ -328,14 +339,14 @@ const TS=(()=>{
   }
   // Adjust recorded pots only. The chip-to-TWD rate is a nominal buy-in ratio, not an ICM payout.
   function handResult(h,stake){
-    const expected=h.pots?potTotals(h.pots).expected:h.eq*h.pot,chips=expected-h.got,r=rules[stake];
+    const expected=h.pots?potTotals(h.pots).expected:h.eq*h.pot,chips=expected-h.got,r=priceRule(stake);
     return {expected,actualNet:h.got-h.cost,expectedNet:expected-h.cost,chips,
       delta:r?chips*r.buy/r.chips:null}
   }
   function adjustment(e){
-    const rule=e.kind==='cash'&&rules[e.stake],hands=e.hands||[];
+    const rule=canRun(e)&&priceRule(e),hands=e.hands||[];
     if(!rule)return {delta:0,used:0,unpriced:hands.length};
-    const delta=sum(hands,h=>handResult(h,e.stake).delta);
+    const delta=sum(hands,h=>handResult(h,e).delta);
     return {delta,used:hands.length,unpriced:0}
   }
   // A backfilled hand counts in its original session, regardless of entry date.
@@ -397,6 +408,6 @@ const TS=(()=>{
     close();
     return runs.sort((a,b)=>b.amount-a.amount)
   }
-  return {playerEV,splitPots,validLayers,validPots,potTotals,defaultHph,validHph,handRate,estimatedHands,setPace,evSummary,adminFee,miscFee,kindOf,pokerDay,addDays,period,totals,cashQuote,payoutDetail,handResult,adjustment,series,turns,drops,rules,sum,clock,ms,shift,fee,estimateCash,payoutCheck,calc,settlementDiff,settlementAmounts,tableAt,meanCount,dealAt,opening,seatPosition,lateEntry,inPlay,orbits,equity,cards,rank};
+  return {isGame,canRun,priceRule,playerEV,splitPots,validLayers,validPots,potTotals,defaultHph,validHph,handRate,estimatedHands,setPace,evSummary,adminFee,miscFee,kindOf,pokerDay,addDays,period,totals,cashQuote,payoutDetail,handResult,adjustment,series,turns,drops,rules,sum,clock,ms,shift,fee,estimateCash,payoutCheck,calc,settlementDiff,settlementAmounts,tableAt,meanCount,dealAt,opening,seatPosition,lateEntry,inPlay,orbits,equity,cards,rank};
 })();
 if(typeof module!=='undefined')module.exports=TS;

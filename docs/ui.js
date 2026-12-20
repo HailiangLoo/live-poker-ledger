@@ -6,7 +6,8 @@ const amt=x=>`<span class="${color(x)}">${signed(x)}</span>`,dur=m=>`${Math.floo
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,9);
 const clone=x=>JSON.parse(JSON.stringify(x)),shareLabel=e=>(e.shareWith?e.shareWith+(I18n.en?' ':''):'')+T('股份'),shareDirection=e=>e.net>0?(e.shareWith||T('对方'))+T('给我'):T('我给')+(e.shareWith||T('对方'));
 const gameTitle=name=>['500锦标','800赏金','锦标赛'].includes(name)?T(name):name;
-const nameOf=e=>TS.kindOf(e)==='share'?shareLabel(e):e.kind==='cash'?`${e.stake} ${T('限时')}`:gameTitle(e.game)||({mtt:T('锦标赛'),bonus:T('收入'),expense:T('开销'),transfer:T('存取款')})[e.kind];
+const ploName=e=>'PLO'+e.holeCount+' · '+fmt(e.buy+e.entry);
+const nameOf=e=>e.kind==='plo'?ploName(e):TS.kindOf(e)==='share'?shareLabel(e):e.kind==='cash'?`${e.stake} ${T('限时')}`:gameTitle(e.game)||({mtt:T('锦标赛'),bonus:T('收入'),expense:T('开销'),transfer:T('存取款')})[e.kind];
 const key='live-poker-ledger.v1',native=window.Ledger;
 const blank=()=>({version:1,events:[],players:[],draft:null});
 let db,storageIssue=false,saveFailed=false,loadedBook;
@@ -32,6 +33,8 @@ const icons={
  list:'M7 3h13v18H4V3h3M8 8h8M8 12h8M8 16h5',
  table:'M12 3a9 9 0 1 0 .01 0M9 9h6v6H9z',
  hands:'M10 6h10a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H10a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1ZM6 18l-1 .2L2 5l10-2.5.4 1.5M15 10l2.5 3.5L15 17l-2.5-3.5Z',
+ trophy:'M6 3h12v5a6 6 0 0 1-12 0zM6 5H2v1c0 3 2.2 5 5 5M18 5h4v1c0 3-2.2 5-5 5M12 14v3q0 2-3 2H8v2h8v-2h-1q-3 0-3-2',
+ omaha:'M9 5h6q1 0 1 1v12q0 1-1 1H9q-1 0-1-1V6q0-1 1-1ZM8 5.7l-3.3.7q-1 .2-.8 1.2l2 10q.2 1 1.2.8l.9-.2M16 5.7l3.3.7q1 .2.8 1.2l-2 10q-.2 1-1.2.8l-.9-.2M3.9 7.4l-2.5 1.1q-.9.4-.5 1.3l3.3 7.6q.4.9 1.3.5l.4-.2M20.1 7.4l2.5 1.1q.9.4.5 1.3l-3.3 7.6q-.4.9-1.3.5l-.4-.2M12 9.5l1.6 2.5-1.6 2.5-1.6-2.5z',
  clock:'M12 3a9 9 0 1 0 .01 0M12 7v5l3.5 2',
  stats:'M4 20V10h3v10zM11 20V4h3v16zM18 20v-7h3v7z',
  plus:'M12 3v18M3 12h18',
@@ -110,7 +113,7 @@ function go(p,{top=null,resetLedger=false,history=null}={}){
    requestAnimationFrame(()=>{if(page==='players'&&HandBook.isHistory()){root.scrollTo(0,target);HandBook.rememberScroll(root.scrollTop);HandBook.maybeLoadMore()}})
  }
 }
-const games=()=>db.events.filter(e=>e.kind==='cash'||e.kind==='mtt');
+const games=()=>db.events.filter(TS.isGame);
 
 const {pokerDay,period,totals:stats}=TS;
 const dayOf=e=>pokerDay(e.start);
@@ -123,7 +126,7 @@ const handCount=n=>I18n.en&&+n===1?'1 hand':n+' '+T('手');
 const money=x=>x==null?'—':amt(x);
 const hourly=x=>x==null?'—':`<span class="${color(x)}">${x>0?'+':''}${x.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}</span>`;
 // Each group represents the same single scope. Date selection is independent.
-const gameKinds=()=>[['cash',T('限时桌')],['mtt',T('锦标赛')],['games',T('全部牌局')]];
+const gameKinds=()=>[['cash',T('限时桌')],['plo',T('奥马哈')],['mtt',T('锦标赛')],['games',T('全部牌局')]];
 const stakeKinds=['1200','2300','6600','11000'].map(k=>[k,k]);
 const moneyKinds=()=>[['expense',T('开销')],['bonus',T('收入')],...(scope==='transfer'||db.events.some(e=>TS.kindOf(e)==='transfer')?[['transfer',T('个人存取')]]:[])];
 const category=()=>[...gameKinds(),...stakeKinds];
@@ -142,7 +145,7 @@ const daysInOrder=a=>new Map(a.map(e=>[dayOf(e),[]]));
 function filtered(list,kind=scope,r=activeRange()){
  const [from,to]=r==='custom'?activeCustom():period(r);
  const a=list.filter(e=>{
-   if(!(kind==='all'||kind===TS.kindOf(e)||(kind==='games'&&['cash','mtt'].includes(e.kind))||e.kind==='cash'&&String(e.stake)===kind))return false;
+   if(!(kind==='all'||kind===TS.kindOf(e)||(kind==='games'&&TS.isGame(e))||e.kind==='cash'&&String(e.stake)===kind))return false;
    const day=dayOf(e);
    return (!from||day>=from)&&(!to||day<=to)
  }).sort((x,y)=>x.start.localeCompare(y.start));
@@ -223,7 +226,7 @@ function analysisMatrix(a){
 }
 function analysisCashflow(s){
  if(scope!=='games'||activeRange()==='last')return '';
- const other=filtered(db.events,'all').filter(e=>e.kind!=='cash'&&e.kind!=='mtt');
+ const other=filtered(db.events,'all').filter(e=>!TS.isGame(e));
  if(!other.length)return '';
  const amounts=stats(other);
  const items=[['bonus',T('收入')],['expense',T('开销')],['share',shareName(other)],['transfer',T('个人存取')]]
@@ -333,7 +336,7 @@ function chooseGrade(g){
  else return;
  if(place==='detail'){
    const e=db.events.find(x=>x.id===id);
-   if(!e||!['cash','mtt'].includes(e.kind))return;
+   if(!e||!TS.isGame(e))return;
    change(()=>setGrade(e,next));
    // Keep the sheet and unconfirmed payout edits intact.
    if(page==='list')render()
@@ -352,25 +355,26 @@ function chooseGrade(g){
 const evTotal=(net,delta)=>Math.round(net+delta)||0;
 function evHandChips(hands){
  if(!hands?.length)return '';
- const shown=hands.slice(0,2).map(h=>{
+ const limit=hands[0].omaha?1:2;
+ const shown=hands.slice(0,limit).map(h=>{
    try{
      const cards=TS.cards(h.hero);
      if(!cards.length)return '';
      return `<span class="evPair">${cards.map(c=>`<span class="cardText ${Odds.suitClass(c)}" aria-label="${H.notation(c)}">${Odds.miniFace(c)}</span>`).join('')}</span>`
    }catch{return ''}
  }).filter(Boolean).join('');
- const more=hands.length>2?'<span class="evMore" aria-hidden="true">…</span>':'';
+ const more=hands.length>limit?'<span class="evMore" aria-hidden="true">…</span>':'';
  return `<div class="evRow"><span class="evCount">${T('跑马')} ×${hands.length}</span>${shown}${more}</div>`
 }
 function ledgerEntry(e){
- const game=e.kind==='cash'||e.kind==='mtt';
+ const game=TS.isGame(e);
  const time=game?durationText(e.mins,e.kind==='cash'?e.stake:null):'';
  const info=game?time+(e.n?`<span class="metaDot">·</span>${rebuyText(e.n)}`:'')
    :esc(TS.kindOf(e)==='share'?shareDirection(e):e.note||'');
  const next=dayOf(e)!==e.start.slice(0,10);
  const run=TS.adjustment(e),fee=TS.adminFee(e);
- const ev=evHandChips(e.hands),hb=game?HandBook.sessionRow(e.id):'';
- const fees=(fee?`<small class="feePaid">${T('行政费')} ${fmt(fee)}</small>`:e.kind==='cash'?`<small class="feeWaived">${T('免服')}</small>`:'')
+ const ev=evHandChips(e.hands),hb=game&&e.kind!=='plo'?HandBook.sessionRow(e.id):'';
+ const fees=(fee?`<small class="feePaid">${T('行政费')} ${fmt(fee)}</small>`:TS.canRun(e)?`<small class="feeWaived">${T('免服')}</small>`:'')
    +(TS.miscFee(e)?`<small>${T('杂费')} ${fmt(TS.miscFee(e))}</small>`:'');
  const result=run.used?`<div class="entryEV">
    <small>${T(e.cashEstimated?'预估净利':'实际净利')}</small><b>${amt(e.net)}</b>
@@ -435,9 +439,9 @@ function evBreakdown({delta,used,unpriced,sessions},{net,mins}){
  if(!used)return '';
  const ev=evTotal(net,delta);
  const items=sessions.slice().reverse().map(e=>e.hands.map((hand,i)=>{
-   const result=TS.handResult(hand,e.stake);
-   return btn(`<span class="handRead hole">${handFaces(hand.hero)}</span>
-    <span class="evWhen">${date(e.start)}${e.hands.length>1?' · #'+(i+1):''}<small>${fmt(e.stake)} · ${(hand.eq*100).toFixed(2)}%</small></span>
+   const result=TS.handResult(hand,e);
+   return btn(`<span class="handRead hole${hand.omaha?' ploFaces':''}">${handFaces(hand.hero)}</span>
+    <span class="evWhen">${date(e.start)}${e.hands.length>1?' · #'+(i+1):''}<small>${e.kind==='plo'?ploName(e):fmt(e.stake)} · ${(hand.eq*100).toFixed(2)}%</small></span>
     <b class="orange">${evMoney(result.delta)}</b>`,'entry:'+e.id+(e.hands.length>1?':'+i:''),'evItem')
  }).join('')).join('');
  return `<details class="evHelp"><summary class="fold">
@@ -976,7 +980,7 @@ function editPerson(p,seat=null){
  Usage.begin('profile');
  const data=p||newProfile();
  const records=[...games(),draft()].filter(Boolean).sort((a,b)=>b.start.localeCompare(a.start));
- const stored=records.flatMap(e=>(e.hands||[]).filter(h=>rivals(h).some(r=>r.playerId===data.id)).map(h=>({...h,start:e.start,stake:e.stake})));
+ const stored=records.flatMap(e=>(e.hands||[]).filter(h=>rivals(h).some(r=>r.playerId===data.id)).map(h=>({h,e})));
  const examples=data.handNotes||[];
  const draftText=[data.traits,data.actions].filter(Boolean).join('\n\n');
  editorDirty=false;
@@ -993,7 +997,7 @@ function editPerson(p,seat=null){
  (p&&page==='players'?btn(T(db.pokerDraft?'继续草稿':'＋ 记一手'),'hb:profile:'+p.id,'outline smallbtn accent'):'')}</div></div>
  <div id="memos" class="stack">${examples.map(noteRow).join('')}</div>
  ${p?HandBook.linked(p.id):''}
- ${stored.length?`<h3>${T('关联的跑马 ·')} ${handCount(stored.length)}</h3>`+stored.map(h=>`<small>${date(h.start)} · ${h.stake}</small>`+handRows({hands:[h],stake:h.stake})).join(''):''}
+ ${stored.length?`<h3>${T('关联的跑马 ·')} ${handCount(stored.length)}</h3>`+stored.map(({h,e})=>`<small>${date(e.start)} · ${e.kind==='plo'?ploName(e):e.stake}</small>`+handRows({...e,hands:[h]})).join(''):''}
  ${p?btn(T('删除玩家'),'personDelete:'+p.id,'sub neg'):''}</div>`;
  if(!modal.open)modal.showModal();
  modal.scrollTop=0;document.activeElement?.blur();updateTags()
@@ -1203,7 +1207,7 @@ ${[...players.values()].some(g=>g.estimated)?`<small>≈ ${T('含补记时长，
 }
 function runs(a){
  let rows=[];
- for(const e of a)if(e.kind==='cash')for(const h of e.hands||[])rows.push({...h,stake:e.stake});
+ for(const e of a)if(TS.canRun(e))for(const h of e.hands||[])rows.push({...h,stake:e.kind==='plo'?ploName(e):e.stake});
  if(!rows.length)return '';
  return [...new Set(rows.map(h=>h.stake))].map(s=>{
   const g=rows.filter(h=>h.stake===s);
@@ -1359,7 +1363,7 @@ function firstActions(){
 const addItem=(symbol,label,hint,action,cls='')=>btn(icon(symbol)+`<span><b>${label}</b><small>${hint}</small></span><i>›</i>`,action,'addItem '+cls);
 function addMenu(){
  const d=draft();
- const shortcuts=`<div class="three">${btn('− '+T('开销'),'addMoney:expense','outline')+btn('＋ '+T('收入'),'addMoney:bonus','outline')+btn(T('锦标赛'),'mttForm','outline')}</div>`;
+ const shortcuts=`<div class="two quickLinks">${btn('− '+T('开销'),'addMoney:expense','outline')+btn('＋ '+T('收入'),'addMoney:bonus','outline')+btn(icon('trophy')+T('锦标赛'),'mttForm','outline')+btn(icon('omaha')+T('奥马哈'),'ploForm','outline')}</div>`;
  const live=d?`${fmt(d.stake)} · All-in EV × ${d.hands.length}`:'';
  sheet(T('记账'),`<div class="addMenu">${shortcuts}
  ${d?btn(T('另补记一场'),'separate','outline'):addItem('table',T('从开局记录'),T('安排座位、BTN 和 BB 计圈'),'nav:table','fromStart')}
@@ -1445,6 +1449,12 @@ function fresh(stake,live=false){
  const r=rules[stake],t=clock();
  return {id:uid(),kind:'cash',game:'',stake,hph:TS.defaultHph,start:live?t:shift(t,-r.mins),end:live?shift(t,r.mins):t,buy:r.buy,entry:r.fee,misc:0,cash:'',chips:'',rebuys:[],note:'',hands:[],log:[]}
 }
+function freshOmaha(){
+ const last=db.events.reduce((prev,e)=>e.kind==='plo'&&(!prev||e.start>prev.start)?e:prev,null);
+ const end=clock(),buy=last?.buy??5000;
+ return {id:uid(),kind:'plo',holeCount:last?.holeCount??5,start:shift(end,-120),end,
+   buy,entry:last?.entry??300,startChips:last?.startChips??buy,misc:0,cash:'',chips:'',rebuys:[],note:'',hands:[],log:[]}
+}
 let sessionOrigin;
 function leaveSession(saved){
  Usage.finish(mode==='live'?'settle':mode,saved?'completed':'left',saved);
@@ -1455,8 +1465,10 @@ function leaveSession(saved){
 }
 function begin(e,kind){
  Usage.begin(kind==='live'?'settle':kind,kind==='edit'?e:null);
- sessionOrigin={page,scope,top:root.scrollTop,autoZero:e.cash===0&&!e.chips};
- mode=kind;editing=kind==='edit';working=clone(e);working.hph=TS.handRate(e);
+ sessionOrigin={page,scope,top:root.scrollTop,autoZero:e.kind!=='plo'&&e.cash===0&&!e.chips};
+ mode=kind;editing=kind==='edit';working=clone(e);
+ if(e.kind==='plo')sessionOrigin.followBuy=e.startChips===e.buy;
+ else working.hph=TS.handRate(e);
  // Newly appended hands belong only to this form until the session is saved.
  sessionOrigin.storedHands=new WeakSet(kind==='new'?[]:working.hands||[]);
  if(editing&&!e.rebuys){
@@ -1488,13 +1500,22 @@ function sessionChanges(base,cur){
  const cashVal=x=>x.cash===''||x.cash==null?0:x.cash;
  const cashText=x=>(Number.isFinite(cashVal(x))?fmt(cashVal(x)):String(x.cash))+(x.cashEstimated?' ('+T('预估')+')':'');
  const rebuyList=x=>(x.rebuys||[]).map(r=>({buy:r.buy,fee:r.fee}));
- const rebuySummary=list=>list.length?T('{0} 组（行政费 {1}）',list.length,list.map(r=>r.fee===''||r.fee==null?'?':fmt(r.fee)).join(' / ')):T('无');
+ const rebuySummary=list=>{
+   if(!list.length)return T('无');
+   if(cur.kind==='plo')return list.map(r=>fmt(r.buy)+' + '+fmt(r.fee)).join(' / ');
+   return T('{0} 组（行政费 {1}）',list.length,list.map(r=>r.fee===''||r.fee==null?'?':fmt(r.fee)).join(' / '))
+ };
  const noteText=s=>{const t=(s||'').trim();return !t?T('空'):t.length>26?t.slice(0,26)+'…':t};
  const m0=Math.round((ms(base.end)-ms(base.start))/60000),m1=Math.round((ms(cur.end)-ms(cur.start))/60000);
  push(T(base.arrival?'入座时间':'开始时间'),date(base.start),date(cur.start));
  push(T('结束时间'),date(base.end),date(cur.end));
  if(Number.isFinite(m0)&&Number.isFinite(m1)&&m0>0&&m1>0)push(T('持续时长'),dur(m0),dur(m1));
  if(base.arrival&&cur.arrival)push(T('牌局开场时间'),date(base.arrival.tableStart),date(cur.arrival.tableStart));
+ if(cur.kind==='plo'){
+   push(T('玩法'),'PLO'+base.holeCount,'PLO'+cur.holeCount);
+   push(T('首购本金'),chipText(base.buy),chipText(cur.buy));
+   push(T('起始码量'),chipText(base.startChips),chipText(cur.startChips))
+ }
  if(normChips(base.chips)!==normChips(cur.chips))push(T('结算码量'),chipText(base.chips),chipText(cur.chips));
  if(cashVal(base)!==cashVal(cur)||!!base.cashEstimated!==!!cur.cashEstimated)push(T('实领金额'),cashText(base),cashText(cur));
  const g0=gradeOf(base),g1=gradeOf(cur);
@@ -1541,13 +1562,15 @@ function syncAdjust(field){
    el.disabled=!valid(cash)||!valid(cash+Number(el.dataset.do.split(':')[2]))
 }
 function form(){
- const d=working,r=rules[d.stake];
+ const d=working,r=rules[d.stake],plo=d.kind==='plo';
  const stackInfo=r?(I18n.en?`${T('本金')} ${fmt(d.buy)} · ${r.chips/1000}k`:`${T('本金')} ${fmt(d.buy)} · ${r.chips/10000}${T('万码')}`):`${T('本金')} ${fmt(d.buy)}`;
  return `<div class="stack quickForm">
  ${costWarning()}
- ${mode==='new'||isQuick(d)?seg('stake',d.stake,stakes):`<h2>${esc(nameOf(d))} · ${mode==='edit'?T('修订'):T('现场结算')}</h2>`}
+ ${plo?`<div class="ploHeader"><b>${T('奥马哈')}</b>${seg('ploMode',d.holeCount,[[5,'PLO5'],[4,'PLO4']])}</div>
+ <div class="three ploTerms">${input('ploBuy',T('首购本金'),d.buy)}${input('entry',T('行政费'),d.entry)}${input('startChips',T('起始码量'),d.startChips,'number',`placeholder="${T('选填')}"`)}</div>`:
+ mode==='new'||isQuick(d)?seg('stake',d.stake,stakes):`<h2>${esc(nameOf(d))} · ${mode==='edit'?T('修订'):T('现场结算')}</h2>`}
  ${d.line&&d.rawMins!==d.mins?`<p class="gold small">${T('原钟点冲突，保留开场时间，按校正时长估算结束时间。请核对起止日期后保存。')}</p>`:''}
- <div class="spread sessionTop"><small>${stackInfo}</small><div class="durationWrap"><small>${T('持续时长')}</small>${btn('','duration','pill durationKey',`id="duration" title="${T('修改时长')}"`)}</div></div>
+ <div class="spread sessionTop"><small id="stackInfo">${stackInfo}</small><div class="durationWrap"><small>${T('持续时长')}</small>${btn('','duration','pill durationKey',`id="duration" title="${T('修改时长')}"`)}</div></div>
  ${d.quick==='later'?`<small id="quickHint" class="gold">${T('已按整场倒推，点时长可改。')}</small>`:''}
  <div class="fastTime">
  ${clockField('start',T(d.arrival?'入座时间 · 台北':'开始时间'),d.start)}
@@ -1563,9 +1586,10 @@ function form(){
  <small id="diff"></small>
  ${gradePicker(d,'form')}
  <div class="spread"><h3 class="${d.rebuys.length?'rebuyCount':''}">${T('重购')} ${d.rebuys.length} ${T('组')}</h3>${btn(T('＋ 加一组'),'rebuy','outline smallbtn')}</div>
- ${d.rebuys.map((x,i)=>`<div class="row"><div class="grow"><small>${T('第')} ${i+1} ${T('组 · 本金')} ${fmt(x.buy)}${x.at?' · '+clock(x.at).slice(11):''}</small>${d.stake===2300?btn('Level 3 · 200','discount:'+i,'sub small',`aria-pressed="${x.fee===200}"`):d.stake===6600?btn('Level 3 · 400','discount:'+i,'sub small',`aria-pressed="${x.fee===400}"`):''}</div><div style="width:30%">${input('r'+i,T('实付行政费'),x.fee)}</div>${btn(T('移除'),'unbuy:'+i,'sub neg small')}</div>`).join('')}
+ ${d.rebuys.map((x,i)=>plo?`<div class="row ploRebuy">
+    <b>#${i+1}</b>${input('rbBuy'+i,T('重购本金'),x.buy)}${input('r'+i,T('行政费'),x.fee)}${btn(T('移除'),'unbuy:'+i,'sub neg small')}</div>`:`<div class="row"><div class="grow"><small>${T('第')} ${i+1} ${T('组 · 本金')} ${fmt(x.buy)}${x.at?' · '+clock(x.at).slice(11):''}</small>${d.stake===2300?btn('Level 3 · 200','discount:'+i,'sub small',`aria-pressed="${x.fee===200}"`):d.stake===6600?btn('Level 3 · 400','discount:'+i,'sub small',`aria-pressed="${x.fee===400}"`):''}</div><div style="width:30%">${input('r'+i,T('实付行政费'),x.fee)}</div>${btn(T('移除'),'unbuy:'+i,'sub neg small')}</div>`).join('')}
  ${trackingPanel(d)}
- <details class="quickExtras" ${sessionOrigin.extra===false?'':'open'}>
+ ${plo?`<div class="two ploExtras">${input('misc',T('另付杂费'),d.misc)}${input('note',T('牌局备注'),d.note,'text')}</div>`:`<details class="quickExtras" ${sessionOrigin.extra===false?'':'open'}>
  <summary class="fold"><span>${T('费用、手数与备注')}</span><span id="extraInfo"></span></summary>
  <div class="stack">
  <div class="feeRow"><div class="feeField"><label for="entry">${T('首购行政费')}</label><div class="feeInline"><input id="entry" type="number" value="${esc(d.entry)}" min="0" step="1" inputmode="numeric">${r?.halfFee!=null?btn(T('半服'),'halfFee','halfKey','aria-pressed="false"'):''}${btn(T('免服'),'waiveFee','waiveKey','aria-pressed="false"')}</div></div>${input('misc',T('另付杂费'),d.misc)}</div>
@@ -1576,24 +1600,32 @@ function form(){
   <output id="paceEstimate" for="start end hph"></output>
  </div>
  <label>${T('牌局备注')}<textarea id="note" rows="2" placeholder="${T('桌况、位置或想复盘的决策')}">${esc(d.note)}</textarea></label>
- </div></details>
+ </div></details>`}
  <div class="saveDock"><div class="spread"><div><small id="pnlTitle"></small><h1 id="pnl">—</h1></div>
  ${btn(T('保存牌局'),'save','primary')}</div><small id="formula"></small><small id="editSummary" class="editSummary" hidden></small><small id="warn" class="gold"></small></div>
  </div>`
 }
 function collect(){
  const d=working;
- sessionOrigin.extra=root.querySelector('.quickExtras').open;
+ if(d.kind!=='plo')sessionOrigin.extra=root.querySelector('.quickExtras').open;
  for(const k of ['start','end','note'])d[k]=$(k).value;
  if(d.arrival){
    d.arrival.tableStart=$('tableStart').value;
    if(d.start&&d.log[0])d.log[0].at=ms(d.start)
  }
- for(const k of ['cash','chips','entry','misc','hph']){
+ const fields=['cash','chips','entry','misc'];
+ if(d.kind==='plo'){
+   d.buy=$('ploBuy').valueAsNumber;
+   fields.push('startChips')
+ }else fields.push('hph');
+ for(const k of fields){
    const field=$(k);
    d[k]=field.value===''&&!field.validity.badInput?'':field.valueAsNumber
  }
- d.rebuys.forEach((x,i)=>x.fee=$('r'+i).value===''?'':Number($('r'+i).value));
+ d.rebuys.forEach((x,i)=>{
+   if(d.kind==='plo')x.buy=$('rbBuy'+i).valueAsNumber;
+   x.fee=$('r'+i).value===''?'':Number($('r'+i).value)
+ });
  return d
 }
 const valid=n=>Number.isSafeInteger(n)&&n>=0&&n<1e10;
@@ -1602,7 +1634,7 @@ function suggestCash(){
  const cash=$('cash'),chips=$('chips').valueAsNumber;
  if(!working.cashEstimated&&!sessionOrigin.autoZero&&(cash.value!==''||cash.validity.badInput))return;
  sessionOrigin.autoZero=chips===0;
- const estimate=chips===0?0:TS.estimateCash(working.stake,chips);
+ const estimate=chips===0?0:TS.estimateCash(working,chips);
  working.cash=estimate??'';cash.value=working.cash;
  if(estimate===null||chips===0)delete working.cashEstimated;
  else working.cashEstimated=true
@@ -1613,12 +1645,12 @@ const cashGap=n=>n===0?T('与码面值一致'):T(n>0?'比码面多 {0} 元':'比
 function quoteSteps(q){
  return `<div class="quoteSteps">
    ${stat(T('码面值'),moneyValue(q.face))}
-   ${stat(T('扣奖池 {0} 后',q.deduction),moneyValue(q.after))}
+   ${stat(T('扣奖池 {0} 后',moneyValue(q.deduction)),moneyValue(q.after))}
    ${stat(T('整百预估'),fmt(q.estimate))}
  </div>`
 }
 function previewCash(d){
- const q=TS.cashQuote(d.stake,d.chips),estimate=q?.estimate??null;
+ const q=TS.cashQuote(d,d.chips),estimate=q?.estimate??null;
  const steps=$('quote');
  steps.hidden=estimate===null||!d.chips;
  steps.innerHTML=steps.hidden?'':quoteSteps(q);
@@ -1639,7 +1671,7 @@ function previewCash(d){
    diff.textContent=cashGap(d.cash-q.face)+(delta===null||!d.chips?'':' · '+
      (delta===0?T('与预估一致'):T(delta>0?'比预估多 {0} 元':'比预估少 {0} 元',fmt(Math.abs(delta)))))
  }else{
-   diff.textContent=T(rules[d.stake]?'输入码量自动预估':'码量和实领分开记')
+   diff.textContent=T(TS.priceRule(d)?'输入码量自动预估':d.kind==='plo'?'填起始码量可估算实领与 EV':'码量和实领分开记')
  }
 }
 // Keep a Taipei-local ISO value for the ledger. Only the clock is normally edited.
@@ -1809,6 +1841,9 @@ function preview(){
  refreshTimes();
  $('duration').innerHTML=Number.isFinite(m)&&m>0?durationText(m,d.stake,true):T('核对时间');
  if($('quickHint'))$('quickHint').hidden=m!==r.mins;
+ if(d.kind==='plo'){
+   $('stackInfo').textContent=T('买入合计')+' '+(valid(d.buy)&&valid(d.entry)?fmt(d.buy+d.entry):'—')
+ }else{
  $('paceEstimate').textContent=m>0&&TS.validHph(d.hph)?'≈ '+handCount(fmt(TS.estimatedHands({mins:m,hph:d.hph}))):'—';
  $('extraInfo').textContent=fmt(c.fee)+' · '+d.hph+'/h'+(d.note.trim()?' · ✓':'');
  for(const el of root.querySelectorAll('.pacePresets button'))el.setAttribute('aria-pressed',String(+el.textContent===d.hph));
@@ -1816,6 +1851,7 @@ function preview(){
  const halfKey=root.querySelector('.halfKey');
  if(halfKey)halfKey.setAttribute('aria-pressed',String(!!(r&&d.entry===r.halfFee)));
  root.querySelector('.waiveKey').setAttribute('aria-pressed',String(d.entry===0));
+ }
  const admin=c.fee-d.misc;
  $('pnl').innerHTML=valid(c.cash)&&Number.isFinite(c.net)?amt(c.net):'—';
  $('formula').textContent=`${valid(c.cash)?fmt(c.cash):T('实领')} ${T('− 本金')} ${fmt(d.buy+c.rb)} ${admin===0&&d.entry===0?'· '+T('免服'):T('− 行政费')+' '+fmt(admin)}${d.misc?` ${T('− 杂费')} `+fmt(d.misc):''}`;
@@ -1842,8 +1878,12 @@ function preview(){
 }
 async function finish(){
  preview();const d=working,amounts=settlementAmounts(d);
+ if(d.kind==='plo'){
+   if(!valid(d.buy)||!d.buy||d.startChips!==''&&(!valid(d.startChips)||!d.startChips)||d.rebuys.some(x=>!valid(x.buy)||!x.buy))throw Error(T('请核对买入本金与起始码量'))
+ }else{
  if(!TS.validHph(d.hph)||!valid(d.entry)||!valid(d.misc))root.querySelector('.quickExtras').open=true;
  if(!TS.validHph(d.hph)){$('hph').focus();throw Error(T('请填写大于 0 的每小时手数'))}
+ }
  if(![amounts.cash,d.entry,d.misc,...d.rebuys.map(x=>x.fee)].every(valid)||d.chips!==''&&!valid(d.chips))throw Error(T('请核对实领、码量和费用，金额请填非负整数'));
  const mins=(ms(d.end)-ms(d.start))/60000;
  if(!Number.isInteger(mins)||mins<=0||mins>1440)throw Error(T('请核对开始、结束日期和时长'));
@@ -1861,7 +1901,7 @@ async function finish(){
    e.log=e.log.map(x=>x?.type==='seat'&&manualSeat(x)?{...x,at:s0}:
      x?.type==='seat'&&x.title==='换桌/补记阵容'?{...x,at:Math.min(s1,Math.max(s0,x.at))}:x)
  }
- TS.setPace(e);
+ if(e.kind==='cash')TS.setPace(e);
  if(!e.chips||d.cash==='')delete e.cashEstimated;
  const original=editing&&db.events.find(x=>x.id===e.id);
  if(original&&(original.chips!==e.chips||original.cash!==e.cash||e.cashEstimated))delete e.payoutException;
@@ -2401,7 +2441,7 @@ async function fillSeatEquity(id,h,opponents){
 }
 function handRows(e,context=''){
  return (e.hands||[]).map((h,i)=>{
-   const opponents=rivals(h),res=TS.handResult(h,e.stake);
+   const opponents=rivals(h),res=TS.handResult(h,e);
    const commands=context?btn(icon('pencil')+T('编辑'),`editHand:${context}:${i}:${e.id}`,'sub editEV',`aria-label="${T('编辑此手')}"`)+
      btn(icon('trash')+T('删除此手'),`dropHand:${context}:${i}:${e.id}`,'sub removeEV'):'';
    const total=opponents.length+1,id='equity-'+uid();
@@ -2415,7 +2455,8 @@ function handRows(e,context=''){
    if(total>2&&opponents.some(o=>!Number.isFinite(o.eq)))queueMicrotask(()=>fillSeatEquity(id,h,opponents));
    return `<article class="handRead showdown">
     <div class="row evHandHead"><div class="spread showHead"><b>${e.hands.length>1?'#'+(i+1)+' · ':''}${h.pots?T('主池'):esc(T(h.street))} · ${total} ${T('人')}</b><span>${T('可争底池')} <b class="blue">${fmt(h.pot)}</b> ${T('码')}</span></div>${commands}</div>
-    <div class="showSeats" id="${id}" style="--players:${Math.min(total,4)}">${seat(T('我'),h.hero,h.pots?.[0].equities[0]??h.eq)}${vs}</div>
+    ${h.omaha?`<small class="dim">PLO${h.omaha} · ${omahaMethod(h.simulated,h.count)}</small>`:''}
+    <div class="showSeats${h.omaha?' ploFaces':''}" id="${id}" style="--players:${Math.min(total,h.omaha?2:4)}">${seat(T('我'),h.hero,h.pots?.[0].equities[0]??h.eq)}${vs}</div>
     ${h.board?`<div class="showBoard"><small>${T('公共牌')}</small><span class="hole">${handFaces(h.board)}</span></div>`:''}
     ${poolRows(h)}
     <div class="three showResult">${stat(T('实际净码'),amt(res.actualNet))}${stat(T('预期净码'),signed(res.expectedNet))}${stat(T('调整码量'),`<span class="orange">${signed(res.chips)}</span>`)}</div>
@@ -2423,7 +2464,7 @@ function handRows(e,context=''){
      <div class="two">${stat(T('本人净投入'),fmt(h.cost))}${stat(T(h.pots?'加权权益':'我的权益'),equityPct(h.eq))}${stat(T('实际分回'),fmt(h.got))}${stat(T('预期分回'),fmt(res.expected))}</div>
      ${h.chipNotes?.dead?`<small>${T('额外死钱')} ${fmt(h.chipNotes.dead)} ${T('码')}</small>`:''}
      <p>${T('预期分回按完整权益计算。调整码量等于预期分回减去实际分回。')}</p>
-     ${res.delta==null?'':`<p>${T('每 {0} 码折 {1} 元，仅用于估算 EV。',fmt(rules[e.stake].chips),fmt(rules[e.stake].buy))}</p>`}
+     ${res.delta==null?'':`<p>${T('每 {0} 码折 {1} 元，仅用于估算 EV。',fmt(TS.priceRule(e).chips),fmt(TS.priceRule(e).buy))}</p>`}
     </details>
     ${h.note?`<p class="showNote">${esc(h.note)}</p>`:''}
     </article>`
@@ -2446,14 +2487,14 @@ function removeEVHand(e,index){
  if(logIndex>=0)e.log.splice(logIndex,1);
  e.hands.splice(index,1)
 }
-const runTarget=(context,id)=>context==='saved'?db.events.find(e=>e.id===id&&e.kind==='cash'):
+const runTarget=(context,id)=>context==='saved'?db.events.find(e=>e.id===id&&TS.canRun(e)):
   context==='live'?draft():context==='form'?working:null;
 async function dropHand(context,index,id){
  const target=()=>runTarget(context,id);
  const e=target(),h=e?.hands?.[index];
  if(!h||e.id!==id||decision.open)return;
  const pending=context==='form'&&!sessionOrigin.storedHands.has(h);
- const saved=()=>context!=='form'?target():mode==='live'?draft():db.events.find(x=>x.id===id&&x.kind==='cash');
+ const saved=()=>context!=='form'?target():mode==='live'?draft():db.events.find(x=>x.id===id&&TS.canRun(x));
  const stored=pending?null:saved();
  const cards=[h.hero,...rivals(h).map(o=>o.cards)];
  const preview=`<div class="handRead evDeletePreview">${cards.map(c=>`<span class="hole">${handFaces(c)}</span>`).join('<small>vs</small>')}</div>`;
@@ -2494,13 +2535,13 @@ function handSummary(e){
 const netAtPayout=(e,cash)=>cash-e.buy-e.rb-e.fee;
 function confirmationPreview(e,cash){
  if(!valid(cash))return `<span class="neg">${T('实领须为非负整数')}</span>`;
- const q=TS.cashQuote(e.stake,e.chips);
+ const q=TS.cashQuote(e,e.chips);
  return `<span>${cashGap(cash-q.face)}</span><span>${T('确认后净利')} <b>${amt(netAtPayout(e,cash))}</b></span>`
 }
 function pendingCash(e){
  return `<div class="pendingCash">
    <div class="spread"><strong>${T('结算')} · ${fmt(e.chips)} ${T('码')}</strong><span class="gold">${T('待确认')} · ${T('未含前三名奖金')}</span></div>
-   ${quoteSteps(TS.cashQuote(e.stake,e.chips))}
+   ${quoteSteps(TS.cashQuote(e,e.chips))}
    <div class="confirmFields">
      ${input('actualCash',T('实领 NT$ · 可修改'),e.cash,'number',`data-id="${esc(e.id)}" aria-describedby="actualPreview"`)}
      ${btn(T('确认实领'),'confirmCash:'+e.id,'primary')}
@@ -2511,7 +2552,7 @@ function pendingCash(e){
 }
 function confirmCash(e){
  const field=$('actualCash');
- if(!modal.open||!field||!e?.cashEstimated||e.kind!=='cash'||field.dataset.id!==e.id)return;
+ if(!modal.open||!field||!e?.cashEstimated||!TS.canRun(e)||field.dataset.id!==e.id)return;
  const cash=field.valueAsNumber;
  if(!valid(cash)){field.focus();return}
  change(()=>{
@@ -2531,7 +2572,7 @@ function settlementCheck(e){
    :difference===0?T('与预估一致'):T(difference>0?'比预估多 {0} 元':'比预估少 {0} 元',fmt(Math.abs(difference)));
  return `<details class="payCheck">
    <summary class="fold"><span>${T('结算')} <strong class="blue">${fmt(e.chips)}</strong> ${T('码')}${e.payoutException?` <em class="outlier">${T('特例')}</em>`:''}</span><b>${label}</b></summary>
-   ${estimate===null?'':quoteSteps(TS.cashQuote(e.stake,e.chips))}
+   ${estimate===null?'':quoteSteps(TS.cashQuote(e,e.chips))}
    <div class="two">
     ${stat(T('实领 − 码面值'),(gap>0?'+':'')+moneyValue(gap))}
     ${difference===null?'':stat(T('实领 − 预估'),signed(difference))}
@@ -2585,14 +2626,15 @@ function handSheet(saved,edit=null,prefill=null){
    r.stack=String(h?.chipNotes?.stacks[i]??'');
    r.invested=String(h?.chipNotes?.invested[i]??'')
  });
- runout={rows,board,seats:TS.tableAt(session?.log||[]),roster:session?sessionSeatLists(session):[],version:0,edit,sides,stake:session?.stake,dead:String(h?.chipNotes?.dead??''),
+ runout={rows,board,seats:TS.tableAt(session?.log||[]),roster:session?sessionSeatLists(session):[],version:0,edit,sides,session,holeCount:session?.kind==='plo'?session.holeCount:2,dead:String(h?.chipNotes?.dead??''),
    liveTarget:!!prefill?.isLive,sourceHandId:prefill?.sourceHandId,
    manual:h&&rows.every(r=>+r.stack>0)?(h.chipNotes?.autoSplit==null?'legacy':!h.chipNotes.autoSplit):false,
    mainStreet:prefill?(prefill.mainStreet??null):layers&&layers[0].boardCount!==board.length?layers[0].boardCount:null};
  Usage.begin('equity');
- sheet(edit?T('编辑跑马')+' · #'+(edit.index+1):'All-in EV',`<div class="stack runBody">
- ${edit?`<small class="accent">${T(edit.pending?'随牌局一起保存':'只更新此手，实际净利不变。')}</small>`:saved?`<small>${date(saved.start)} · ${saved.stake} ${T('限时 · 保留原场次金额和时间')}</small>`:''}
- <small class="runIntro">${T('只选 All-in 时已发的牌')}</small>
+ const plo=runout.holeCount>2;
+ sheet((edit?T('编辑跑马')+' · #'+(edit.index+1):'All-in EV')+(plo?' · PLO'+runout.holeCount:''),`<div class="stack runBody${plo?' ploRun':''}" style="--holes:${runout.holeCount}">
+ ${edit?`<small class="accent">${T(edit.pending?'随牌局一起保存':'只更新此手，实际净利不变。')}</small>`:saved?`<small>${date(saved.start)} · ${plo?ploName(saved):saved.stake+' '+T('限时 · 保留原场次金额和时间')}</small>`:''}
+ <small class="runIntro">${T(plo?'只选全下时已发的牌。比牌用 2 张底牌和 3 张公共牌':'只选 All-in 时已发的牌')}</small>
  <div id="runCards"></div>
  <div id="splitPreview"></div>
  <div id="runEquity" aria-live="polite"></div>
@@ -2740,19 +2782,21 @@ function runQuote(){
  if(!d)return;
  if(d.pots||s.split){
    const pots=d.pots||[{...s.result.pots[0],amount:d.pot}];
-   $('playerResults').innerHTML=potTable(pots,s.rows.map((_,i)=>runName(i)),Number(s.dead||0),d.cost);
+   const method=s.holeCount>2&&s.split?`<small>${omahaMethod(!s.result.exact,s.result.count)}</small>`:'';
+   $('playerResults').innerHTML=method+potTable(pots,s.rows.map((_,i)=>runName(i)),Number(s.dead||0),d.cost);
  }
  const validPayout=valid(d.got)&&d.got<=d.pot;
- const r=TS.handResult(d,s.stake);
+ const r=TS.handResult(d,s.session);
  const delta=validPayout&&r.delta!=null?evMoney(r.delta):'—';
  box.hidden=false;
- const old=s.edit&&rules[s.stake]?evMoney(TS.handResult(JSON.parse(s.edit.original),s.stake).delta):'';
+ const old=s.edit&&TS.priceRule(s.session)?evMoney(TS.handResult(JSON.parse(s.edit.original),s.session).delta):'';
  box.innerHTML=`<div class="spread wrap"><small>${T('可争底池')} <b>${fmt(d.pot)}</b></small><small>${T('预期分回')} <b>${fmt(r.expected)}</b></small></div>
  <div class="spread wrap"><span>${T('EV 调整')} · NT$</span><b class="orange">${old&&old!==delta?old+' → ':''}${delta}</b></div>`
 }
 function faces(a,n){
  return Array.from({length:n},(_,i)=>a[i]==null?'<i class="miniCard blankCard">＋</i>':`<i class="miniCard ${Odds.suitClass(a[i])}">${Odds.face(a[i])}</i>`).join('')
 }
+const maxRunSeats=()=>runout.holeCount===5?9:10;
 function drawRun(){
  const {rows,board}=runout;
  if(runout.mainStreet>=board.length)runout.mainStreet=null;
@@ -2762,18 +2806,18 @@ function drawRun(){
    const name=i?`${T('对手')} `+i:T('我的手牌'),person=personById(r.playerId);
    const id=i===0?'hero':i===1?'villain':'villain'+i;
    return `<div class="runRow">
-    ${btn(`<span>${name}</span>${faces(r.cards,2)}`,'pick:'+i,'cardField',`id="${id}" aria-label="${name}" value="${H.describe(r.cards)}"`)}
+    ${btn(`<span>${name}</span>${faces(r.cards,runout.holeCount)}`,'pick:'+i,'cardField',`id="${id}" aria-label="${name}" value="${H.describe(r.cards)}"`)}
     ${chipField('stack',i,r.stack,T('码量'))}
-    ${i?btn(esc(person?.name||T(I18n.en?'关联':'关联玩家'))+' ›','link:'+i,'linkName sub '+(person?'accent':''),`aria-label="${name}${T('关联玩家')}"`):'<small>Hero</small>'}
+    ${i?btn(esc(person?.name||T(I18n.en||runout.holeCount>2?'关联':'关联玩家'))+' ›','link:'+i,'linkName sub '+(person?'accent':''),`aria-label="${name}${T('关联玩家')}"`):'<small>Hero</small>'}
     ${i&&rows.length>2?btn('×','minusRival:'+i,'sub removeRival',`aria-label="${T('移除对手')} ${i}"`):''}</div>`
- }).join('')+`<div class="spread addRival"><small>${rows.length} ${T('人同池')}</small>${btn(T('＋ 添加对手'),'plusRival','outline smallbtn accent',rows.length>=10?'disabled':'')}</div>
+ }).join('')+`<div class="spread addRival"><small>${rows.length} ${T('人同池')}</small>${btn(T('＋ 添加对手'),'plusRival','outline smallbtn accent',rows.length>=maxRunSeats()?'disabled':'')}</div>
  <div class="runRow runBoard">
  ${btn(`<span>${T('公共牌')}<small>${board.length?`${T('已发')} `+board.length+` ${T('张')}`:T('翻前留空')}</small></span>${faces(board,5)}`,'pick:-1','cardField community',`id="board" value="${H.describe(board)}"`)}
  ${chipField('dead','',runout.dead,T('Pot 死钱'))}</div>`
 }
 function pickCards(i){
  const board=i<0;
- picking={i,cards:[...(board?runout.board:runout.rows[i].cards)],max:board?5:2};
+ picking={i,cards:[...(board?runout.board:runout.rows[i].cards)],max:board?5:runout.holeCount};
  drawPicker();aux.showModal();aux.scrollTop=0;document.activeElement?.blur()
 }
 function drawPicker(){
@@ -2781,11 +2825,11 @@ function drawPicker(){
  const taken=picking.used??runout.rows.flatMap((r,j)=>j===i?[]:r.cards).concat(i<0?[]:runout.board);
  const name=picking.title??(i<0?T('公共牌'):i===0?T('我的手牌'):`${T('对手')} `+i);
  const guided=picking.fixed!=null;
- const ok=guided?cards.length===max:i<0?[0,3,4,5].includes(cards.length):[0,2].includes(cards.length);
+ const ok=guided?cards.length===max:i<0?[0,3,4,5].includes(cards.length):[0,max].includes(cards.length);
  aux.innerHTML=`<div class="spread"><h2 id="auxTitle">${esc(name)}</h2>${btn(T('取消'),'auxClose','sub')}</div>
  <div class="spread pickedLine"><div class="row">${Array.from({length:max},(_,j)=>btn(faces(cards.slice(j,j+1),1),'unpick:'+j,'pickSlot',cards[j]==null||j<picking.fixed?'disabled':'')).join('')}</div>
  ${btn(T('清空'),'clearCards','sub')}</div>
- <small>${guided?T('选满自动继续，取消会保留已记的行动。'):i<0?T('翻前留空，翻牌 3 张、转牌 4 张、河牌 5 张'):T('选满两张自动返回。点上面的牌可移除。')}</small>
+ <small>${guided?T('选满自动继续，取消会保留已记的行动。'):i<0?T('翻前留空，翻牌 3 张、转牌 4 张、河牌 5 张'):T('选满 {0} 张自动返回',max)}</small>
  ${Odds.keyboard([...taken,...cards],'choose:')}
  ${guided?'':btn(cards.length?`${T('完成 ·')} `+cards.length+` ${T('张')}`:T('确认留空'),'applyPick','primary full',ok?'':'disabled')}`;
 }
@@ -2852,22 +2896,24 @@ function showPoolShares(){
      curr.boardCount<prev.boardCount?T('边池不能早于上一池锁定'):''
  })
 }
+function omahaMethod(simulated,count){return simulated?T('模拟估算')+' · '+fmt(count):T('精确枚举')}
 function previewEquity(){
  const state=runout,id=++state.version,box=$('runEquity');
  state.result=null;
- const ready=state.rows.every(r=>r.cards.length===2),layers=poolLayers();
+ const ready=state.rows.every(r=>r.cards.length===state.holeCount),layers=poolLayers();
  $('compute').disabled=true;runQuote();showPoolShares();
- if(!ready){box.textContent=T('点手牌选两张，补齐后自动计算权益');return}
+ if(!ready){box.textContent=T('每人选 {0} 张底牌，补齐后自动计算权益',state.holeCount);return}
  if(!TS.validLayers(layers,state.rows.length,state.board.length)){box.textContent=T('请核对各池玩家和锁定街道');return}
  const current=()=>state===runout&&id===state.version&&modal.open&&box===$('runEquity');
  box.textContent=T('计算权益中…');
  H.calculatePots(state.rows,state.board,layers,p=>{
    if(!current())throw Error(T('已取消'));
-   box.textContent=`${T('枚举中')} `+Math.round(p*100)+'%'
- }).then(r=>{
+   box.textContent=`${T(state.holeCount>2?'计算权益中…':'枚举中')} `+Math.round(p*100)+'%'
+ },state.holeCount).then(r=>{
    if(!current())return;
    state.result=r;
-   box.innerHTML=`<div class="spread"><span>${T(state.sides.length?'主池权益':'我的权益')}</span><b class="accent">${equityPct(r.results[0].eq)}</b></div><div class="equitySet">${r.results.slice(1).map((s,j)=>`<small>${T('对手')} ${j+1} · ${equityPct(s.eq)}</small>`).join('')}</div>`;
+   const method=state.holeCount>2?`<small>${omahaMethod(!r.exact,r.count)}</small>`:'';
+   box.innerHTML=`<div class="spread"><span>${T(state.sides.length?'主池权益':'我的权益')}</span>${method}<b class="accent">${equityPct(r.results[0].eq)}</b></div><div class="equitySet">${r.results.slice(1).map((s,j)=>`<small>${T('对手')} ${j+1} · ${equityPct(s.eq)}</small>`).join('')}</div>`;
    showPoolShares();runQuote();
    $('compute').textContent=T(state.edit?'保存修改':'记录这手 All-in');$('compute').disabled=false
  }).catch(e=>{if(current())box.textContent=T(e.message)})
@@ -2902,7 +2948,7 @@ function updateRun(edit,h,title){
 }
 async function recordHand(){
  const {rows,board,result,edit}=runout;
- if(!modal.open||!$('compute')||!result?.exact)throw Error(T('请先选择每位玩家的两张底牌'));
+ if(!modal.open||!$('compute')||!result||!result.exact&&runout.holeCount===2)throw Error(T('请先选齐每位玩家的底牌'));
  const values=runNumbers();
  if(!values||![values.pot,values.cost,values.got].every(valid)||values.cost>values.pot||values.got>values.pot)
    throw Error(T('请核对可争池、净投入和实分码量'));
@@ -2915,19 +2961,20 @@ async function recordHand(){
    if(!validChipNotes(notes,rows.length))throw Error(T('码量请填非负整数或留空'));
    h.chipNotes=notes
  }
+ if(runout.holeCount>2){h.omaha=runout.holeCount;h.simulated=!result.exact}
  if(runout.sourceHandId)h.sourceHandId=runout.sourceHandId;
- if(!validHand(h))throw Error(T('请核对各池玩家和锁定街道'));
+ if(!validHand(h,runout.holeCount))throw Error(T('请核对各池玩家和锁定街道'));
  const b=$('compute');
- const title=`${rows.length} 人 · ${h.street} · 权益 ${(100*h.eq).toFixed(2)}% · 调整 ${signed(TS.handResult(h,runout.stake).chips)} 码`;
+ const title=`${rows.length} 人 · ${h.street} · 权益 ${(100*h.eq).toFixed(2)}% · 调整 ${signed(TS.handResult(h,runout.session).chips)} 码`;
  if(edit)return updateRun(edit,h,title);
  h.at=Date.now();
  if(b.dataset.session){
-   const event=db.events.find(e=>e.id===b.dataset.session&&e.kind==='cash');
+   const event=db.events.find(e=>e.id===b.dataset.session&&TS.canRun(e));
    if(!event)throw Error(T('未找到原牌局'));
    change(()=>{(event.hands??=[]).push(h)});
    Usage.finish('equity');
    modal.close();render();
-   const {delta}=TS.handResult(h,event.stake);
+   const {delta}=TS.handResult(h,event);
    if(delta!=null)return toast(T('已计入 {0} 牌日 · EV 调整 {1} 元',dayOf(event).replaceAll('-','/'),evMoney(delta)))
  }else if(page==='form'){working.hands.push(h);Usage.finish('equity');modal.close();render()}
  else{
@@ -2992,6 +3039,7 @@ function playerSessionCounts(){
      const id=s.playerId||(s.name&&byName.get(playerNameKey(s.name))?.id);
      if(id)ids.add(id)
    }
+   if(e.kind==='plo')for(const h of e.hands)for(const r of rivals(h))if(r.playerId)ids.add(r.playerId);
    for(const id of ids)counts.set(id,(counts.get(id)||0)+1)
  }
  return counts
@@ -3215,14 +3263,14 @@ function sessionHeader(e){
  const day=end.slice(0,10)===e.start.slice(0,10)?'':T('次日')+' ';
  const times=`${e.start.slice(11)} – ${day}${end.slice(11)}`;
  return `<div class="sessionHead">
-  <div class="sessionTime"><span>${esc(e.start.slice(0,10).replaceAll('-','/'))}</span><b>${esc(times)}</b>${e.kind==='cash'?btn(durationText(e.mins,e.stake,true),'duration:'+e.id,'pill durationKey',`title="${T('修改时长')}"`):`<span>${dur(e.mins)}</span>`}</div>
+  <div class="sessionTime"><span>${esc(e.start.slice(0,10).replaceAll('-','/'))}</span><b>${esc(times)}</b>${TS.canRun(e)?btn(durationText(e.mins,e.stake,true),'duration:'+e.id,'pill durationKey',`title="${T('修改时长')}"`):`<span>${dur(e.mins)}</span>`}</div>
   <div class="sessionHero">
    <small>${T(e.cashEstimated?'预估净利':'本场净利')} · NT$</small>
    <div class="big">${amt(e.net)}</div>
   </div>
   <div class="sessionMoney">
    ${stat(T('本金含重购'),fmt(e.buy+e.rb))}
-   ${stat(T('行政费'),e.kind==='cash'&&!TS.adminFee(e)?`<span class="feeWaived">${T('免服')}</span>`:signed(-TS.adminFee(e)||0))}
+   ${stat(T('行政费'),TS.canRun(e)&&!TS.adminFee(e)?`<span class="feeWaived">${T('免服')}</span>`:signed(-TS.adminFee(e)||0))}
    ${stat(T(e.cashEstimated?'预估实领':'实领'),fmt(e.cash))}
    ${stat(T('毛利'),amt(e.net+e.fee))}
   </div>
@@ -3237,7 +3285,7 @@ function sessionHeader(e){
  </div>`
 }
 function detail(e,notice=''){
- const headEdit=e.kind==='cash'?btn(T('编辑'),'edit:'+e.id,'sub accent'):e.kind==='mtt'?btn(T('编辑'),'mttForm:'+e.id,'sub accent'):['expense','bonus'].includes(e.kind)?btn(T('编辑'),'money:'+e.id,'sub accent'):'';
+ const headEdit=TS.canRun(e)?btn(T('编辑'),'edit:'+e.id,'sub accent'):e.kind==='mtt'?btn(T('编辑'),'mttForm:'+e.id,'sub accent'):['expense','bonus'].includes(e.kind)?btn(T('编辑'),'money:'+e.id,'sub accent'):'';
  sheet(nameOf(e),`${e.mins?sessionHeader(e):`<small>${esc(e.start.replace('T',' '))}</small><div class="big">${amt(e.net)}</div>`}
  ${arrivalSummary(e)}
  ${TS.settlementDiff(e).length?`<small class="gold">${T('费用或重购记录不一致')} · ${T('编辑时可核对')}</small>`:''}
@@ -3246,11 +3294,11 @@ function detail(e,notice=''){
  ${e.line?`<small>${T('PBT 原行')} ${e.line}　${esc((e.flags||[]).map(translateFlag).join(' · '))}</small>`:''}
  ${e.note?`<p>${esc(e.note)}</p>`:''}
  ${notice?`<small class="accent runNotice" role="status">${esc(notice)}</small>`:''}
- ${handSummary(e)}${handRows(e,e.kind==='cash'?'saved':'')}
+ ${handSummary(e)}${handRows(e,TS.canRun(e)?'saved':'')}
  ${sessionTableBox(e)}
  ${['cash','mtt'].includes(e.kind)?HandBook.forSession(e.id):''}
  ${e.log?.length?`<details><summary>${T('阵容与现场记录')}</summary>${e.log.map(x=>`<p class="small">${clock(x.at).slice(11)}　${logLabel(x)}</p>${x.seats?`<small>${x.seats.map((s,i)=>(i+1)+' '+esc(seatName(s))).join(' · ')}</small>`:''}`).join('')}</details>`:''}
- ${e.kind==='cash'?`<div class="sessionActions two">${btn(T('补录跑马'),'runFor:'+e.id,'outline')}${btn(T('记手牌'),'hb:forSession:'+e.id,'outline')}</div>`:''}${btn(T(e.kind==='cash'?'删除整场牌局':'删除这笔'),'delete:'+e.id,'sub neg')}`,headEdit)
+ ${e.kind==='plo'?btn(T('补录跑马'),'runFor:'+e.id,'outline full'):e.kind==='cash'?`<div class="sessionActions two">${btn(T('补录跑马'),'runFor:'+e.id,'outline')}${btn(T('记手牌'),'hb:forSession:'+e.id,'outline')}</div>`:''}${btn(T(TS.canRun(e)?'删除整场牌局':'删除这笔'),'delete:'+e.id,'sub neg')}`,headEdit)
 }
 function moneySheet(e=null,initial='expense'){
  const kind=(e?.kind||initial)==='bonus'?'bonus':'expense',amount=e?Math.abs(e.net):'';
@@ -3338,11 +3386,12 @@ function inventory(book){
  return `${book.events.length} ${T('笔流水 ·')} ${book.players.length} ${T('位玩家 ·')} ${hands} ${T('手跑马')}${HandBook.counts(book)}${book.draft?` · ${T('牌局进行中')}`:''}${book.setup?T(' · 开桌前座位'):''}`
 }
 function estimateHistory(){
- const rows=stakes.map(([stake,title])=>{
-   const check=TS.payoutCheck(db.events,stake);
-   const excluded=db.events.filter(e=>e.stake===stake&&e.payoutException&&e.chips>0&&TS.payoutDetail(e)?.difference!=null);
+ const rows=[...stakes,['plo',T('奥马哈')]].map(([stake,title])=>{
+   const sample=db.events.filter(e=>stake==='plo'?e.kind==='plo':e.stake===stake);
+   const check=TS.payoutCheck(sample);
+   const excluded=sample.filter(e=>e.payoutException&&e.chips>0&&TS.payoutDetail(e)?.difference!=null);
    if(!check&&!excluded.length)return '';
-   return `<div class="estimateHistory"><b>${T('{0} 档 · 实领核对',title)}</b>
+   return `<div class="estimateHistory"><b>${T(stake==='plo'?'{0} · 实领核对':'{0} 档 · 实领核对',title)}</b>
    ${check?`<small>${T('已核对 {0} 场，估中 {1} 场',check.count,check.hits)}</small>
    <small>${T('平均实领与码面差')} NT$${signed(check.avgGap)} · ${T('平均绝对误差')} NT$${fmt(check.avgError)}</small>`:''}
    ${excluded.length?`<small class="gold">${T('另有 {0} 场特例，未计入误差',excluded.length)}</small>`:''}
@@ -3431,9 +3480,11 @@ function validChipNotes(notes,n){
  const ok=x=>x===null||valid(x);
  return ok(notes.dead)&&[notes.stacks,notes.invested].every(a=>Array.isArray(a)&&a.length===n&&a.every(ok))
 }
-function validHand(h){
+function validHand(h,holeCount=2){
  if(!h||![h.pot,h.cost,h.got].every(valid)||!Number.isFinite(h.eq)||h.eq<0||h.eq>1)return false;
  if(h.sourceHandId!=null&&(typeof h.sourceHandId!=='string'||!/^[a-z0-9-]+$/.test(h.sourceHandId)))return false;
+ if(holeCount===2?h.omaha!=null:h.omaha!==holeCount||!Array.isArray(h.opponents)||!h.pot||h.cost>h.pot||h.got>h.pot||
+     typeof h.simulated!=='boolean'||!Number.isSafeInteger(h.count)||h.count<1)return false;
  if(!TS.validPots(h))return false;
  if(h.chipNotes!=null&&!validChipNotes(h.chipNotes,1+rivals(h).length))return false;
  if(h.opponents==null&&(!h.hero||!h.villain))return true; // Historical totals may not include both hands.
@@ -3442,7 +3493,7 @@ function validHand(h){
  if(players.some(o=>!o||o.eq!=null&&(!Number.isFinite(o.eq)||o.eq<0||o.eq>1)))return false;
  const hands=[h.hero,...players.map(o=>o.cards)].map(TS.cards),board=TS.cards(h.board??'');
  const all=hands.flat().concat(board);
- return hands.every(a=>a.length===2)&&[0,3,4,5].includes(board.length)&&new Set(all).size===all.length
+ return hands.length*holeCount+5<=52&&hands.every(a=>a.length===holeCount)&&[0,3,4,5].includes(board.length)&&new Set(all).size===all.length
 }
 function validArrival(e){
  const a=e.arrival;
@@ -3462,18 +3513,25 @@ function validSeatRoster(r){
    (s.playerId==null||typeof s.playerId==='string'&&/^[a-z0-9-]+$/.test(s.playerId))))
 }
 const validStamp=t=>typeof t==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(t)&&Number.isFinite(ms(t))&&clock(ms(t))===t;
+function validOmaha(e){
+ return [4,5].includes(e.holeCount)&&e.stake==null&&valid(e.buy)&&e.buy>0&&valid(e.entry)&&valid(e.misc)&&
+    (e.startChips===''||valid(e.startChips)&&e.startChips>0)&&(e.chips===''||valid(e.chips))&&
+    Array.isArray(e.hands)&&Array.isArray(e.rebuys)&&e.rebuys.every(r=>r&&valid(r.buy)&&r.buy>0&&valid(r.fee))&&
+    e.n===e.rebuys.length&&e.rb===sum(e.rebuys,r=>r.buy)&&e.fee===e.entry+e.misc+sum(e.rebuys,r=>r.fee)
+}
 function validGame(e){
- return e&&/^[a-z0-9-]+$/.test(e.id)&&typeof e.id==='string'&&Number.isSafeInteger(e.net)&&['cash','mtt','bonus','expense','transfer'].includes(e.kind)&&
+ return e&&/^[a-z0-9-]+$/.test(e.id)&&typeof e.id==='string'&&Number.isSafeInteger(e.net)&&['cash','mtt','plo','bonus','expense','transfer'].includes(e.kind)&&
+ (e.kind!=='plo'||validOmaha(e))&&
  (e.hph==null||TS.validHph(e.hph))&&
  (e.payoutException==null||typeof e.payoutException==='boolean')&&
- (!e.cashEstimated||e.cashEstimated===true&&e.kind==='cash'&&e.cash===TS.estimateCash(e.stake,e.chips))&&
+ (!e.cashEstimated||e.cashEstimated===true&&TS.canRun(e)&&e.cash===TS.estimateCash(e,e.chips))&&
  (e.line==null||valid(e.line))&&(e.stake==null||valid(e.stake))&&(!e.grade||grades.includes(e.grade))&&
  (e.gradeMod==null||grades.includes(e.grade)&&modifiers.includes(e.gradeMod))&&
  [e.buy,e.cash,e.fee,e.mins,e.rb,e.n].every(valid)&&e.cash-e.buy-e.fee-e.rb===e.net&&e.n<=500&&
  [e.start,e.end].every(validStamp)&&[e.game,e.note,e.shareWith].every(v=>v==null||typeof v==='string')&&
- (!['cash','mtt'].includes(e.kind)||e.mins>0)&&
+ (!TS.isGame(e)||e.mins>0)&&
  (e.kind!=='cash'||[1200,2300,6600,11000].includes(e.stake))&&
- (!e.hands||Array.isArray(e.hands)&&e.hands.every(validHand))&&
+ (!e.hands||Array.isArray(e.hands)&&e.hands.every(h=>validHand(h,e.kind==='plo'?e.holeCount:2)))&&
  (!e.seatRoster||validSeatRoster(e.seatRoster))&&
  (!e.log||validLog(e.log))&&validArrival(e)&&(!e.flags||Array.isArray(e.flags))&&(!e.rebuys||Array.isArray(e.rebuys)&&e.rebuys.every(r=>r&&valid(r.fee)&&valid(r.buy)&&(!r.at||validTime(r.at))))
 }
@@ -3481,7 +3539,7 @@ function validDraft(d){
  if(!d||typeof d.id!=='string'||!/^[a-z0-9-]+$/.test(d.id)||![2300,6600,11000].includes(d.stake)||
     (d.hph!=null&&!TS.validHph(d.hph))||!validLog(d.log)||!validArrival(d)||
     !validStamp(d.start)||!validStamp(d.end)||(d.note!=null&&typeof d.note!=='string')||
-    !Array.isArray(d.hands)||!d.hands.every(validHand)||!Array.isArray(d.rebuys)||
+    !Array.isArray(d.hands)||!d.hands.every(h=>validHand(h))||!Array.isArray(d.rebuys)||
     !d.rebuys.every(r=>r&&valid(r.fee)&&valid(r.buy)&&(!r.at||validTime(r.at))))return false;
  return isQuick(d)?!d.arrival&&(!d.seatRoster||validSeatRoster(d.seatRoster))&&(!d.log.length||
    d.log.length===1&&d.log[0].type==='seat'&&d.log[0].source==='manual'&&TS.tableAt(d.log).length===10):TS.tableAt(d.log).length===10
@@ -3595,7 +3653,7 @@ async function act(action){
  case 'clearCards':picking.cards.length=picking.fixed??0;drawPicker();break;
  case 'applyPick':applyPick();break;
  case 'link':linkPlayer(i);break;
- case 'plusRival':if(runout.rows.length<10){runout.rows.push({cards:[]});drawRun();previewEquity()}break;
+ case 'plusRival':if(runout.rows.length<maxRunSeats()){runout.rows.push({cards:[]});drawRun();previewEquity()}break;
  case 'minusRival':if(runout.rows.length>2){
    mapRunRows(runout.rows.map((_,j)=>j).filter(j=>j!==i));
    runout.rows.splice(i,1);drawRun();previewEquity()
@@ -3713,7 +3771,7 @@ async function act(action){
    durationSheet();break;
  case 'useMinutes':applyMinutes(v?i:$('sessionMinutes').valueAsNumber);break;
  case 'delete':{
-   const e=find(),game=e.kind==='cash';
+   const e=find(),game=TS.canRun(e);
    const message=`${date(e.start)} · ${nameOf(e)} · ${signed(e.net)} ${T('元。删除后无法撤销。')}`+
      (e.hands?.length?'\n'+T('本场的 All-in EV 记录也会全部删除。'):'');
    if(await ask(T(game?'删除整场牌局？':'删除这笔记录？'),message,T(game?'删除整场':'删除记录'),true)){
@@ -3724,6 +3782,11 @@ async function act(action){
    }
    break
  }
+ case 'ploForm':begin(freshOmaha(),'new');break;
+ case 'ploMode':
+   if(working.kind!=='plo'||![4,5].includes(i)||working.holeCount===i)break;
+   if(working.hands.length)throw Error(T('已有跑马，不能切换底牌张数'));
+   working.holeCount=i;render();break;
  case 'mttForm':tournament(find());break;
  case 'mttSave':saveTournament(find());break;
  case 'money':moneySheet(v?find():null);break;
@@ -3803,7 +3866,7 @@ async function act(action){
    preview();break;
  case 'rebuy':{
    const r=rules[working.stake],half=!!(r?.halfFee&&working.entry===r.halfFee);
-   working.rebuys.push({buy:working.buy,fee:half?r.halfFee:(r?.fee??200),...(half?{halfAuto:true}:{})});
+   working.rebuys.push({buy:working.buy,fee:working.kind==='plo'?working.entry:half?r.halfFee:(r?.fee??200),...(half?{halfAuto:true}:{})});
    render();break
  }
  case 'discount':delete working.rebuys[i].halfAuto;working.rebuys[i].fee=working.stake===2300?200:400;render();break;
@@ -3932,7 +3995,7 @@ document.addEventListener('click',async ev=>{
    const p=picking;
    if(p.cards.length===p.max)p.cards=[];
    p.cards.push(+key.split(':')[1]);
-   try{if((p.max===2||p.fixed!=null)&&p.cards.length===p.max)applyPick();else drawPicker()}catch(e){aux.close();toast(T(e.message))}
+   try{if((p.i>=0||p.fixed!=null)&&p.cards.length===p.max)applyPick();else drawPicker()}catch(e){aux.close();toast(T(e.message))}
    return
  }
  const a=ev.target.closest('[data-do]');if(!a)return;
@@ -4006,6 +4069,11 @@ root.addEventListener('input',ev=>{
  }
  if(page!=='form')return;
  if(ev.target.id==='cash'){delete working.cashEstimated;sessionOrigin.autoZero=false}
+ if(working.kind==='plo'&&['ploBuy','entry','startChips'].includes(ev.target.id)){
+   if(ev.target.id==='startChips')sessionOrigin.followBuy=false;
+   if(ev.target.id==='ploBuy'&&sessionOrigin.followBuy)$('startChips').value=ev.target.value;
+   collect();suggestCash()
+ }
  if(ev.target.id==='chips')suggestCash();
  preview()
 });

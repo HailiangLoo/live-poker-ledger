@@ -76,7 +76,7 @@ const HandBook=(()=>{
    const n=book.pokerHands?.length||0;
    return (n?' · '+T('独立手牌 {0} 手',n):'')+(book.pokerDraft?' · '+T('手牌草稿'):'')
  }
- const sessionBy=id=>id?games().find(e=>e.id===id)||null:null;
+ const sessionBy=id=>id?games().find(e=>e.id===id&&e.kind!=='plo')||null:null;
  const sessionMid=ev=>{
    if(!ev?.start)return clock();
    const a=ms(ev.start),b=ev.end?ms(ev.end):a;
@@ -90,7 +90,7 @@ const HandBook=(()=>{
    return [d,nameOf(ev)].filter(Boolean).join(' · ')
  };
  function openSessionPicker(){
-   const list=games().slice().sort((a,b)=>(b.start||'').localeCompare(a.start||'')||b.id.localeCompare(a.id));
+   const list=games().filter(e=>e.kind!=='plo').sort((a,b)=>(b.start||'').localeCompare(a.start||'')||b.id.localeCompare(a.id));
    const live=draft();
    const rows=list.map(ev=>{
      const day=ev.start?ev.start.slice(5,10).replace('-','/'):'';

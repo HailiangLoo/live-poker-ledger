@@ -49,13 +49,37 @@ const Holdem=(P=>{
    return out
  }
  const sleep=()=>new Promise(resolve=>setTimeout(resolve,0));
- async function calculate(rows,community,iterations=10000,progress=()=>{},rand=Math.random,sideSeats=[]){
+ // Omaha high. Only the 2-hole / 3-board combinations are legal.
+ const triples=[[0,1,2],[0,1,3],[0,1,4],[0,2,3],[0,2,4],[0,3,4],[1,2,3],[1,2,4],[1,3,4],[2,3,4]];
+ function omahaRank(hole,board,five){
+   let best=-1;
+   for(let i=0;i<hole.length-1;i++){
+     five[0]=hole[i];
+     for(let j=i+1;j<hole.length;j++){
+       five[1]=hole[j];
+       for(const t of triples){
+         five[2]=board[t[0]];five[3]=board[t[1]];five[4]=board[t[2]];
+         const value=P.rank(five);
+         if(value>best)best=value
+       }
+     }
+   }
+   return best
+ }
+ // Repeatable Monte Carlo keeps the EV stable when only a note or nickname changes.
+ function simulationRandom(){
+   let x=0x239dab51;
+   return ()=>{x^=x<<13;x^=x>>>17;x^=x<<5;return (x>>>0)/4294967296}
+ }
+ async function calculate(rows,community,iterations=10000,progress=()=>{},rand=Math.random,sideSeats=[],holeCount=2){
+   const omaha=holeCount===4||holeCount===5;
+   if(!omaha&&holeCount!==2||rows.length*holeCount+5>52)throw Error('请检查牌面');
    if(rows.length<2||rows.length>10)throw Error('请保留 2 至 10 位玩家');
    const board=community.filter(n=>n!=null);
    if(![0,3,4,5].includes(board.length))throw Error('请补齐翻牌，或清空公共牌算翻前');
    const hands=rows.map(h=>h.range?[]:h.cards.filter(n=>n!=null));
    const known=hands.flat().concat(board),blocked=new Set(known);
-   if(known.some(n=>!Number.isInteger(n)||n<0||n>51)||hands.some(h=>h.length>2))throw Error('请检查牌面');
+   if(known.some(n=>!Number.isInteger(n)||n<0||n>51)||hands.some(h=>omaha?h.length!==holeCount:h.length>2))throw Error('请检查牌面');
    if(known.length!==blocked.size)throw Error('有重复牌，请核对花色');
    const ranges=[];
    rows.forEach((r,i)=>{
@@ -66,8 +90,9 @@ const Holdem=(P=>{
      ranges.push({i,choices})
    });
    ranges.sort((a,b)=>a.choices.length-b.choices.length);
-   const fixed=hands.every(h=>h.length===2);
-   if(fixed&&rows.length===2){
+   // Short decks with few possible runouts can also be enumerated before the flop.
+   const fixed=omaha?board.length>0||52-blocked.size<=15:hands.every(h=>h.length===2);
+   if(!omaha&&fixed&&rows.length===2){
      const a=await P.equity(describe(hands[0]),describe(hands[1]),describe(board),progress);
      return {exact:true,count:a.count,results:[a.wins,a.count-a.wins-a.ties].map(w=>({
        eq:(w+a.ties/2)/a.count,win:w/a.count,tie:a.ties/a.count
@@ -76,14 +101,14 @@ const Holdem=(P=>{
    const remaining=deck.filter(n=>!blocked.has(n)),values=hands.map(h=>[...h]),scores=hands.map(()=>0);
    const results=hands.map(()=>({eq:0,win:0,tie:0}));
    const sideShares=sideSeats.map(seats=>hands.map((_,i)=>seats.includes(i)?0:null));
-   const shared=[...board];
+   const shared=[...board],five=[0,0,0,0,0];
    let count=0;
    function evaluate(){
      let best=-1,winners=0;
      for(let i=0;i<values.length;i++){
        const v=values[i];
-       for(let k=0;k<5;k++)v[2+k]=shared[k];
-       const rank=scores[i]=P.rank(v);
+       if(!omaha)for(let k=0;k<5;k++)v[2+k]=shared[k];
+       const rank=scores[i]=omaha?omahaRank(v,shared,five):P.rank(v);
        if(rank>best){best=rank;winners=1}else if(rank===best)winners++
      }
      for(let i=0;i<values.length;i++)if(scores[i]===best){
@@ -137,7 +162,7 @@ const Holdem=(P=>{
        evaluate()
      }
      while(count<iterations){
-       const stop=attempt+4000;
+       const stop=attempt+(omaha?Math.max(64,Math.floor(1000/rows.length)):4000);
        while(count<iterations&&attempt<stop)sample();
        if(!count&&attempt>=20000||attempt>iterations*150)throw Error('范围互相冲突或可用组合太少，请调整选择');
        progress(count/iterations);await sleep()
@@ -148,15 +173,16 @@ const Holdem=(P=>{
    for(const [j,seats] of sideSeats.entries())for(const i of seats)sideShares[j][i]/=count;
    return {exact:fixed,count,results,sideShares}
  }
- async function calculatePots(rows,board,layers,progress=()=>{}){
-   if(!P.validLayers(layers,rows.length,board.length)||rows.some(r=>r.range||r.cards.length!==2||r.cards.some(c=>c==null)))
+ async function calculatePots(rows,board,layers,progress=()=>{},holeCount=2){
+   if(!P.validLayers(layers,rows.length,board.length)||rows.some(r=>r.range||r.cards.length!==holeCount||r.cards.some(c=>c==null))||board.some(c=>c==null))
      throw Error('请核对各池玩家和锁定街道');
    const pots=layers.map(p=>({...p})),streets=[...new Set(pots.map(p=>p.boardCount))];
    let main;
    for(const [j,k] of streets.entries()){
      // Later board cards must remain unknown when pricing an earlier all-in.
      const sides=pots.slice(1).filter(p=>p.boardCount===k);
-     const r=await calculate(rows,board.slice(0,k),10000,x=>progress((j+x)/streets.length),Math.random,sides.map(p=>p.eligible));
+     const r=await calculate(rows,board.slice(0,k),holeCount===2?10000:20000,x=>progress((j+x)/streets.length),
+       holeCount===2?Math.random:simulationRandom(),sides.map(p=>p.eligible),holeCount);
      if(!j){main=r;pots[0].equities=r.results.map(x=>x.eq)}
      sides.forEach((p,i)=>p.equities=r.sideShares[i])
    }
