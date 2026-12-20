@@ -11,7 +11,6 @@ const TS=(()=>{
     const r=rules[stake];
     if(!r||!Number.isSafeInteger(chips)||chips<0)return null;
     const face=chips*r.buy/r.chips;
-    if(stake===6600&&chips>200000)return {face,estimate:null};
     // One percent of the listed buy-in funds the top three. Round only the remainder.
     const deduction=stake/100,after=face-deduction;
     return {face,deduction,after,estimate:Math.max(0,Math.round(after/100)*100)}

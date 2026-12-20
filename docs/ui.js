@@ -1633,13 +1633,13 @@ function previewCash(d){
  syncAdjust('cash');
  diff.classList.toggle('gold',!!auto);
  if(auto||offer){
-   diff.textContent=T(auto?'待确认 · 预估不含名次奖':'预估实领')+(auto?'':' '+fmt(estimate))
+   diff.textContent=(auto?'':T('预估实领')+' '+fmt(estimate)+' · ')+T('未含前三名奖金')
  }else if(q&&valid(d.cash)){
    const delta=estimate===null?null:d.cash-estimate;
    diff.textContent=cashGap(d.cash-q.face)+(delta===null||!d.chips?'':' · '+
      (delta===0?T('与预估一致'):T(delta>0?'比预估多 {0} 元':'比预估少 {0} 元',fmt(Math.abs(delta)))))
  }else{
-   diff.textContent=T(!rules[d.stake]?'码量和实领分开记':d.stake!==6600?'输入码量自动预估，不含名次奖':d.chips>200000?'超过 20 万码，请填实领':'20 万码内自动估算实领')
+   diff.textContent=T(rules[d.stake]?'输入码量自动预估':'码量和实领分开记')
  }
 }
 // Keep a Taipei-local ISO value for the ledger. Only the clock is normally edited.
@@ -2499,7 +2499,7 @@ function confirmationPreview(e,cash){
 }
 function pendingCash(e){
  return `<div class="pendingCash">
-   <div class="spread"><strong>${T('结算')} · ${fmt(e.chips)} ${T('码')}</strong><span class="gold">${T('待确认')}</span></div>
+   <div class="spread"><strong>${T('结算')} · ${fmt(e.chips)} ${T('码')}</strong><span class="gold">${T('待确认')} · ${T('未含前三名奖金')}</span></div>
    ${quoteSteps(TS.cashQuote(e.stake,e.chips))}
    <div class="confirmFields">
      ${input('actualCash',T('实领 NT$ · 可修改'),e.cash,'number',`data-id="${esc(e.id)}" aria-describedby="actualPreview"`)}
@@ -3398,7 +3398,7 @@ function settings(){
  ${storageIssue?`<small class="neg">${T('账本无法解析。原文件仅供修复，请勿覆盖已有备份。')}</small>`:saveFailed?`<small class="gold">${T('只导出上次保存成功的内容，未写入的修改不包含在内。')}</small>`:''}
  ${btn(T(storageIssue?'另存原文件（待修复）':saveFailed?'导出上次保存的账本':'导出完整备份 · JSON'),'export','primary')}${LPL.backupHelp()}<small id="fileStatus" role="status" hidden></small>${storageIssue?'':btn(T('合并导入历史或备份'),'import','outline')}${btn(T('从完整备份恢复整本'),'restore','outline')}<div id="restoreCopy">${previousControls()}</div><small>${T('合并时保留本机同编号记录。同名玩家可分开保存。整本恢复会替换本机数据，请先导出备份。')}</small>${btn(T('玩家库'),'players','outline')}
 
- <details><summary>${T('结算口径')}</summary>${estimateHistory()}<p class="dim">${T('现金兑出已含名次奖励。扣除各组本金、实付行政费和场内杂费后得到净利。按各级别本金与起始码量换算，扣买入的 1% 作为前三名奖池，再四舍五入到整百。2,300 扣 23 元，6,600 扣 66 元，11,000 扣 110 元。预估不含名次奖，实际领到的金额可直接修改。6,600 超过 20 万码请填实领。6600 最后 50 分钟重购行政费默认 400。限时桌沿用 PBT 分类。跑马支持 2～10 人。按各池锁定时已知的牌枚举，只有本人能争的池计入 EV。橙线按每码本金估算，实际结算不变。')}</p></details>`)
+ <details><summary>${T('结算口径')}</summary>${estimateHistory()}<p class="dim">${T('现金兑出已含名次奖励。扣除各组本金、实付行政费和场内杂费后得到净利。按各级别本金与起始码量换算，扣买入的 1% 作为前三名奖池，再四舍五入到整百。2,300 扣 23 元，6,600 扣 66 元，11,000 扣 110 元。预估未含前三名奖金，实际领到的金额可直接修改。6600 最后 50 分钟重购行政费默认 400。限时桌沿用 PBT 分类。跑马支持 2～10 人。按各池锁定时已知的牌枚举，只有本人能争的池计入 EV。橙线按每码本金估算，实际结算不变。')}</p></details>`)
 }
 function exportFile(download=false){
  // Read the saved file directly. Export must work even when a write fails.
