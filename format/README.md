@@ -1,6 +1,6 @@
 # 手牌歷史格式與轉檔指南
 
-適用於 Live Poker Ledger v0.8.9 以上（含 v0.9.18）的 **v2 合併匯入檔**。文件給整理外部牌譜的人和 Agent 使用。所有示範資料都是虛構的。
+適用於 Live Poker Ledger v0.8.9 以上（含 v0.9.19）的 **v2 合併匯入檔**。文件給整理外部牌譜的人和 Agent 使用。所有示範資料都是虛構的。
 
 [可匯入範例](example.json)　·　[JSON Schema 2020-12](hand-history.schema.json)　·　[本機檢查工具](check-hands.cjs)　·　[專案首頁](../README.md)
 

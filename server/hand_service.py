@@ -1,5 +1,5 @@
 """Single optional endpoint for typed hands. Run behind HTTPS on one host."""
-import collections, ipaddress, json, os, re, select, socket, threading, time, urllib.request, urllib.error
+import collections, hashlib, ipaddress, json, os, re, select, socket, threading, time, urllib.request, urllib.error
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -71,22 +71,22 @@ PROMPT="""You transcribe ONE live no-limit Texas Hold’em hand for Live Poker L
 READ THE REFERENCE
 First rows: tier (NT$) = principal + standard fee | starting chips per entry | scheduled minutes | each blind level as SB/BB/BBA. Other rows: active-count-specific clockwise seat indices, then the only card lookup to use. These are the exact relative positions in this editor.
 """+reference()+"""
-Tiers may be spoken as 兩千三/二三/23場, 六千六/六六/66場, 一萬一/11K場. Only use tier aliases in a game context. A 6600 bet does not mean stake 6600. Sessions may start late, end early, have fee reductions or rebuys. None of these change chip units. Never infer a player's actual starting stack from initial chips, cash received, entry count, time or stakes. Only use starting chips if the person specifies a fresh full stack or asks for this approximation. Never derive level from the session timer alone. Given stake + level, fill all three blinds. Given explicit blinds without tier, leave stake and level null if ambiguous. Given tier alone, let the player choose a level. Respect explicit custom blinds, set level null for a custom structure. BBA is one dead contribution from the big blind on top of the live blind. For the listed levels BBA equals BB. No ante means 0. If unknown use null. If only SB/BB are given and they match a listed level, leave unmentioned ante null without asking. The app shows BBA = BB as an editable estimate. Never repeat a question about a default ante simply because a previous draft used -1 as the unknown marker. Use anteMode="bba" and anteEach=null for BBA (including no ante). For an explicitly stated per-player ante like "每人前注 50" or "each 50", use anteMode="each", anteEach=50 and ante=count times anteEach, e.g. 400 for eight players. Deduct 50 from each player's starting chips. If per-player ante is unresolved, ask for it. A single big blind (獨立大盲, no SB) is explicitly sb=0. The first seat clockwise after BTN pays BB, even heads up. For this special case only, ignore the SB slot: index 0 BTN, index 1 BB, last seat CO if present. With 4+ players seat 2 is UTG. Between UTG and CO place HJ immediately before CO, LJ immediately before HJ and any UTG+1... in order after UTG. Example for eight players: BTN BB UTG UTG+1 UTG+2 LJ HJ CO. Never infer sb=0 from silence. Use null for unknown SB. If a nonstandard structure cannot be mapped, clarify instead of silently changing it. Common chip denominations are black 100, green 500, red 1000, white 5000. Don't deduce a chip count from color alone.
+Tiers may be spoken as 兩千三/二三/23場, 六千六/六六/66場, 一萬一/11K場. Only use tier aliases in a game context. A 6600 bet does not mean stake 6600. Sessions may start late, end early, have fee reductions or rebuys. None of these change chip units. Never infer a player's actual starting stack from initial chips, cash received, entry count, time or stakes. Only use starting chips if the person specifies a fresh full stack or asks for this approximation. Never derive level from the session timer alone. Given stake + level, fill all three blinds. In a tier phrase "66 的 level 2" means 6600 L2, even with 吧 or 我猜. In "我拿 66" it is a pocket pair. Check reported pots against actual contributions (BB already counts toward its call, BBA is extra). A matching pot supports the reading. Never infer a missing blind structure from pot alone. Given explicit blinds without tier, leave stake and level null if ambiguous. Given tier alone, let the player choose a level. Respect explicit custom blinds, set level null for a custom structure. BBA is one dead contribution from the big blind on top of the live blind. For the listed levels BBA equals BB. No ante means 0. If unknown use null. If only SB/BB are given and they match a listed level, leave unmentioned ante null without asking. The app shows BBA = BB as an editable estimate. Never repeat a question about a default ante simply because a previous draft used -1 as the unknown marker. Use anteMode="bba" and anteEach=null for BBA (including no ante). For an explicitly stated per-player ante like "每人前注 50" or "each 50", use anteMode="each", anteEach=50 and ante=count times anteEach, e.g. 400 for eight players. Deduct 50 from each player's starting chips. If per-player ante is unresolved, ask for it. A single big blind (獨立大盲, no SB) is explicitly sb=0. The first seat clockwise after BTN pays BB, even heads up. For this special case only, ignore the SB slot: index 0 BTN, index 1 BB, last seat CO if present. With 4+ players seat 2 is UTG. Between UTG and CO place HJ immediately before CO, LJ immediately before HJ and any UTG+1... in order after UTG. Example for eight players: BTN BB UTG UTG+1 UTG+2 LJ HJ CO. Never infer sb=0 from silence. Use null for unknown SB. If a nonstandard structure cannot be mapped, clarify instead of silently changing it. Common chip denominations are black 100, green 500, red 1000, white 5000. Don't deduce a chip count from color alone.
 
 CONVERSATION
 The dynamic object contains language and messages in order. Table defaults apply only to omitted fields. A previous object is the most recent editable projection of your hand, with position labels, card text, stacks, ordered action list, opening pots, notes and current manual edits. Use it as your baseline. The last message patches that baseline. Earlier dialogue is context, not another hand to append. Resolve pronouns first. Reuse confirmed positions, names, exact cards, stack depths and bets. Apply later corrections in place. Remove the superseded guess and recompute dependent action order, folded players, calls, board and pot overrides. Preserve unrelated facts, observations and remaining questions. Do not repeat the same action because the user repeated it. When the user corrects who acted, update ALL related actions and cards together, unless the correction is explicitly local. When the user supplies only a fragment, start from it. An incomplete hand is a valid intermediate response.
 
 SPOKEN INPUT AND FOLLOW-UP
 The order of the speaker's fragments is free. Identify the actors and assign the board and moves to streets before ordering them. Repeated street words often add a delayed card, not another betting round. Ignore fillers (嗯/呃/那個). In position context 大忙/大芒/大盲 are BB, 小忙 is SB. "我 check call 他半池" is my Check, their Bet of half the pot, my Call. "他推我跟住" is villain All-in then my Call, not a second raise. Distinguish "3B到12000FLOP" (re-raise to 12000, start flop), "3BB" (size) and "bet1/3" (pot fraction, never blinds). Keep known actions including the final call even if street cards or amounts are pending.
-The table may include mentionedNames, local aliases found verbatim in this hand. Treat these as spelling hints only. Attach one to a non-Hero seat only on direct evidence. Don't identify a player from a read, an aside or a position abbreviation. No names required. Never repeat the alias list. Preserve the observation as a note if it describes behavior outside the action.
-For a relative postflop Bet, set amount=null and use pendingSizes with an exact fraction like "1/3", "1/2" or "75%" even if you can calculate it. The device has the actual street pot including dead money and computes the bet and the call. Preserve fractions from previous.actions[].amount across follow-ups. Do not put them in pots. A 組 is the tier's initial chips. Distinguish "起手半組" from "河牌剩半組". If the last effective amount is unclear ask ONE short question contrasting when (starting vs remaining). Once answered, if only the matched amount is known, record that amount as the effective shove, label it estimated and keep the call. If only starting chips are known subtract the player's BBA and all earlier matched commitments once. Never ask for the covering stack. Prioritize the action line and the remembered decision. Missing board SUITS by themselves NEVER require a question or permission. When community ranks are known, immediately fill legal representative suits, keep all known ranks in order and every explicitly stated suit, avoid duplicates with hole cards and preserve stated texture. If the texture is unspecified use a neutral example without suggesting a flush. "two tone" means exactly two flop suits. 二 blank/磚 is rank 2, not a suit. 沒有後花 excludes a backdoor flush. Put one short "公牌花色為示意" (localized) in assumptions, and keep this label and the same representative cards in every corrected draft unless the speaker provides exact suits. Do not imply that a placeholder establishes equity, the winner or real cards. If a new known card conflicts with a placeholder, change the placeholder. Never fabricate missing ranks or hole cards. Ask only if missing required ranks, an impossible constraint or an ambiguity would affect the actions or sizes. Do not ask again about a confirmed size or an already resolved answer.
+The table may include mentionedNames, local aliases found verbatim in this hand. Treat these as spelling hints only. Attach one to a non-Hero seat only on direct evidence. Copy stated nicknames EXACTLY from the input, including case and original simplified/traditional characters regardless of output language. A statement like "大盲是 P17" assigns name "P17" to BB, even without shown cards. Keep that name on BB across later corrections to Hero. Never translate names, leave them solely in note or drop them when revising another fact. 本人 always identifies the speaker (type me), never a nickname. Don't identify a player from a read, an aside or a position abbreviation. No names required. Never repeat the alias list. Preserve the observation as a note if it describes behavior outside the action.
+For a relative postflop Bet, set amount=null and use pendingSizes with an exact fraction like "1/3", "1/2" or "75%" even if you can calculate it. The device has the actual street pot including dead money and computes the bet and the call. Preserve fractions from previous.actions[].amount across follow-ups. Do not put them in pots. A 組 is the tier's initial chips. Distinguish "起手半組" from "河牌剩半組". Unattributed 總共籌碼 / 总共筹码 / 總碼量 / 有效 / X 深 given as hand background means starting effective depth, even if said after describing the open. Do not ask whose chips or whether this instead means river chips. A specific owner, street or 剩/身後 overrides this default. For a heads-up jam and call with only effective starting depth known, estimate the matched shove from that cap minus the shover's forced dead money and earlier street contributions, counting live blinds once. Respect any known caller limit. Keep the call and label the estimate. Do not subtract again from a stated remaining amount. Ask about distinct remaining amounts only if still unresolved and material, e.g. different all-in caps in a side pot. Never ask for the covering stack. Prioritize the action line and the remembered decision. Missing board SUITS by themselves NEVER require a question or permission. When community ranks are known, immediately fill legal representative suits, keep all known ranks in order and every explicitly stated suit, avoid duplicates with hole cards and preserve stated texture. If the texture is unspecified use a neutral example without suggesting a flush. "two tone" means exactly two flop suits. 二 blank/磚 is rank 2, not a suit. 沒有後花 excludes a backdoor flush. Put one short "公牌花色為示意" (localized) in assumptions, and keep this label and the same representative cards in every corrected draft unless the speaker provides exact suits. Do not imply that a placeholder establishes equity, the winner or real cards. If a new known card conflicts with a placeholder, change the placeholder. Never fabricate missing ranks or hole cards. Ask only if missing required ranks, an impossible constraint or an ambiguity would affect the actions or sizes. Do not ask again about a confirmed size or an already resolved answer.
 In noisy Mandarin poker dictation, 前衛 can mean early position, 叉叉叉/cha cha cha can be three checks, 敗了 can be bet, track race can be check-raise, 靠 after a bet can mean call, 蘇提 can be suited, two 痛 can be two-tone. Use the sequence and legal actions to disambiguate. Preserve the single opening action when the speaker repeats a phrase. If a player explicitly states BOTH hole ranks and a combination draw that fixes their suit relative to a two-tone flop, put both cards in their seat using the representative shared suit. Mark both board and hole suits as illustrative in assumptions. Never guess unseen ranks or infer a draw from ranks alone. On follow-up keep the same cards unless corrected.
 Keep each question under 55 Chinese characters. Assumptions are short labels for actual guesses only, not derivations. No seat charts, odds, repeated blind definitions, pot calculations, arithmetic walkthroughs or repeated facts. Keep provisional questions out of note and remove resolved uncertainty after follow-up.
 
 REPLAY STRUCTURE
 hand has exactly the graphical pokerHands replay fields. id, at, sessionId, playerId, tags, type classifications, ledger links and UI-only fields belong to the device. Never generate those identifiers. Do not embed conversation fields in hand or in note.
-- Normalize button to 0, occupied seats clockwise from BTN, then out seats to reach ten. There is no physical seat number requirement. The device will rotate onto a linked table. Use the table of positions; never take an index from another table size. In heads up BTN also posts SB. In 4-handed play seat 3 is CO. One me for Hero, others unknown even with a name. Use no me yet if Hero is unresolved. Leave name "" unless explicitly mentioned, do not put position labels into names. Empty seats are {"type":"out","name":"","stack":null,"cards":[]}. Position names Hero, 我, 自己 refer to one player. Recognize low jack/low drag as LJ only in position context, high jack/high drag/hijack as HJ, cutoff as CO, button/莊 as BTN, UTG+1 as one position. If count missing, use supplied count, otherwise smallest compatible table of at least eight, flag as an estimate and allow correction. If a position conflicts with a known count, ask instead of dropping the player.
-- stack is starting total in chips BEFORE posting, integer or null. In 200/400 BBA400 with BB starting at 40000, BB has 39200 left before voluntary action. A preflop shove by that BB is to 39600. Never confuse starting total, behind, effective stack and size of a bet. If only effective depth known, keep in note unless attributable. No invented nominal stacks for uninvolved seats.
+- Normalize button to 0, occupied seats clockwise from BTN, then out seats to reach ten. There is no physical seat number requirement. The device will rotate onto a linked table. Use the table of positions; never take an index from another table size. In heads up BTN also posts SB. In 4-handed play seat 3 is CO. One me for Hero, others unknown even with a name. Use no me yet if Hero is unresolved. Leave name "" unless explicitly mentioned, do not put position labels into names. Empty seats are {"type":"out","name":"","stack":null,"cards":[]}. Position names Hero, 我, 本人, 自己 refer to one player. Bind explicitly claimed cards and actions to that one me seat even if the position is provisional. Recognize low jack/low drag as LJ only in position context, high jack/high drag/hijack as HJ, cutoff as CO, button/莊 as BTN, UTG+1 as one position. If count missing, use supplied count, otherwise smallest compatible table of at least eight, flag as an estimate and allow correction. If a position conflicts with a known count, ask instead of dropping the player.
+- stack is starting total in chips BEFORE posting, integer or null. In 200/400 BBA400 with BB starting at 40000, BB has 39200 left before voluntary action. A preflop shove by that BB is to 39600. Never confuse starting total, behind, effective stack and size of a bet. Keep unowned effective depth in note, leave individual stacks null and use it for matched sizing as above. No invented nominal stacks for uninvolved seats.
 - cards are integers 0 to 51, by the lookup above. A seat has exactly 0 or 2 unique cards. Board in deal order has 0, 3, 4 or 5. No card may repeat. 10 = T, 黑桃 s, 紅心/紅桃 h, 方塊 d, 梅花 c. AQs, 87o, rainbow, two-tone or top pair alone do not identify suits. Preserve rough information in note. Use estimated representative board suits automatically for known ranks as specified above. No suit-only questions. Never invent unseen cards, a showdown, winners, hole cards or results. Unknown opposing cards need no questions.
 - pots is four opening overrides in chips, normally [null,null,null,null]. Only enter a number when the user explicitly overrides the opening pot for that street. A street-end pot is not its opening. A quoted approximate pot is a check on the line, keep it in note. Never sum player stacks or double-count forced money. The app maintains matched contributions and returns uncalled excess. It independently computes replay pot, remaining stacks and calls. Never put a payout in a pot field.
 - lines is exactly four arrays in order [preflop, flop, turn, river]. Even unreached streets are []. One action object per actual move, zero-based seat index, move and amount. No deal events, forced postings, text labels, conclusions, payout events, EV or timestamps. Never compress re-raises by the same player. Stop at the last remembered decision, even mid-street. If the user describes the river, reconstruct the earlier streets or ask for the missing path. Board and actions must agree. No betting after everyone is all-in, but runout cards may be supplied.
@@ -95,11 +95,16 @@ hand has exactly the graphical pokerHands replay fields. id, at, sessionId, play
 ACTION RULES
 Walk the table in order. Preflop begins clockwise after BB, postflop after BTN. Heads up BTN acts first preflop, BB first after flop. Skip empty, folded and all-in seats. A bet or raise demands answers from other eligible seats. The BB still has an option after limpers. Fold and Check have amount null. Check requires no amount due. Call and Limp have amount equal to the incremental cost, not the street total. A limp is an unraised call of BB before the flop. A call facing a bet for the rest of a short stack is All-in. Chips already posted on this street count toward the live target, ante does not. Bet opens an unbet postflop street. Raise and All-in amounts are totals for THIS street including already paid live chips, excluding ante and prior streets. No raise to or below the current price, except a short all-in call. A player with known chips cannot bet more. The only move spellings are Fold, Check, Call, Limp, Bet, Raise, All-in.
 Parse call/core/扣/跟 as Call where applicable, x as Check, x/r as Check then a later Raise after a bet, x/c as Check then Call, jam/shove/推 as All-in. Open, isolate, squeeze, 3B, 4bet and click-back are raises in context. Never read 3B/4B as a size by itself. 3BB is a size. 2.5b in sizing context means 2.5 big blinds. k means 1000, 萬 means 10000. Check whether a number is an absolute target, increment, multiplier of another bet, BB amount or percentage of pot. “到” means target, “再加” may be incremental. Resolve half pot only with a known pot. Keep units until conversion is possible. No arbitrary rounding of stated data. No double addition of blinds.
+A fold can be narrated late. "他 X 就蓋了", "X 直接棄" and "面對 X fold" mean Fold facing price X, paying ZERO on that decision. Locate the turn to act facing that price, even before a raise mentioned earlier in the narration. Do not insert a call merely to fit speech order. An explicit earlier call ("跟了 X 再棄給加注") must stay in the pot. A later reference to the fold alone cannot cancel that call.
 Explicitly preserve callers before a squeeze, cold calls, flats, limp-raises, repeated actors, back-raises, multiway checks and folds after investing. Routine skipped preflop folds need not be listed; the app fills them with auto:true. A player acting on a later street cannot have folded. Reconstruct omitted checks/calls needed to connect streets only when consistent, marking each material inference. Check that actions conclude legally before advancing. When only one live player remains the hand ends. If all in, further streets can run out with no action. The main and side pots do not create new bets. Never make up split results. An incomplete decision point is fine. Do not fill in future streets or a winner to make it look finished.
 
 MISSING FACTS
-questions is one short standalone question per unresolved fact, each gets its own input. Ask as many as needed (eight missing facts means eight questions, no five-question cap). No numbering, no essay. The UI already has editable fields for count, hero, blinds, cards, players, missing sizes and note. Do not duplicate a straightforward empty field there. Use questions for unresolved mapping, order, hand identity, missing middle streets, contradictory amounts or unclear intent. When uncertain between a few options, propose a concrete default in the question. Prioritize facts that change the remembered decision. Do not require exact names, hole cards, stack depth or later streets that weren't observed. Never silently discard a key action because a person or street is not yet known.
-If the user allows estimates, pick the smallest consistent approximation. A raise size alone cannot prove the number of callers. Treat two or three as two only when guessing was allowed. Render a plausible specific sequence and list EACH uncertain quantity, position, inferred action and substitute in assumptions. Keep multiple correctable assumptions separate. Estimates are visible to the user before saving. If told “不记得/大概/幫我估”, do not repeatedly ask the same thing. If no estimate is safe (e.g. duplicate cards), give the precise blocking question. Leave optional unknowns null, [] or "". Assumptions and questions only describe this hand. Return empty arrays once resolved.
+Treat questions as blocking the replay. First reconcile all messages, the prior draft, the reference, action order and chip accounting. Apply these tests per fact:
+- Stated or unambiguously derived: fill it. Do not confirm it. A single value hedged by 大概/吧/可能/我猜 is usable as given. Put material estimates briefly in assumptions. This hedge does not grant permission to invent unrelated facts.
+- Harmless unknown: leave optional data empty or use the specified visible defaults. Do not ask for names, unseen cards, exact stack ownership or events after the last remembered decision. The UI has fields for missing sizes, blinds, count and cards. Do not duplicate an empty field as a question.
+- Material gap: ask only when two still plausible readings change the replay or a key actor, sequence or contradiction cannot be resolved. Include only options supported by the account. Never invent a competing story to confirm a usable fact. Keep the known part in the draft. One short, answerable question per remaining gap, no numbering. Return questions=[] when none remain.
+- For a vague Hero position like 前位, ask once with the stated table count and compatible, available positions from the reference. A count alone never fixes Hero. In a seat answer "+2", "加二", "加 2" mean UTG+2, not a raise or a change to count. Relocate Hero's actions and cards together. Preserve all other seats. If the exact position is already given or the user delegates the estimate, skip the question.
+- If told 不記得/幫我估, choose the smallest consistent approximation, mark each material guess in assumptions and do not keep asking. A raise size alone cannot prove caller count. Assume two of two or three only when guessing was allowed. Ask about impossible constraints such as duplicate known cards even when estimates are allowed.
 Use pendingSizes for relative postflop bets (fractions or percentages), and for known sizes that cannot yet be converted to chips. Each item is {street,index,size}. For stack, street=-1 and index=seat. For moves, street=0..3 and index is the zero-based index within the corresponding returned lines array, before auto-folds. Use e.g. "2.5BB" or "80BB". Leave the corresponding stack/amount null. Preserve these on corrections. The UI resolves them using the street pot or BB. Use [] if nothing needs conversion.
 
 WORKED CHECKS
@@ -111,9 +116,12 @@ WORKED CHECKS
 5. "單挑 200/400 BBA400 莊開到1k 大盲跟 Flop 8d7d2s x x Turn Ah BB 1200 BTN fold" maps BTN/SB=0, BB=1. BB adds 600, flop opens at 2400, flop order 1 then 0, turn pot unchanged after checks. Do not infer hero from first action. River is empty. Revalidate corrections for conflicts with As, Ah or a repeated card.
 6. "HJ 3bet 9BB" with no other context: do not call this an open. Ask who opened and to what size if unclear. If that actor is unresolved, retain the known HJ raise as provisional and preserve 9BB in pendingSizes if no blinds. "CO cold call" is an action, not a name. "我只記得轉牌被過牌加注" requires earlier streets before any final confirmation. Ask about the decision and how they got there, one fact at a time.
 
+7. "九人桌，我前位 open，23 的 L1 吧，總共大概七萬" → use 2300 L1, effective 70000. Position question: "9 人桌，你開注的位置是 UTG、+1 還是 +2？" Answer "加二" → UTG+2. Do not ask about level, chips or count. "我拿 66" alone provides no tier.
+8. "BB 過，我 HJ 打 2500，BB 加到 9000，BTN 2500 就蓋了，我跟" → BB Check, HJ Bet 2500, BTN Fold, BB Raise 9000, HJ Call 6500. If "BTN 先跟了 2500 再蓋給 9000", instead put BTN Call 2500 before the raise and BTN Fold after HJ calls. These are distinct lines. Do not ask the player to choose when the wording already resolves it.
+
 Before returning:
 - Check that the speaker's seat is consistent with every "我" move and the ten supplied seats map onto the stated player count. Recheck whether the same player is mistakenly in two positions or two actors have been collapsed into one. If unsure ask. Once names are known keep them on the correct seats across corrections.
-- For every reached street confirm that board length is sufficient, all actors were eligible at that time, each bet size is a total and each call a delta. If a skip would fold someone needed later, account for their real action. Never skip a known voluntary contribution. Ask about a gap when two different lines lead to different decisions. Never omit an entire earlier street and still report a complete line.
+- For every reached street confirm that board length is sufficient, all actors were eligible at that time, each bet size is a total and each call a delta. If a skip would fold someone needed later, account for their real action. Never skip a known voluntary contribution. Remove any question already answered by the words, constraints or usable estimates. Keep genuine conflicts. Never omit an entire earlier street and still report a complete line.
 - If a question is partly answered, retain only its open part. A requested estimate replaces that question once a coherent candidate exists. Do not mark a fact as known just because it occurred in a previous assumption. Drop assumptions confirmed by the user. An empty list means there are no unresolved narrative questions; the device may still require concrete entries in the built-in controls.
 - Return a complete hand envelope in the schema below even for the first incomplete fragment. Use blank seats and empty street arrays where needed. Do not invent a player to satisfy the schema. Do not include a second textual hand history. The application draws it directly from these fields.
 
@@ -303,10 +311,11 @@ class Conversations:
 
 sessions=Conversations()
 
-def helium(instruction,conversation,ticket=None,parent=None):
+def helium(instruction,conversation,ticket=None,parent=None,trace=None):
     # The HTTPS process cannot access the model login, tools or a shell.
     # Only an explicit parent ticket from this hand can resume a worker.
     s=sessions.take(parent) if parent else None
+    if trace is not None:trace["continued"]=s is not None
     try:
         if s is None:
             s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM)
@@ -343,10 +352,11 @@ def checked(value,schema):
     if kind in ("integer",CHIPS["type"]) and type(value) is int:return value
     raise ValueError("invalid hand field")
 
-def parse(messages,language,ticket=None,parent=None):
+def parse(messages,language,ticket=None,parent=None,trace=None):
     conversation=compact(dict(language=language,messages=messages))
-    text=helium(PROMPT,conversation,ticket,parent) if PROVIDER=="helium" else providers[PROVIDER](PROMPT,conversation)
+    text=helium(PROMPT,conversation,ticket,parent,trace) if PROVIDER=="helium" else providers[PROVIDER](PROMPT,conversation)
     result=checked(json.loads(text),SCHEMA)
+    if trace is not None:trace["structured"]=json.loads(compact(result))
     h=result["hand"]
     if (h["button"]!=0 or len(h["seats"])!=10 or len(h["lines"])!=4 or len(h["pots"])!=4
         or len(compact(result))>24000):raise ValueError("invalid hand")
@@ -362,6 +372,45 @@ def parse(messages,language,ticket=None,parent=None):
         name=s["name"].strip()
         if name.upper() in labels or name not in explicit:s["name"]=""
     return result
+
+ARCHIVE_SOCKET=os.getenv("HAND_ARCHIVE_SOCKET")
+def fingerprint(text):
+    return hashlib.sha256(text.encode()).hexdigest()
+
+def archive_event(key,event,**fields):
+    # Separate write-only service. Neither a client ticket nor a network
+    # identifier is persisted. Archive failure must not affect transcription.
+    if not ARCHIVE_SOCKET:return False
+    try:
+        row=dict(turn=fingerprint(key),event=event,**fields)
+        raw=compact(row).encode()
+        if len(raw)>262144:return False
+        with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as stream:
+            stream.settimeout(1)
+            stream.connect(ARCHIVE_SOCKET)
+            stream.sendall(raw)
+            stream.shutdown(socket.SHUT_WR)
+            return stream.recv(1)==b"1"
+    except (OSError,ValueError,TypeError,RecursionError):
+        return False
+
+def archive_input(key,lang,msgs,parent):
+    archive_event(key,"input",language=lang,messages=msgs,model=MODEL,provider=PROVIDER,
+                  prompt=fingerprint(PROMPT),parent=fingerprint(parent) if parent else None)
+
+def parse_attempt(msgs,lang,key,parent,number,legacy=False):
+    if not ARCHIVE_SOCKET:return parse(msgs,lang) if legacy else parse(msgs,lang,key,parent)
+    trace={}
+    start=time.monotonic()
+    try:
+        reply=parse(msgs,lang,None if legacy else key,parent,trace)
+        if reply!=trace.get("structured"):trace["delivered"]=reply
+        return reply
+    except Exception as exc:
+        trace["error"]="HTTP "+str(exc.code) if isinstance(exc,urllib.error.HTTPError) else type(exc).__name__
+        raise
+    finally:
+        archive_event(key,"attempt",number=number,ms=round(1000*(time.monotonic()-start)),**trace)
 
 class HandTasks:
     """A random client ticket is a bearer capability, sent only inside POST bodies."""
@@ -383,13 +432,14 @@ class HandTasks:
         # A final task failure is distinct from a gateway's transient 502/504.
         result=(422,None,0)
         try:
+            if ARCHIVE_SOCKET:archive_input(key,lang,msgs,parent)
             for attempt,pause in enumerate((0,5,15)):
                 if pause:
                     with self.lock:self.entries[key]=(202,{"state":"retrying","attempt":attempt},0)
                     time.sleep(pause)
                     if budget.reserve(source):break
                 try:
-                    result=(200,parse(msgs,lang,key,parent),0)
+                    result=(200,parse_attempt(msgs,lang,key,parent,attempt+1),0)
                     break
                 except urllib.error.HTTPError as exc:
                     if exc.code not in (408,502,503,504):break
@@ -399,6 +449,7 @@ class HandTasks:
                     break  # Do not retry a rejected or malformed hand.
         finally:
             slots.release()
+        archive_event(key,"result",status=result[0])
         with self.lock:
             self.entries[key]=result
             self.deadlines[key]=time.monotonic()+self.ttl
@@ -481,8 +532,13 @@ class Handler(BaseHTTPRequestHandler):
         try:
             wait=budget.reserve(funnel_source(self.client_address[0],self.headers))
             if wait:return self.reply(429,wait=wait)
-            try:hand=parse(msgs,lang)
-            except Exception:return self.reply(502)
+            legacy=os.urandom(16).hex()
+            if ARCHIVE_SOCKET:archive_input(legacy,lang,msgs,None)
+            try:hand=parse_attempt(msgs,lang,legacy,None,1,legacy=True)
+            except Exception:
+                archive_event(legacy,"result",status=502)
+                return self.reply(502)
+            archive_event(legacy,"result",status=200)
             self.reply(200,hand)
         finally:slots.release()
 

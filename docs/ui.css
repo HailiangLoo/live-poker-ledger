@@ -708,7 +708,6 @@ html:lang(en) .metrics .stat small,html:lang(en) .entryTime{white-space:normal}
 .dayTotal.hasEV .dayMain>span:last-child,.dayTotal.hasEV .dayEV strong{grid-column:2;text-align:right}
 .dayTotal.hasEV .dayEV .dayLabel{color:var(--orange);font-size:12px;line-height:1.5}
 .dayTotal.hasEV .dayEst{grid-column:1/-1;justify-self:end}
-.dayBreakdown{margin-top:5px;padding-top:5px;border-top:1px solid #ffffff0d}
 .ledgerEntry{padding:10px 13px;gap:8px;line-height:1.4}
 .ledgerEntry .grow{min-width:0}
 .entryTime{width:44px;font-weight:500;font-size:13px;flex:none}
@@ -1481,7 +1480,11 @@ html:lang(en) .headerSeg button{padding:3px 7px;font-size:12px}
 .hbNtTag{display:inline-flex;align-items:center;font-size:11px;font-weight:650;padding:1.5px 5.5px;border-radius:6px;line-height:1.2;white-space:nowrap;color:#f8cb70;background:#2f2413;border:1px solid #59411d}
 :root[data-theme=light] .hbNtTag{color:#8a5100;background:#fef2d9;border-color:#e9c787}
 .hbSessionPick{margin-bottom:8px}
-.hbDetailSession{width:100%;margin:6px 0 8px;padding:7px 11px;border-radius:10px;background:var(--panel);border:1px solid var(--line);font-size:13px;color:var(--dim);text-align:left}
+.hbDetailSession{display:flex;align-items:center;width:100%;margin:6px 0 8px;border-radius:10px;background:var(--panel);border:1px solid var(--line)}
+.hbDetailSession button{font-size:13px;min-height:42px;padding:6px 9px}
+.hbDetailSession button:first-child{flex:1;min-width:0;text-align:left;gap:6px}
+.hbDetailSession button+button{flex:none;border-left:1px solid var(--line);border-radius:0}
+.hbDetailSession span{flex:none;color:var(--dim)}
 .hbDetailSession b{color:var(--accent);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hbSessOption{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:9px 11px;text-align:left;border-radius:11px;background:var(--light-control,#15202a);border:1px solid var(--line)}
 .hbSessOption[aria-pressed=true]{background:var(--light-mint,#163830);border-color:var(--accent)}
@@ -1535,13 +1538,13 @@ html:lang(en) .headerSeg button{padding:3px 7px;font-size:12px}
 .hbInlinePlay .hbTabs{margin:0}
 .hbInlinePlay .hbNow{gap:6px;flex-wrap:wrap;padding:0}
 .hbPlayMeta{gap:4px;margin-left:auto}
-.hbSeekRow{gap:8px}
+.hbSeekRow{gap:5px}
+.hbSeekRow .sub{min-height:38px;width:38px;padding:0;font-size:23px;color:var(--dim)}
 .hbSeekRow small{min-width:36px;font-variant-numeric:tabular-nums}
-.hbSeekRow input{flex:1}
-.hbPlayBar{display:grid;grid-template-columns:repeat(2,minmax(0,.78fr)) minmax(0,1.35fr) repeat(2,minmax(0,.78fr));gap:5px}
-.hbPlayBar button{min-height:40px;padding:4px 2px;font-size:15px}
-.hbPlayBar svg{width:16px;height:16px;display:block;margin:auto}
-.hbPlayBar .primary{font-size:14px}
+.hbSeekRow input{flex:1;min-width:0}
+.hbPlayBar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.hbPlayBar button{min-height:44px;padding:4px 2px;font-size:14px}
+.hbReviewTools .sub{min-height:42px;font-size:14px}
 .hbRem{margin-left:6px;font-size:11px;color:var(--light-link,#83cbff);font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
 .hbLine.activeStep{background:var(--light-mint,#16352e);border-radius:8px;padding-inline:6px;margin-inline:-6px;width:calc(100% + 12px)}
 .hbLinkedBox,.hbSessionBox{display:grid;gap:6px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}

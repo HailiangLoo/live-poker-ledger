@@ -382,15 +382,6 @@ function ledgerEntry(e){
   </div>
   <div class="right">${e.cashEstimated?`<span class="estimateTag">${T('待确认')} <span aria-hidden="true">›</span></span>`:''}${result}${fees}</div>${hb}`,'entry:'+e.id,'line ledgerEntry'+(hb?' hasHands':''))
 }
-function dayBreakdown(t){
- const parts=[];
- if(t.m)parts.push(T('牌局')+' '+signed(t.net));
- if(t.share)parts.push(T('股份')+' '+signed(t.share));
- if(t.bonus)parts.push(T('收入')+' '+signed(t.bonus));
- if(t.expense)parts.push(T('开销')+' '+signed(t.expense));
- if(t.transfer)parts.push(T('个人存取')+' '+signed(t.transfer));
- return parts.length>1?`<small class="dayBreakdown">${parts.join(' · ')}</small>`:''
-}
 function sliceDays(days,targetEntries,startIdx=0){
  const items=[];let entries=0,idx=startIdx;
  while(idx<days.length&&(entries<targetEntries||!items.length)){
@@ -405,7 +396,7 @@ function dayMarkup([d,g],all,curRange){
      <small>${t.m?sessionCount(t.m)+' · '+dur(t.mins):g.length+` ${T('笔流水')}`}</small></div>
    <div class="dayTotal${ev.used?' hasEV':''}"><span class="dayMain"><span class="dayLabel">${totalLabel}</span>${amt(t.movement)}</span>
     ${ev.used?`<small class="dayEV"><span class="dayLabel">${T('EV 总额')}</span><strong>${signed(evTotal(t.movement,ev.delta))}</strong></small>`:''}
-    ${g.some(e=>e.cashEstimated)?`<small class="dayEst">${T('含预估')}</small>`:''}</div></div>${all?dayBreakdown(t):''}</div>
+    ${g.some(e=>e.cashEstimated)?`<small class="dayEst">${T('含预估')}</small>`:''}</div></div></div>
  ${g.map(ledgerEntry).join('')}</section>`
 }
 function maybeLoadMoreLedger(){
@@ -623,7 +614,12 @@ const tagLabel=t=>defaultBasicTags.includes(t)?T(t):t;
 const fields=['tags','traits','actions','examples'];
 const playerNameKey=name=>name.trim().toLowerCase();
 const personById=id=>db.players.find(p=>p.id===id);
-const personByName=name=>db.players.find(p=>playerNameKey(p.name)===playerNameKey(name));
+// Keep imports and existing ids exact. Script-insensitive matching is for user input only.
+function personByName(name){
+ const key=nicknameKey(name),matches=db.players.filter(p=>nicknameKey(p.name)===key);
+ if(matches.length===1)return matches[0];
+ if(matches.length>1)return matches.find(p=>playerNameKey(p.name)===playerNameKey(name))
+}
 const personAt=s=>s.playerId?personById(s.playerId):null;
 const newProfile=(name='',type='reg')=>({id:uid(),name,type,tone:noTone,tags:'',traits:'',actions:'',examples:''});
 const avatar=p=>`<span class="avatar" style="--ink:${tones[p.tone]}">${esc(Array.from(p.name)[0])}</span>`;
@@ -796,9 +792,9 @@ function mergeProfiles(incoming,records,includeSetup,matches){
  }
 }
 function playerList(){
- const frag=searchText.trim().toLowerCase();
+ const frag=nicknameKey(searchText);
  if(personFilter!=='all'&&!Object.hasOwn(classes,personFilter)&&!roleById(personFilter))personFilter='all';
- const matches=db.players.filter(p=>(personFilter==='all'||roleKeyOf(p)===personFilter||p.type===personFilter)&&[p.name,roleNameOf(p),...fields.map(k=>p[k]),displayTags(p.tags),...(p.handNotes||[]).map(m=>m.body)].join(' ').toLowerCase().includes(frag));
+ const matches=db.players.filter(p=>(personFilter==='all'||roleKeyOf(p)===personFilter||p.type===personFilter)&&nicknameKey([p.name,roleNameOf(p),...fields.map(k=>p[k]),displayTags(p.tags),...(p.handNotes||[]).map(m=>m.body)].join(' ')).includes(frag));
  return matches.sort((a,b)=>a.name.localeCompare(b.name,'zh')).map(p=>{
    const n=games().filter(e=>sessionHasPlayer(e,p)).length;
    return btn(`<div class="row">${avatar(p)}<div class="grow"><b>${esc(p.name)}</b><small>${esc(roleNameOf(p))}　${T('·　同桌')} ${sessionCount(n)}</small></div><span>›</span></div>
@@ -2128,10 +2124,10 @@ function seatGroups(seats,query,existing,render,excludeId=null,swapHint=false){
  const at=new Map();
  seats.forEach((s,i)=>{if(s.playerId)at.set(s.playerId,i)});
  const order=['reg','fun',...customRoles().map(r=>r.id),'unknown','taken'];
- const groups=Object.fromEntries(order.map(k=>[k,[]])),key=playerNameKey(query);
+ const groups=Object.fromEntries(order.map(k=>[k,[]])),key=nicknameKey(query);
  for(const p of db.players){
    if(p===existing||p.id===excludeId)continue;
-   if(key&&!playerNameKey([p.name,p.tags,displayTags(p.tags),roleNameOf(p),T(classes[p.type])].join(' ')).includes(key))continue;
+   if(key&&!nicknameKey([p.name,p.tags,displayTags(p.tags),roleNameOf(p),T(classes[p.type])].join(' ')).includes(key))continue;
    const bucket=at.has(p.id)?'taken':roleKeyOf(p);
    (groups[bucket]||groups[p.type]).push(p)
  }
@@ -2781,12 +2777,12 @@ function linkPlayer(i){
  ${players.map(p=>btn(`<i style="color:${tones[p.tone]}">●</i> ${roster.has(p.id)?roster.get(p.id)+` ${T('号 ·')} `:''}${esc(p.name)}${others.includes(p.id)?` ${T('· 已关联')}`:''}`,'opponent:'+p.id,current===p.id?'accent':'',others.includes(p.id)?'disabled':'')).join('')}</div>`;
  const choices=[...aux.querySelectorAll('.rivalList button')];
  $('rivalSearch').oninput=ev=>{
-   const name=playerNameKey(ev.target.value),match=name&&personByName(name);
+   const name=nicknameKey(ev.target.value),match=name&&personByName(ev.target.value);
    $('rivalError').textContent='';
    $('rivalCreate').hidden=!name||!!match;
    choices[0].hidden=!!name;
    players.forEach((p,j)=>{
-     choices[j+1].hidden=!playerNameKey(p.name).includes(name);
+     choices[j+1].hidden=!nicknameKey(p.name).includes(name);
      choices[j+1].style.order=p===match?'-1':''
    });
    aux.scrollTop=0
@@ -3027,10 +3023,10 @@ function sessionSeatGroups(lists,seatIdx,query){
  const otherSeat=new Map();
  lists.forEach((list,j)=>{if(j!==seatIdx)for(const s of list)if(s.playerId&&!otherSeat.has(s.playerId))otherSeat.set(s.playerId,j)});
  const order=['reg','fun',...customRoles().map(r=>r.id),'unknown','taken'];
- const groups=Object.fromEntries(order.map(k=>[k,[]])),key=playerNameKey(query);
+ const groups=Object.fromEntries(order.map(k=>[k,[]])),key=nicknameKey(query);
  for(const p of db.players){
    if(onThis.has(p.id)||onThisNames.has(playerNameKey(p.name)))continue;
-   if(key&&!playerNameKey([p.name,p.tags,displayTags(p.tags),roleNameOf(p),T(classes[p.type])].join(' ')).includes(key))continue;
+   if(key&&!nicknameKey([p.name,p.tags,displayTags(p.tags),roleNameOf(p),T(classes[p.type])].join(' ')).includes(key))continue;
    const bucket=otherSeat.has(p.id)?'taken':roleKeyOf(p);
    (groups[bucket]||groups[p.type]).push(p)
  }

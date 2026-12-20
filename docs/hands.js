@@ -102,21 +102,34 @@ const HandBook=(()=>{
    const liveRow=live?btn(`<span class="hbSessMain"><b>${T('进行中的牌桌')}</b><small>${esc((live.start&&live.quick!=='later'?live.start.slice(5,10).replace('-','/')+' '+live.start.slice(11,16)+' · ':'')+nameOf(live))}</small></span>`,
      'hb:setSession:'+live.id,'hbSessOption',`aria-pressed="${hand.sessionId===live.id}"`):'';
    sheet(T('选择要关联的牌局'),`
+     ${screen==='detail'?'<small class="accent">'+T('关联变更会直接保存')+'</small>':''}
      ${list.length>6?`<input id="hbSessionSearch" type="search" placeholder="${T('搜索日期、级别或备注')}">`:''}
      ${btn(T('取消关联（独立手牌）'),'hb:setSession:','outline full',`aria-pressed="${!hand.sessionId}"`)}
      ${liveRow||rows?`<div class="poolList hbSessionList">${liveRow}${rows}</div>`:`<small class="dim">${T('还没有已记录的牌局。')}</small>`}
      <small>${T('关联后若时间不在该场区间内，将自动设为场次中段，之后仍可手动微调。')}</small>`)
  }
+ // Direct edits in detail apply just the link, never replace another draft.
+ function changeLink(fn){
+   if(screen!=='detail')return update(fn);
+   const saved=handBy(hand.id);
+   if(!saved)throw Error(T('请核对独立手牌记录'));
+   change(()=>{
+     fn(saved);
+     if(db.pokerDraft?.id===saved.id)fn(db.pokerDraft)
+   });
+   hand=saved;render()
+ }
  function setSession(id){
+   if((hand.sessionId||'')===(id||'')){modal.close();return}
    if(!id){
-     update(h=>{delete h.sessionId});
+     changeLink(h=>{delete h.sessionId});
      modal.close();toast(T('已取消关联牌局'));return
    }
    const live=draft()?.id===id?draft():null;
    const ev=sessionBy(id)||live;
    if(!ev)return;
    let synced=false;
-   update(h=>{
+   changeLink(h=>{
      h.sessionId=ev.id;
      if(!live&&ev.start){
        const t=ms(h.at),s0=ms(ev.start),s1=ev.end?ms(ev.end):s0;
@@ -176,7 +189,7 @@ const HandBook=(()=>{
    return setupStep==='seats'?'seats':hand.button==null?'btn':(hand.pendingHero||meIndex(hand.seats)<0)?'me':'action'
  }
  const hints={people:'点座位选人、填总码量',btn:'点座位放 BTN，可选空位',me:'点你坐的位置',fill:'点座位切换空位和有人',seats:'点座位调整空位'};
- function start(h){
+ function start(h,review=false){
    Usage.begin('editor');
    hand=clone(h||db.pokerDraft||fresh());
    selectedStake=hand.stake;
@@ -184,7 +197,9 @@ const HandBook=(()=>{
    const existing=handBy(hand.id)||hand.lines.some(row=>row.length);
    setupStep=existing?'':!known?(presets[selectedStake]?'blinds':'stake'):nextSetup(hand);
    street=Math.max(0,stages.indexOf(hand.board.length),...hand.lines.map((a,i)=>a.length?i:0));
-   actor=null;tool=tableTool();enter('editor')
+   actor=null;tool=tableTool();
+   if(review){initReplay(hand);enter('review')}
+   else{stop();replay=null;enter('editor')}
  }
  function show(h){hand=h;initReplay(h,true);enter('detail')}
  function hasUnsavedEdit(){
@@ -218,7 +233,7 @@ const HandBook=(()=>{
      Usage.finish('editor','left');
      show(handBy(hand.id));return
    }
-   if(screen==='editor')Usage.finish('editor',db.pokerDraft?'drafted':'left');
+   if(screen==='editor'||screen==='review')Usage.finish('editor',db.pokerDraft?'drafted':'left');
    if(origin.startsWith('session:')){
      const sid=origin.slice(8);origin='library';
      if(draft()?.id===sid)return go('table');
@@ -226,7 +241,7 @@ const HandBook=(()=>{
      go('list');if(ev)detail(ev);return
    }
    if(screen==='detail')library();
-   else if(screen==='editor'&&origin==='library')library();
+   else if((screen==='editor'||screen==='review')&&origin==='library')library();
    else go('table')
  }
  function syncAnte(h){
@@ -400,7 +415,7 @@ const HandBook=(()=>{
    H.calculate(pairs.map(([,c])=>({cards:c})),board,10000).then(r=>{
      eqPending.delete(key);
      eqCache.set(key,r.results.map(x=>x.eq));
-     if(page==='notebook'&&(screen==='detail'||screen==='replay')&&hand?.id===handId&&!modal.open&&!decision.open&&!aux.open){
+     if(page==='notebook'&&['detail','replay','review'].includes(screen)&&hand?.id===handId&&!modal.open&&!decision.open&&!aux.open){
        const top=root.scrollTop;render();root.scrollTo(0,top)
      }
    }).catch(()=>{eqPending.delete(key)})
@@ -753,11 +768,11 @@ const HandBook=(()=>{
      return [st?s:'PF',board?'['+board+']':'',notation(h,st)].filter(Boolean).join('  ')
    }).filter(Boolean).join('\n')
  }
- function caption(h,inlinePlay=false){
+ function caption(h){
    const text=shortLines(h);
-   if(!text)return !inlinePlay&&h.seats.some(s=>s.cards.length)?`<div class="hbShort">${btn('▶ '+T('回放'),'hb:replay','hbLaunch smallbtn')}</div>`:'';
+   if(!text)return h.seats.some(s=>s.cards.length)?`<div class="hbShort">${btn('▶ '+T('回放'),'hb:replay','hbLaunch smallbtn')}</div>`:'';
    return `<div class="hbShort"><div class="spread"><strong>${T('行动简写')}</strong>
-     <div class="row">${inlinePlay?'':btn(T('行动线图'),'hb:diagram','sub accent small')}${btn(T('复制'),'hb:copy','sub small')}${inlinePlay?'':btn('▶ '+T('回放'),'hb:replay','hbLaunch smallbtn')}</div></div>
+     <div class="row">${btn(T('行动线图'),'hb:diagram','sub accent small')}${btn(T('复制'),'hb:copy','sub small')}${btn('▶ '+T('回放'),'hb:replay','hbLaunch smallbtn')}</div></div>
      <div class="hbText" id="hbText" dir="ltr">${esc(text)}</div></div>`
  }
  // The image is a projection of the actual replay. Never include player names,
@@ -845,10 +860,12 @@ const HandBook=(()=>{
    const link=document.createElement('a');link.download=name;link.href=url;link.click()
  }
  async function copyText(){
-   const el=$('hbText');
-   if(!el)return;
-   try{await navigator.clipboard.writeText(el.textContent)}
+   const text=shortLines(hand);
+   if(!text)return;
+   try{await navigator.clipboard.writeText(text)}
    catch{
+     if(!$('hbText'))sheet(T('行动简写'),`<div class="hbText" id="hbText" dir="ltr">${esc(text)}</div>`);
+     const el=$('hbText');
      const r=document.createRange(),s=window.getSelection();
      r.selectNodeContents(el);s.removeAllRanges();s.addRange(r);
      if(!document.execCommand('copy'))return toast(T('已选中简写，可长按复制'));
@@ -890,10 +907,10 @@ const HandBook=(()=>{
    stop();
    if(r.index>=r.frames.length-1)r.index=0;
    function advance(){
-     if(replay!==r||(screen!=='replay'&&screen!=='detail'))return;
-     const f=r.frames[r.index],a=hand.lines[f.st][f.n-1];
-     const ms=(f.n?a?.auto?520:1300:1000)/r.speed;
-     r.tick=f.end?null:setTimeout(()=>{r.index++;advance()},ms);
+     if(replay!==r||page!=='notebook'||!['replay','detail','review'].includes(screen))return;
+     const f=r.frames[r.index];
+     const ms=(f.n?1300:1000)/r.speed;
+     r.tick=f.end?null:setTimeout(()=>{r.index=actionIndex(1);advance()},ms);
      render()
    }
    advance()
@@ -902,15 +919,15 @@ const HandBook=(()=>{
    stop();
    replay.index=Math.min(replay.frames.length-1,Math.max(n,0));render()
  }
- function nextNonFold(){
-   if(!replay)return;
-   stop();
+ // Never remove actions from the hand. The slider and fine steps still
+ // reach every frame, including folds skipped by normal playback.
+ function actionIndex(direction){
    const {frames,index}=replay;
-   for(let k=index+1;k<frames.length;k++){
-     const f=frames[k],a=f.n?hand.lines[f.st][f.n-1]:null;
-     if(f.end||!a||a.move!=='Fold'){replay.index=k;render();return}
+   for(let k=index+direction;k>=0&&k<frames.length;k+=direction){
+     const f=frames[k];
+     if(f.end||f.st!==0||!f.n||hand.lines[0][f.n-1].move!=='Fold')return k
    }
-   replay.index=frames.length-1;render()
+   return index
  }
  function frameSnap(h,f){
    return {...h,pots:h.pots.map((n,i)=>i<=f.st?n:null),board:h.board.slice(0,stages[f.st]),lines:h.lines.map((rows,i)=>i<f.st?rows:i===f.st?rows.slice(0,f.n):[])}
@@ -1445,12 +1462,15 @@ const HandBook=(()=>{
      <div class="spread"><small>${esc(h.at.replace('T',' '))}</small><small>${h.lines.flat().length} ${T('步行动')} ›</small></div>
      ${players.length||h.note?`<span class="hbExcerpt">${esc([...players,h.note].filter(Boolean).join(' · '))}</span>`:''}`
  }
- function reviewBody(h){
+ function reviewBody(h,compact=false){
    const seats=h.seats.map((s,i)=>{
      if(!TS.inPlay(s)||!(s.cards.length||player(s)||s.stack!=null||i===meIndex(h.seats)))return '';
      return `<div class="hbReadSeat"><span>${esc(cleanLabel(h,i))}</span><small>${s.stack===null?'':fmt(s.stack)+' '+T('码')}</small><span class="row">${faces(s.cards,s.cards.length)}</span></div>`
    }).join('');
-   return `<div class="hbReviewSeats">${seats}</div>${timeline(h)}${h.note?`<p class="hbNoteText">${esc(h.note)}</p>`:''}`
+   const controls=compact&&shortLines(h)?`<div class="spread hbReviewTools">
+     ${btn(T('逐步明细')+(replay.steps?' ⌃':' ⌄'),'hb:steps','sub',`aria-expanded="${!!replay.steps}"`)}
+     ${btn(T('复制简写'),'hb:copy','sub accent')}</div>`:'';
+   return `<div class="hbReviewSeats">${seats}</div>${controls}${!compact||replay.steps?timeline(h):''}${h.note?`<p class="hbNoteText">${esc(h.note)}</p>`:''}`
  }
  function cardKey(arr){return arr.slice().sort((a,b)=>a-b).join(',')}
  function allInExtract(h){
@@ -1572,7 +1592,7 @@ const HandBook=(()=>{
      }catch{return false}
    })
  }
- function detailView(h){
+ function playbackTable(h){
    if(!replay||replay.id!==h.id)initReplay(h,true);
    const {frames,index,tick,speed,reveal}=replay;
    const f=frames[index],st=f.st,end=!!f.end,me=meIndex(h.seats);
@@ -1581,20 +1601,9 @@ const HandBook=(()=>{
    const step=a?`<b data-move="${a.move}">${a.move}${a.amount!=null?' '+fmt(a.amount):''}</b>`:`<b class="accent">${end?'✓':streets[st]}</b>`;
    const hasOppCards=h.seats.some((s,i)=>i!==me&&s.cards.length);
    const hasSteps=frames.length>1;
-   const linkedEv=sessionBy(h.sessionId);
-   const linked=linkedEv||(draft()?.id===h.sessionId?draft():null);
-   const alreadyEV=linked?.hands?.some(r=>r.sourceHandId===h.id),ext=alreadyEV?null:allInExtract(h);
    const rsNow=roundState(snap,st),showCards=i=>snap.seats[i].type==='me'||replay?.reveal||end;
    const tableEq=equityFor(snap,st,rsNow.live,showCards);
-   return `<div class="shell notebook">
-    <header class="hbHead">${btn('‹ '+T(origin.startsWith('session:')?'返回牌局':'手牌历史'),'hb:back','sub')}<h2>${T('手牌详情')}</h2>${btn(T('编辑'),'hb:edit','sub accent')}</header>
-    <main><div class="spread wrap"><small>${esc(h.at.replace('T',' '))}</small><b class="blue">${esc(levelText(h))}</b></div>
-    ${estimatedHand(h)?`<small class="gold">${T('含推算，胜率和输赢仅供参考')}</small>`:''}
-    ${topChart(h)}
-    ${linkedEv?btn(`<span>${T('关联牌局')}</span><b>${esc(sessionCaption(linkedEv))} ›</b>`,'hb:openSession:'+linkedEv.id,'hbDetailSession spread'):''}
-    ${h.sessionId&&!linked?btn(T('原牌局未找到，重新关联')+' ›','hb:relink','outline gold full'):''}
-    ${alreadyEV?`<div class="hbRunLinked">✓ ${T('已记入本场跑马')}</div>`:ext?btn(T('转为本场跑马')+' ›','hb:toRunout','hbConvertBtn full'):''}
-    ${tableView(snap,false,{st,seat:a?.seat,end})}
+   return `${tableView(snap,false,{st,seat:a?.seat,end})}
     ${tableEq?.unknownCount?`<small class="hbTableEqNote">${T('当前胜率仅计明牌玩家 · 未含 {0} 位未知底牌',tableEq.unknownCount)}</small>`:''}
     ${hasSteps?`<div class="hbInlinePlay">
      <div class="seg hbTabs">${streets.map((s,i)=>{
@@ -1602,17 +1611,49 @@ const HandBook=(()=>{
        return btn(s,'hb:jump:'+j,i===st?'on':'',j<0?'disabled':'')
      }).join('')}</div>
      <div class="spread hbNow"><strong>${esc(now)}</strong>${step}<div class="row hbPlayMeta">${hasOppCards&&!end?btn(T(reveal?'隐藏对手牌':'看对手牌'),'hb:reveal','sub accent small'):''}${btn(speed+'×','hb:speed','sub small')}</div></div>
-     <div class="row hbSeekRow"><small>${index+1}/${frames.length}</small><input type="range" aria-label="${T('回放进度')}" id="hbSeek" min="0" max="${frames.length-1}" value="${index}"></div>
-     <div class="hbPlayBar">
-      ${btn('<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="4.5" y="5.5" width="2.5" height="13" rx="1"/><path d="M19 6.5 9.5 12l9.5 5.5z"/></svg>','hb:jump:0','outline',`aria-label="${T('回到开头')}" title="${T('回到开头')}" ${index?'':'disabled'}`)}
-      ${btn('‹','hb:step:-1','outline',`aria-label="${T('上一步')}" title="${T('上一步')}" ${index?'':'disabled'}`)}
-      ${btn(tick?'Ⅱ '+T('暂停'):end?'↻ '+T('重播'):'▶ '+T('播放'),'hb:play','primary')}
-      ${btn('›','hb:step:1','outline',`aria-label="${T('下一步')}" title="${T('下一步')}" ${end?'disabled':''}`)}
-      ${btn('<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 6.5 14.5 12 5 17.5z"/><rect x="17" y="5.5" width="2.5" height="13" rx="1"/></svg>','hb:nextAct','outline',`aria-label="${T('下一非 Fold')}" title="${T('下一非 Fold')}" ${end?'disabled':''}`)}
+     <div class="row hbSeekRow">
+      ${btn('‹','hb:step:-1','sub',`aria-label="${T('上一步')}" title="${T('上一步')}" ${index?'':'disabled'}`)}
+      <small>${index+1}/${frames.length}</small><input type="range" aria-label="${T('回放进度')}" id="hbSeek" min="0" max="${frames.length-1}" value="${index}">
+      ${btn('›','hb:step:1','sub',`aria-label="${T('下一步')}" title="${T('下一步')}" ${end?'disabled':''}`)}
      </div>
-    </div>`:''}
-    ${caption(h,true)}
-    ${reviewBody(h)}
+     <div class="hbPlayBar">
+      ${btn('‹ '+T('上一动作'),'hb:prevAct','outline',index?'':'disabled')}
+      ${btn(tick?'Ⅱ '+T('暂停'):end?'↻ '+T('重播'):'▶ '+T('播放'),'hb:play','primary')}
+      ${btn(T('下一动作')+' ›','hb:nextAct','outline',end?'disabled':'')}
+     </div>
+    </div>`:''}`
+ }
+ function reviewDraft(h){
+   return `<div class="shell notebook hbDraftReview">
+    <header class="hbHead">${btn('‹ '+T('返回'),'hb:back','sub')}<h2>${T('核对手牌')}</h2>${btn(T('编辑'),'hb:correct','sub accent')}</header>
+    <main>
+     <div class="spread hbInfo"><b class="blue">${esc(levelText(h))}</b><small>${T(estimatedHand(h)?'含推算':'已存草稿')}</small></div>
+     ${playbackTable(h)}
+     ${profileSeat(h)}
+     ${topChart(h)}
+     ${h.note?`<p class="hbNoteText">${esc(h.note)}</p>`:''}
+     ${btn(T('放弃草稿'),'hb:discard','sub neg small')}
+    </main>
+    <div class="hbBottom"><small id="hbState">${T('已存草稿')}</small>${btn(T('保存手牌'),'hb:save','primary')}</div>
+   </div>`
+ }
+ function detailView(h){
+   const linkedEv=sessionBy(h.sessionId);
+   const linked=linkedEv||(draft()?.id===h.sessionId?draft():null);
+   const alreadyEV=linked?.hands?.some(r=>r.sourceHandId===h.id),ext=alreadyEV?null:allInExtract(h);
+   return `<div class="shell notebook">
+    <header class="hbHead">${btn('‹ '+T(origin.startsWith('session:')?'返回牌局':'手牌历史'),'hb:back','sub')}<h2>${T('手牌详情')}</h2>${btn(T('编辑'),'hb:edit','sub accent')}</header>
+    <main><div class="spread wrap"><small>${esc(h.at.replace('T',' '))}</small><b class="blue">${esc(levelText(h))}</b></div>
+    ${estimatedHand(h)?`<small class="gold">${T('含推算，胜率和输赢仅供参考')}</small>`:''}
+    ${topChart(h)}
+    <div class="hbDetailSession">
+     ${linkedEv?btn(`<span>${T('关联牌局')}</span><b>${esc(sessionCaption(linkedEv))} ›</b>`,'hb:openSession:'+linkedEv.id,'spread sub')+
+       btn(T('编辑关联'),'hb:pickSession','sub accent'):
+       btn(`<span>${T('关联牌局')}</span><b>${T(linked?'进行中的牌桌':h.sessionId?'原牌局未找到，重新关联':'未关联（独立手牌）')} ›</b>`,'hb:pickSession','spread sub accent')}
+    </div>
+    ${alreadyEV?`<div class="hbRunLinked">✓ ${T('已记入本场跑马')}</div>`:ext?btn(T('转为本场跑马')+' ›','hb:toRunout','hbConvertBtn full'):''}
+    ${playbackTable(h)}
+    ${reviewBody(h,true)}
     <div class="hbEnd">${btn(T('沿用阵容再记一手'),'hb:repeat','outline accent full') }${btn(T('删除手牌'),'hb:delete','sub neg full')}</div></main></div>`
  }
  const ordered=()=>books().slice().sort((a,b)=>b.at.localeCompare(a.at)||b.id.localeCompare(a.id));
@@ -1692,7 +1733,7 @@ const HandBook=(()=>{
        if(db.pokerDraft||!validRecord(h))throw Error(T('请核对独立手牌记录'));
        if(h.sessionId&&!sessionBy(h.sessionId)&&draft()?.id!==h.sessionId)throw Error(T('未找到原牌局'));
        change(()=>{db.pokerDraft=h});
-       start(h)
+       start(h,true)
      }},recovery)
  }
  const seatKey=s=>s.type==='me'?'me':s.playerId?'id-'+s.playerId:s.name?'nick-'+playerNameKey(s.name):'';
@@ -1721,7 +1762,7 @@ const HandBook=(()=>{
    }
  }
  function matching(f){
-   const needle=query.trim().toLowerCase(),[from,to]=period(f.date||'all');
+   const needle=nicknameKey(query),[from,to]=period(f.date||'all');
    return ordered().filter(h=>{
      if(from&&(handDate(h)<from||handDate(h)>to))return false;
      if(f.level&&f.level!==levelText(h))return false;
@@ -1730,8 +1771,8 @@ const HandBook=(()=>{
      if(f.street!=null&&!hasStreet(h,+f.street))return false;
      if(f.move&&!h.lines.some((rows,st)=>(f.street==null||+f.street===st)&&
         rows.some(a=>a.move===f.move&&(!f.player||seatKey(h.seats[a.seat])===f.player))))return false;
-     return !needle||[h.at,h.note,levelText(h),...h.seats.flatMap((s,i)=>[player(s),position(h,i),H.describe(s.cards)]),
-       H.describe(h.board),shortLines(h),...h.lines.flat().map(a=>a.move)].join(' ').toLowerCase().includes(needle)
+     return !needle||nicknameKey([h.at,h.note,levelText(h),...h.seats.flatMap((s,i)=>[player(s),position(h,i),H.describe(s.cards)]),
+       H.describe(h.board),shortLines(h),...h.lines.flat().map(a=>a.move)].join(' ')).includes(needle)
    })
  }
  function tally(){
@@ -1973,7 +2014,7 @@ const HandBook=(()=>{
    if(el.id==='hbNote'){
      try{update(h=>h.note=el.value,false)}catch(e){toast(e.message)}
    }
-   if(el.id==='hbFind')for(const b of modal.querySelectorAll('[data-field="player"]'))b.hidden=b.dataset.index!=='-1'&&!b.textContent.toLowerCase().includes(el.value.toLowerCase().trim());
+   if(el.id==='hbFind')for(const b of modal.querySelectorAll('[data-field="player"]'))b.hidden=b.dataset.index!=='-1'&&!nicknameKey(b.textContent).includes(nicknameKey(el.value));
    if(el.id==='hbSessionSearch'){
      const needle=el.value.toLowerCase().trim();
      for(const b of modal.querySelectorAll('.hbSessOption'))b.hidden=!!(needle&&!b.textContent.toLowerCase().includes(needle))
@@ -1982,13 +2023,13 @@ const HandBook=(()=>{
    if(el.id==='hbName')filterNames()
  }
  function filterNames(){
-   const raw=$('hbName').value.trim(),key=raw.toLowerCase();
+   const raw=$('hbName').value.trim(),key=nicknameKey(raw);
    const box=$('hbNames');
    if(box&&seatEdit){
      const curId=hand.seats[seatEdit.i]?.playerId;
      const html=seatGroups(hand.seats,raw,null,(p,content,attrs,pos)=>{
        const otherSeat=pos!=null&&pos!==seatEdit.i;
-       return btn(content,'hb:person:'+p.id,'seatPick',`${attrs} aria-pressed="${p.name.toLowerCase()===key}"${otherSeat?' disabled':''}`)
+       return btn(content,'hb:person:'+p.id,'seatPick',`${attrs} aria-pressed="${nicknameKey(p.name)===key}"${otherSeat?' disabled':''}`)
      },null,false);
      box.innerHTML=html;box.hidden=!html
    }
@@ -2013,6 +2054,7 @@ const HandBook=(()=>{
    return added
  }
  function save(returnTo=null){
+   stop();
    if(setupStep){render();root.scrollTo(0,0);return toast(setupPrompt())}
    if(hand.button==null){tool='btn';actor=null;render();root.scrollTo(0,0);return toast(T('点座位放 BTN'))}
    if(hand.pendingHero||meIndex(hand.seats)<0){tool='me';actor=null;render();root.scrollTo(0,0);return toast(T('点你坐的位置'))}
@@ -2046,7 +2088,7 @@ const HandBook=(()=>{
    switch(k){
     case 'diagram':{
       stop();
-      if(screen==='detail')render();
+      if(screen==='detail'||screen==='review')render();
       sheet(T('行动线图'),`<div id="hbImage"></div><div class="row">${hand.bb?btn('BB','hb:units','outline','id="hbUnits"'):''}${btn(T('保存图片'),'hb:png','primary full')}</div>`);
       $('hbImage').append(diagram(hand));
       break
@@ -2057,14 +2099,16 @@ const HandBook=(()=>{
       break
     }
     case 'png':return saveDiagram();
-    case 'copy':await copyText();break;
+    case 'copy':stop();if(screen==='detail')render();await copyText();break;
+    case 'steps':replay.steps=!replay.steps;render();break;
+    case 'correct':stop();replay=null;enter('editor');break;
     case 'replay':beginReplay();break;
     case 'play':if(replay.tick){stop();render()}else play();break;
     case 'speed':replay.speed=replay.speed===1?2:replay.speed===2?0.5:1;if(replay.tick)play();else render();break;
     case 'reveal':replay.reveal=!replay.reveal;render();break;
     case 'step':seek(replay.index+i);break;
     case 'jump':seek(i);break;
-    case 'nextAct':nextNonFold();break;
+    case 'prevAct':case 'nextAct':seek(actionIndex(k==='prevAct'?-1:1));break;
     case 'openFromModal':{
      await closeSheet();if(modal.open)return;
      origin='library';const h=handBy(v);if(h)show(h);break
@@ -2140,7 +2184,7 @@ const HandBook=(()=>{
     case 'unfilter':
       if(v==='all')clearList();else{delete filters[v];handsShown=HAND_BATCH;listScroll=0}render();break;
     case 'more':handsShown+=HAND_BATCH;maybeLoadMore();break;
-    case 'edit':case 'repeat':case 'relink':
+    case 'edit':case 'repeat':
      if(db.pokerDraft&&(k==='repeat'||db.pokerDraft.id!==hand.id)){
        if(await ask(T('已有手牌草稿'),T('先处理现有草稿，再编辑其他手牌。'),T('继续草稿'))){origin='library';start()}
        break
@@ -2148,7 +2192,6 @@ const HandBook=(()=>{
      if(!origin.startsWith('session:'))origin='library';
      if(k==='repeat'){chooseInput(null,true);break}
      start(db.pokerDraft||hand);
-     if(k==='relink')openSessionPicker();
      break;
     case 'discard':{
      const savedHand=page!=='players'&&hand?handBy(hand.id):null;
@@ -2239,11 +2282,11 @@ const HandBook=(()=>{
     case 'pot':openPot(v==null?street:i);break;
     case 'potDone':update(h=>h.pots[i]=num('hbPotValue'));modal.close();break;
     case 'date':pickTime(T('记录时间'),hand.at,value=>update(h=>h.at=value));break;
-    case 'pickSession':openSessionPicker();break;
+    case 'pickSession':stop();if(screen==='detail')render();openSessionPicker();break;
     case 'setSession':setSession(v);break;
     case 'openSession':{
      const ev=sessionBy(v);
-     if(ev){stop();go('list');detail(ev)}
+     if(ev){stop();render();detail(ev)}
      break
     }
     case 'toRunout':{
@@ -2264,5 +2307,5 @@ const HandBook=(()=>{
    return btn(T(db.pokerDraft?(history?'继续草稿':'继续手牌草稿'):(history?'＋ 记一手':'＋ 记手牌')),'hb:start',cls)
  }
  return {entry,playerPage,linked,forSession,sessionRow,startForSession,pickPlayer,syncPlayer,maybeLoadMore,rememberScroll:t=>{listScroll=t},scrollTop:()=>listScroll,inputEvent,handle,back,validate,merge,incoming,counts,reset,showPlayers,setTab,isHistory:()=>history,
-   screen:()=>screen,view:()=>screen==='editor'?editor(hand):screen==='replay'?replayView(hand):detailView(hand)}
+   screen:()=>screen,view:()=>screen==='editor'?editor(hand):screen==='replay'?replayView(hand):screen==='review'?reviewDraft(hand):detailView(hand)}
 })();

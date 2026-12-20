@@ -12,13 +12,13 @@ const HandText=(()=>{
    L('在线解析暂时不可用，原文已保留。','線上解析暫時無法使用，原文已保留。','Online parsing unavailable. Text retained.');
  // Send only nicknames already present in this hand. No ids or profiles.
  function mentions(messages){
-   const text=messages.filter(m=>typeof m==='string').join('\n'),result=[];
+   const text=messages.filter(m=>typeof m==='string').join('\n').trim(),result=[],folded=nicknameKey(text);
    for(const {name} of db.players){
-     const key=name.trim();
+     const key=nicknameKey(name);
      if(key.length<2||key.length>32||/^(?:UTG(?:\+\d)?|HJ|LJ|CO|SB|BTN|BB|Hero|All.in|Call|Raise|Fold|Check|Bet|大盲|小盲|本人|玩家|\d+)$/i.test(key))continue;
      const token=key.replace(/[.*+?^$(){}|[\]\\]/g,'\\$&');
-     const hit=text.match(new RegExp('(?:^|[^a-z0-9])('+token+')(?=$|[^a-z0-9])','i'));
-     if(hit)result.push(hit[1])
+     const hit=folded.match(new RegExp('(?:^|[^a-z0-9])('+token+')(?=$|[^a-z0-9])','i'));
+     if(hit)result.push(text.slice(hit.index+hit[0].length-hit[1].length,hit.index+hit[0].length))
    }
    return [...new Set(result)].sort((a,b)=>b.length-a.length).filter((s,i,all)=>!all.slice(0,i).some(long=>long.includes(s))).slice(0,10)
  }
@@ -352,7 +352,7 @@ const HandText=(()=>{
    };
    // Explicit names win over the inherited lineup. Remove only inherited
    // identities first, so a swap works in either order without losing cards.
-   const named=new Set(d.players.filter(p=>p.name.trim()&&index(p.position)!==me).map(p=>playerNameKey(p.name)));
+   const named=new Set(d.players.filter(p=>p.name.trim()&&index(p.position)!==me).map(p=>playerNameKey(personByName(p.name)?.name||p.name)));
    for(const [i,s] of h.seats.entries()){
      if(i!==me&&s.name&&named.has(playerNameKey(s.name)))h.seats[i]=ctx.unnamed()
    }
@@ -363,7 +363,7 @@ const HandText=(()=>{
      used.add(i);
      if(name&&i!==me){
        const existing=personByName(name);
-       Object.assign(s,{name,type:existing?.type||'unknown'});delete s.anonymous;delete s.playerId;
+       Object.assign(s,{name:existing?.name||name,type:existing?.type||'unknown'});delete s.anonymous;delete s.playerId;
        if(existing)s.playerId=existing.id
      }
      s.stack=chips(p.stack.replace(/^[~≈]\s*/,''),h.bb);
@@ -491,7 +491,7 @@ const HandText=(()=>{
     <div id="htHistory"></div><div id="htResult"></div>
     <div id="htIntro">${endpoint()?hints():`<small>${L('用位置和行动简写就能记。没参与的座位可以跳过。','用位置和行動簡寫就能記。沒參與的座位可以跳過。','Use positions and actions. Skip uninvolved seats.')}</small>
     ${btn(esc(example()),'ht:example','htSample')}`}</div>
-    ${endpoint()?`<small>${L('仅发送本手、桌况和提到的昵称，建议用代称。','僅傳送本手、桌況和提到的暱稱，建議用代稱。','Only this hand, table settings and mentioned names are sent. Use aliases.')}</small>
+    ${endpoint()?`<small>${L('本手对话、桌况与模型回复会留在服务器供人工复核，请用代称。','本手對話、桌況與模型回覆會保留在伺服器供人工複核，請用代稱。','This hand, table context and model replies are kept on the server for manual review. Use aliases.')}</small>
     <small class="accent">${L('整理通常需要几十秒。显示「已接收」后就能切到后台。','整理通常需要幾十秒。顯示「已接收」後就能切到背景。','Usually takes tens of seconds. Switch apps once you see “Received”.')}</small>`:''}
     <div class="htCompose"><textarea rows="3" id="htInput" maxlength="6000" placeholder="${L('描述这手牌或补充细节…','描述這手牌或補充細節…','Describe a hand or add details…')}"></textarea>
     ${btn(L('发送','傳送','Send'),'ht:send','primary','id="htSend"')}</div>
@@ -521,6 +521,37 @@ const HandText=(()=>{
      return send(recovery)
    }
  }
+ // If transcription dropped a literal seat assignment, use only a unique
+ // local match. Never assign the only name just because it was mentioned.
+ function linkNames(d){
+   const messages=ctx.messages.slice(-1),text=nicknameKey(messages.join(''));
+   const seats={大盲:'BB',大忙:'BB',大芒:'BB',小盲:'SB',小忙:'SB',按钮:'BTN',庄位:'BTN'};
+   const assigned=new Map(),seen=new Set();
+   for(const p of d.players){
+     if(!p.name)continue;
+     if(cleanPos(p.position)===d.hero){p.name='';continue}
+     p.name=personByName(p.name)?.name||p.name;
+     seen.add(nicknameKey(p.name))
+   }
+   for(const raw of mentions(messages)){
+     const match=personByName(raw);
+     if(!match||seen.has(nicknameKey(raw)))continue;
+     const label=nicknameKey(raw).replace(/[.*+?^$(){}|[\]\\]/g,'\\$&');
+     const seat='(大盲|大忙|大芒|小盲|小忙|按钮|庄位|bb|sb|btn|co|hj|lj|utg(?:\\+[1-4])?)';
+     const re=new RegExp('(?:^|[^a-z0-9])'+seat+'\\s*(?:位)?(?:是|叫|为|[:：])\\s*'+label+'(?=$|[，,。;；、\\s]|跟|过|弃|加|打|推|盖|他|也|然后)','g');
+     for(const m of text.matchAll(re)){
+       const pos=seats[m[1]]||cleanPos(m[1]);
+       if(!assigned.has(pos))assigned.set(pos,new Set());
+       assigned.get(pos).add(match)
+     }
+   }
+   for(const [pos,options] of assigned){
+     if(pos===d.hero||options.size!==1)continue;
+     const [match]=options,p=d.players.find(x=>cleanPos(x.position)===pos);
+     if(!p||p.name||[...assigned.values()].filter(group=>group.has(match)).length!==1)continue;
+     p.name=match.name
+   }
+ }
  function display(d){
    const seed=ctx.seed;
    // Optional details must not block a hand that can already be replayed.
@@ -546,6 +577,7 @@ const HandText=(()=>{
      if(!d.players.some(p=>same(p.position)===same(a.position)))d.players.push({position:a.position,name:'',stack:'',cards:''})
    }
    if(!d.hero&&seed.button!=null&&meIndex(seed.seats)>=0)d.hero=ctx.position(seed,meIndex(seed.seats));
+   linkNames(d);
    if(!d.bb&&!d.sb&&seed.bb){
      d.bb=seed.bb;d.sb=seed.sb;d.onlyBB=seed.sb===0;
      if(d.ante<0){
@@ -587,7 +619,7 @@ const HandText=(()=>{
     ${d.players.map((p,i)=>`<b>${esc(p.position)}</b>${['name','stack','cards'].map((k,j)=>`<input id="ht${k}${i}" aria-label="${esc(p.position)} ${[T('昵称'),T('总码量'),T('底牌')][j]}" placeholder="—" value="${esc(p[k].trim())}">`).join('')}`).join('')}</div>`:''}
    <label>${T('备注')}<textarea id="htNote" rows="2">${esc(d.note)}</textarea></label>
    <div id="htPreview" aria-live="polite"></div>
-   ${btn(L('核对并打开牌桌','核對並打開牌桌','Review on table'),'ht:use','primary full','id="htUse"')}
+   ${btn(L('回放核对','回放核對','Review replay'),'ht:use','primary full','id="htUse"')}
    ${btn(L('修改原文','修改原文','Revise text'),'ht:revise','sub smallbtn')}`;
    preview();
    $('htInput').blur();
@@ -638,7 +670,7 @@ const HandText=(()=>{
      const {h,assumptions}=build(check(d));
      box.innerHTML=`<div class="spread"><b>${T('行动简写')}</b>${btn(T('行动线图'),'ht:diagram','accent sub smallbtn')}</div><div class="hbText">${esc(ctx.shortLines(h))}</div>
       ${assumptions.length?`<div class="htEstimates"><b>${estimate()}</b>${assumptions.map(t=>`<div>${esc(t)}</div>`).join('')}</div>`:''}<div id="htImage"></div>`;
-     $('htUse').textContent=assumptions.length?L('接受推算并核对牌桌','接受推算並核對牌桌','Accept estimates and review'):L('核对并打开牌桌','核對並打開牌桌','Review on table');
+     $('htUse').textContent=assumptions.length?L('接受推算并核对牌桌','接受推算並核對牌桌','Accept estimates and review'):L('回放核对','回放核對','Review replay');
      if(d.questions.length){
        box.innerHTML+=`<small>${L('请先回答上面的问题，记不清的可选「帮我估」。','請先回答上面的問題，記不清的可選「幫我估」。','Send the answers above, or choose Estimate.')}</small>`
      }
