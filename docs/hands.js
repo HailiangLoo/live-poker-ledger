@@ -176,6 +176,9 @@ const HandBook=(()=>{
      pendingCount:true,pendingHero:true}
  }
  let hand,screen='editor',tool='action',street=0,actor=null,seatEdit,actionEdit;
+ // The v2 format reserves auto:true for folds. Keep check batches only
+ // during editing so Undo reverses one tap without merging manual checks.
+ let checkBatches=[];
  function enter(next){
    screen=next;
    go('notebook')
@@ -191,6 +194,7 @@ const HandBook=(()=>{
  const hints={people:'点座位选人、填总码量',btn:'点座位放 BTN，可选空位',me:'点你坐的位置',fill:'点座位切换空位和有人',seats:'点座位调整空位'};
  function start(h,review=false){
    Usage.begin('editor');
+   checkBatches=[];
    hand=clone(h||db.pokerDraft||fresh());
    selectedStake=hand.stake;
    const known=[hand.sb,hand.bb,hand.level,hand.ante].some(n=>n!=null);
@@ -459,6 +463,7 @@ const HandBook=(()=>{
    const hasWagers=paid.some(n=>n>0);
    const potLabel=`<span>${T(hasWagers?'总底池':'底池')}</span> <b>${amount(total)}</b>`;
    const rsNow=!editing?roundState(h,st):null;
+   const preview=editing?skipped(h,st,actor):[];
    const showCards=i=>h.seats[i].type==='me'||replay?.reveal||frame?.end;
    const eqInfo=!editing?equityFor(h,st,rsNow.live,frame?showCards:null):null;
    return `<div class="felt hbTable">
@@ -475,7 +480,7 @@ const HandBook=(()=>{
       const tag=deal?.sb===i&&i===h.button?'BTN/SB':pos;
       const choosing=editing&&h.pendingHero&&tool==='me'&&s.type==='me';
       const txt=active?s.type==='me'&&!choosing?T('本人'):player(s)||T('有人'):T('空位');
-      const last=seatMove(h,st,i,editing?actor:null)||
+      const last=preview.find(a=>a.seat===i)||seatMove(h,st,i)||
         (paid[i]>0?{move:deal?.sb===i?'SB':'BB',amount:paid[i]}:null);
       const folded=last?.move==='Fold';
       const cards=seatCards(h,s,i,folded,editing,frame);
@@ -611,8 +616,7 @@ const HandBook=(()=>{
    let add=null;
    if(!p&&nickname){
      const picked=modal.querySelector('[name="hbRole"]:checked')?.value||'unknown';
-     const custom=roleById(picked);
-     add={...newProfile(nickname,custom?custom.base:picked),...(custom?{role:custom.id}:{}),handNotes:[]}
+     add=profileForRole(nickname,picked)
    }
    const who=p||add;
    const seat=s.type==='me'?{type:'me'}:who?{type:who.type,playerId:who.id,name:who.name}:anonymous();
@@ -646,6 +650,11 @@ const HandBook=(()=>{
  function unavailable(h,st){
    return new Set(h.lines.slice(0,st+1).flat().filter(a=>a.move==='Fold'||a.move==='All-in').map(a=>a.seat))
  }
+ function facingBet(h,st,rs,i){
+   // Even a bet with an unknown size must be answered.
+   return rs.high==null||rs.paid[i]==null||rs.high>rs.paid[i]||
+     (st===0&&h.bb==null&&dealFor(h)?.bb!==i)
+ }
  function skipped(h,st,target){
    const deal=dealFor(h);
    if(!deal||target==null||!TS.inPlay(h.seats[target]))return [];
@@ -655,12 +664,12 @@ const HandBook=(()=>{
    const prev=rows.length?rows[rows.length-1].seat:st===0?deal.bb:h.button;
    if(rows.length&&prev===target)return [];
    for(let i=(prev+1)%10;i!==target;i=(i+1)%10){
-     if(rs.due.has(i))out.push(i)
+     if(!rs.due.has(i))continue;
+     out.push(st>0&&!facingBet(h,st,rs,i)?{seat:i,move:'Check',amount:null}:{seat:i,move:'Fold',amount:null,auto:true})
    }
    return out
  }
- function seatMove(h,current,i,selected=null){
-   if(selected!=null&&skipped(h,current,selected).includes(i))return {move:'Fold'};
+ function seatMove(h,current,i){
    for(let st=current;st>=0;st--){
      const rows=h.lines[st];
      for(let j=rows.length-1;j>=0;j--){
@@ -977,8 +986,11 @@ const HandBook=(()=>{
      btn(esc(label(h,actor))+' ›','hb:pool:'+actor,'sub hbActor');
    const options=sel?moveOptions(h,street,actor):null;
    return `<div class="hbActions">
-    ${sel||!h.lines.some(rows=>rows.length)?`<div class="spread">${next}${sel?btn(T('总码量与底牌')+' ›','hb:actorEdit','sub small accent'):`<small>${T('跳过的玩家自动 Fold')}</small>`}</div>`:''}
-    ${pass.length?`<small class="hbSkip">${T('将自动 Fold')} · ${pass.map(i=>position(h,i)||title(i)).join(' / ')}</small>`:''}
+    ${sel||!h.lines.some(rows=>rows.length)?`<div class="spread">${next}${sel?btn(T('总码量与底牌')+' ›','hb:actorEdit','sub small accent'):`<small>${T(street?'跳过的玩家自动 Check':'跳过的玩家自动 Fold')}</small>`}</div>`:''}
+    ${['Check','Fold'].map(move=>{
+       const names=pass.filter(a=>a.move===move).map(a=>position(h,a.seat)||title(a.seat));
+       return names.length?`<small class="hbSkip">${T(move==='Check'?'将自动 Check':'将自动 Fold')} · ${names.join(' / ')}</small>`:''
+     }).join('')}
     ${sel?`<div class="hbMoves">${options.buttons.map(m=>btn(m,'hb:move:'+m,'',`data-move="${m}"${options.short&&m==='Raise'?' disabled':''}`)).join('')}</div>`:''}
     <div class="spread hbAdvance">${btn('↶ '+T('撤回'),'hb:undo','sub small',h.lines[street].length?'':'disabled')}
     ${btn(st+' · '+T('起始底池')+' '+amount(potState(h,street).opening)+' ›','hb:pot','sub small')}
@@ -1079,11 +1091,9 @@ const HandBook=(()=>{
  }
  function moveOptions(h,st,i,index=-1){
    const rows=index<0?h.lines[st]:h.lines[st].slice(0,index);
-   const {paid,high}=roundState(h,st,rows);
+   const rs=roundState(h,st,rows),{paid,high}=rs;
    const blinds=st===0&&dealFor(h);
-   // A bet without a remembered amount still needs a response.
-   const facing=high==null||paid[i]==null||high>paid[i]||
-      (blinds&&h.bb==null&&i!==blinds.bb);
+   const facing=facingBet(h,st,rs,i);
    const call=facing&&paid[i]!=null&&high>paid[i]?high-paid[i]:null;
    const cap=streetStack(h,st,i);
    const short=call!=null&&cap!=null&&cap>paid[i]&&cap<=high;
@@ -1113,7 +1123,7 @@ const HandBook=(()=>{
    if(!rs.live.has(a.seat)||rs.allIn.has(a.seat))return T('这位玩家 Fold 或 All-in 后还有行动，请先核对行动线');
    if(!rs.due.has(a.seat))return T('当前不轮到这位玩家行动');
    const blinds=st===0&&dealFor(h);
-   const facing=rs.high==null||rs.paid[a.seat]==null||rs.high>rs.paid[a.seat]||(blinds&&h.bb==null&&a.seat!==blinds.bb);
+   const facing=facingBet(h,st,rs,a.seat);
    if(a.move==='Check'&&facing)return T('当前有人下注，不能 Check');
    if((a.move==='Call'||a.move==='Limp')&&!facing)return T('当前无人下注，不能 Call');
    if(a.move==='Bet'&&(blinds||facing))return T('当前已有下注，请选 Raise 或 All-in');
@@ -1145,8 +1155,7 @@ const HandBook=(()=>{
      if(!rs.live.has(step.seat)||rs.allIn.has(step.seat)||!rs.due.has(step.seat)){
        conflicts+=rest.length-j;stopped=true;break
      }
-     const blinds=startSt===0&&dealFor(copy);
-     const facing=rs.high==null||rs.paid[step.seat]==null||rs.high>rs.paid[step.seat]||(blinds&&copy.bb==null&&step.seat!==blinds.bb);
+     const facing=facingBet(copy,startSt,rs,step.seat);
      if(step.move==='Call'||step.move==='Limp'){
        if(!facing){conflicts+=rest.length-j;stopped=true;break}
        if(rs.high!=null&&rs.paid[step.seat]!=null){
@@ -1178,7 +1187,7 @@ const HandBook=(()=>{
        if(!rs.live.has(step.seat)||rs.allIn.has(step.seat)||!rs.due.has(step.seat)){
          conflicts+=rows.length-j;stopped=true;break
        }
-       const facing=rs.high==null||rs.paid[step.seat]==null||rs.high>rs.paid[step.seat];
+       const facing=facingBet(copy,k,rs,step.seat);
        if(step.move==='Call'||step.move==='Limp'){
          if(!facing){conflicts+=rows.length-j;stopped=true;break}
          if(rs.high!=null&&rs.paid[step.seat]!=null){
@@ -1199,18 +1208,22 @@ const HandBook=(()=>{
    }
    return {recalc,conflicts}
  }
- function removeStep(rows,index){
-   let first=index;
+ function forgetBatches(st,index){
+   checkBatches=checkBatches.filter(b=>b.st<st||b.st===st&&b.last<index)
+ }
+ function removeStep(rows,index,st){
+   let first=checkBatches.find(b=>b.st===st&&b.last===index)?.first??index;
    if(!rows[index]?.auto)while(first>0&&rows[first-1].auto)first--;
    rows.splice(first,index-first+1);
    return first
  }
  async function commitMove(st,a,index=-1){
    const copy=clone(hand),rows=copy.lines[st];
-   let info={recalc:0,conflicts:0};
+   let info={recalc:0,conflicts:0},batch;
    if(index<0){
      const skips=skipped(copy,st,a.seat);
-     for(const seat of skips)rows.push({seat,move:'Fold',amount:null,auto:true});
+     if(skips.some(step=>step.move==='Check'))batch={st,first:rows.length,last:rows.length+skips.length};
+     rows.push(...skips);
      const err=legalMoveError(copy,st,rows,a);
      if(err)throw Error(err);
      rows.push(a)
@@ -1224,6 +1237,8 @@ const HandBook=(()=>{
        T('确认并清理后续'),true))return
    }
    update(h=>Object.assign(h,copy),false);
+   if(index>=0)forgetBatches(st,index);
+   else if(batch)checkBatches.push(batch);
    modal.close();actor=null;render();
    if(info.recalc)toast(T('已修改行动，同步更新 {0} 步跟注金额',info.recalc));
    if(index<0&&st<3&&!hand.lines.slice(st+1).some(rows=>rows.length)){
@@ -1234,13 +1249,14 @@ const HandBook=(()=>{
  async function removeMove(){
    const {st,index}=actionEdit;
    const copy=clone(hand);
-   const startIdx=removeStep(copy.lines[st],index);
+   const startIdx=removeStep(copy.lines[st],index,st);
    const info=reconcile(copy,st,startIdx,true);
    if(info.conflicts&&!await ask(T('删除会影响后续行动'),
      T('删除此步会使后续 {0} 步行动不合法。确认后将一并清除冲突的后续行动。',info.conflicts),
      T('确认并清理后续'),true))return;
    actor=null;
    update(h=>Object.assign(h,copy));
+   forgetBatches(st,startIdx);
    modal.close();
    if(info.recalc)toast(T('已删除，同步更新 {0} 步跟注金额',info.recalc))
  }
@@ -1248,8 +1264,9 @@ const HandBook=(()=>{
    actor=null;
    update(h=>{
      const rows=h.lines[street];
-     if(rows.length)removeStep(rows,rows.length-1)
-   })
+     if(rows.length)removeStep(rows,rows.length-1,street)
+   });
+   forgetBatches(street,hand.lines[street].length)
  }
  async function chooseMove(move){
    if(actor==null||unavailable(hand,street).has(actor))return;
@@ -1408,7 +1425,7 @@ const HandBook=(()=>{
      ${hero}
      ${opponents(h,latest)}
      <div class="hbLog" id="hbLog"><div class="spread"><h3>${T('行动线')}</h3><small>${T('点记录可修改')}</small></div>
-      ${lines||`<small>${T('点座位，再选动作。跳过的玩家自动 Fold。')}</small>`}</div>
+      ${lines||`<small>${T('点座位，再选动作。翻前跳过记 Fold，翻后能过牌时记 Check。')}</small>`}</div>
      ${ready||hasLevel||!setupStep?`<div class="hbSetup">
       <div class="spread"><h3>${T('牌桌设置')}</h3>${ready?count:''}${btn('↑ '+T('返回牌桌'),'hb:top','sub accent small')}</div>
       ${ready?modes:''}
@@ -1722,7 +1739,7 @@ const HandBook=(()=>{
    const suffix=repeat?':repeat':ev?':'+ev.id:profile?':profile:'+profile:'';
    sheet(T('记一手'),`<div class="addMenu handModes">
     ${addItem('table',T('图形记录'),T('点座位、选牌、记行动'),'hb:visual'+suffix,'fromStart')}
-    ${addItem('list',HandText.online()?T('文字对话'):T('文字记录'),HandText.online()?T('说说这手牌，记不清的再一起补'):T('本机简写，跳过没参与的座位'),'hb:chat'+suffix,'inProgress')}
+    ${addItem('list',HandText.online()?esc(HandText.chatTitle()):T('文字记录'),HandText.online()?T('说说这手牌，记不清的再一起补'):T('本机简写，跳过没参与的座位'),'hb:chat'+suffix,'inProgress')}
     </div>`)
  }
  function textInput(seed,recovery=null){

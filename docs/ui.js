@@ -9,12 +9,13 @@ const gameTitle=name=>['500锦标','800赏金','锦标赛'].includes(name)?T(nam
 const nameOf=e=>TS.kindOf(e)==='share'?shareLabel(e):e.kind==='cash'?`${e.stake} ${T('限时')}`:gameTitle(e.game)||({mtt:T('锦标赛'),bonus:T('收入'),expense:T('开销'),transfer:T('存取款')})[e.kind];
 const key='live-poker-ledger.v1',native=window.Ledger;
 const blank=()=>({version:1,events:[],players:[],draft:null});
-let db,storageIssue=false,saveFailed=false,loadedBook,rawLoadedBook;
+let db,storageIssue=false,saveFailed=false,loadedBook;
+const readStored=()=>native?native.load():localStorage.getItem(key);
 const maxBookBytes=12000000;
 try{
- const s=native?native.load():localStorage.getItem(key);
+ const s=native?.openBook?native.openBook():readStored();
  if(s==='!'||(!native&&s===''))throw Error();
- if(!native)rawLoadedBook=loadedBook=s;
+ loadedBook=s;
  db=s?JSON.parse(s):blank()
 }catch{storageIssue=true;db=blank()}
 const LEDGER_BATCH=200;
@@ -44,50 +45,52 @@ const seg=(action,value,items,cls='seg')=>`<div class="${cls}">${items.map(([k,l
 function toast(msg){if(modal.open){$('err').textContent=msg;$('err').scrollIntoView({block:'center'});return}clearTimeout(timer);$('toast').textContent=msg;$('toast').style.display='block';timer=setTimeout(()=>$('toast').style.display='none',2700)}
 
 const decision=$('decision'),aux=$('aux');
-function ask(title,message,ok=T('确定'),danger=false,preview=''){
- if(decision.open)return Promise.resolve(false);
+function decisionDialog(title,message,buttons,cancel,preview=''){
+ if(decision.open)return Promise.resolve(cancel);
  return new Promise(resolve=>{
-   decision.innerHTML=`<h2 id="decisionTitle">${esc(title)}</h2>${preview}<p id="decisionText">${esc(message)}</p>
-    <div class="two"><button type="button" class="outline" id="decline" autofocus>${T('取消')}</button><button type="button" class="${danger?'danger':'primary'}" id="accept">${esc(ok)}</button></div>`;
+   decision.innerHTML=`<h2 id="decisionTitle">${esc(title)}</h2>${preview}<p id="decisionText">${esc(message)}</p>${buttons}`;
    decision.returnValue='';
-   const answer=ok=>{decision.close();resolve(ok)};
-   decision.oncancel=ev=>{ev.preventDefault();answer(false)};
-   $('decline').onclick=()=>answer(false);
-   $('accept').onclick=()=>answer(true);
+   const finish=value=>{decision.close();resolve(value)};
+   decision.oncancel=ev=>{ev.preventDefault();finish(cancel)};
+   for(const b of decision.querySelectorAll('button#decline,button#accept,button[data-choice]'))b.onclick=()=>finish(b.dataset.choice??(b.id==='accept'));
    decision.showModal()
  })
 }
+function ask(title,message,ok=T('确定'),danger=false,preview=''){
+ return decisionDialog(title,message,`<div class="two"><button type="button" class="outline" id="decline" autofocus>${T('取消')}</button><button type="button" class="${danger?'danger':'primary'}" id="accept">${esc(ok)}</button></div>`,false,preview)
+}
 function askChoice(title,message,choices){
- if(decision.open)return Promise.resolve(null);
- return new Promise(resolve=>{
-   decision.innerHTML=`<h2 id="decisionTitle">${esc(title)}</h2><p id="decisionText">${esc(message)}</p>
-    <div class="choiceStack">${choices.map((c,i)=>`<button type="button" class="${c.cls||'outline full'}" data-choice="${esc(c.id)}"${i===choices.length-1?' id="decline"':''}${i===0?' autofocus':''}>${esc(c.label)}</button>`).join('')}</div>`;
-   decision.returnValue='';
-   const answer=val=>{decision.close();resolve(val)};
-   decision.oncancel=ev=>{ev.preventDefault();answer(null)};
-   for(const b of decision.querySelectorAll('[data-choice]'))b.onclick=()=>answer(b.dataset.choice);
-   decision.showModal()
- })
+ return decisionDialog(title,message,`<div class="choiceStack">${choices.map((c,i)=>`<button type="button" class="${c.cls||'outline full'}" data-choice="${esc(c.id)}"${i===choices.length-1?' id="decline"':''}${i===0?' autofocus':''}>${esc(c.label)}</button>`).join('')}</div>`,null)
 }
 function sheet(title,body,headExtra=''){
  modal.innerHTML=`<div class="stack"><div class="spread sheetHead"><h2>${esc(title)}</h2><div class="row sheetHeadActions">${headExtra}${btn(T('关闭'),'close','sub')}</div></div>${body}<div id="err" role="alert"></div></div>`;
  if(!modal.open)modal.showModal();modal.scrollTop=0;document.activeElement?.blur()
 }
-function persist(){
- if(storageIssue)throw Error(T('未能读取原账本。为保护旧账，已暂停写入'));
- let stale=false;
+const fitsLedger=s=>s.length<=maxBookBytes&&(s.length<=maxBookBytes/3||new TextEncoder().encode(s).length<=maxBookBytes);
+const staleMessage=()=>T('本机账本已变更。本次未保存，请重新打开后再试。');
+const copyError=()=>T('无法保留替换前副本，已停止恢复。请检查存储空间。');
+function persist(replace=false){
+ if(storageIssue&&!replace)throw Error(T('未能读取原账本。为保护旧账，已暂停写入'));
+ const s=JSON.stringify(db);
+ if(!fitsLedger(s)){saveFailed=true;throw Error(T('账本超过 12 MB，未保存。请先导出备份。'))}
+ // Validate the bytes we will reopen. Normalization must never mutate the active editor.
+ try{checkBook(JSON.parse(s))}
+ catch{saveFailed=true;throw Error(T('未通过账本校验，旧账已保留。请检查刚才的修改。'))}
+ let result='ok';
  try{
-   const s=JSON.stringify(db);
-   if(native){if(!native.save(s))throw Error()}
-   else if(localStorage.getItem(key)!==loadedBook)stale=true;
-   else{localStorage.setItem(key,s);loadedBook=s}
- }catch{saveFailed=true;throw Error(T('保存失败，请检查存储空间并先导出备份'))}
- saveFailed=stale;
- if(stale)throw Error(T('本机账本已变更。本次未保存，请重新打开后再试。'))
+   if(native?.saveChecked)result=native.saveChecked(s,replace);
+   else if(native){if(!native.save(s))result='failed'}
+   else if(readStored()!==loadedBook)result='stale';
+   else{localStorage.setItem(key,s);if(readStored()!==s)result='failed'}
+ }catch{result='failed'}
+ saveFailed=result!=='ok';
+ if(saveFailed)throw Error(result==='stale'?staleMessage():result==='backup'?copyError():T('保存失败，请检查存储空间并先导出备份'));
+ loadedBook=s;
+ storageIssue=false
 }
-function change(fn){
- const old=clone(db);
- try{fn();persist()}catch(e){db=old;throw e}
+function change(fn,replace=false){
+ const old=JSON.stringify(db);
+ try{fn();persist(replace)}catch(e){db=JSON.parse(old);throw e}
 }
 function go(p,{top=null,resetLedger=false,history=null}={}){
  if(page==='list')ledgerState.top=root.scrollTop;
@@ -618,10 +621,23 @@ const personById=id=>db.players.find(p=>p.id===id);
 function personByName(name){
  const key=nicknameKey(name),matches=db.players.filter(p=>nicknameKey(p.name)===key);
  if(matches.length===1)return matches[0];
- if(matches.length>1)return matches.find(p=>playerNameKey(p.name)===playerNameKey(name))
+ if(matches.length>1){
+   const exact=matches.filter(p=>playerNameKey(p.name)===playerNameKey(name));
+   if(exact.length===1)return exact[0]
+ }
 }
 const personAt=s=>s.playerId?personById(s.playerId):null;
 const newProfile=(name='',type='reg')=>({id:uid(),name,type,tone:noTone,tags:'',traits:'',actions:'',examples:''});
+function profileForRole(name,key){
+ const custom=roleById(key);
+ if(!custom&&!Object.hasOwn(classes,key))throw Error(T('请检查玩家分类设置'));
+ return {...newProfile(name,custom?custom.base:key),...(custom?{role:custom.id}:{}),handNotes:[]}
+}
+function newPlayerButtons(session=false){
+ return roleOptions().map((r,idx)=>btn('＋ '+T('新增为')+esc(r.name),session?'':'newRival:'+r.key,
+   idx===0?'primary smallbtn':'outline smallbtn'+(idx===1?' accent':''),
+   session?`data-ss-new="${esc(r.key)}"`:'')).join('')
+}
 const avatar=p=>`<span class="avatar" style="--ink:${tones[p.tone]}">${esc(Array.from(p.name)[0])}</span>`;
 let personFilter='all',searchText='';
 
@@ -654,9 +670,16 @@ function validateSetup(book){
    ids.add(p.id);Object.assign(x,{name:p.name,type:p.type})
  }
 }
-let syncedOrphans=false;
+function uniqueNames(players){
+ const byName=new Map();
+ for(const p of players){
+   const key=playerNameKey(p.name);
+   byName.set(key,byName.has(key)?null:p)
+ }
+ return byName
+}
 function syncOrphanHandPlayers(book){
- let synced=false;
+ const byName=uniqueNames(book.players);
  const hands=[...(book.pokerHands||[]),book.pokerDraft?.positionOnly?null:book.pokerDraft].filter(Boolean);
  for(const h of hands){
    if(!Array.isArray(h.seats))continue;
@@ -666,21 +689,19 @@ function syncOrphanHandPlayers(book){
      const raw=s.name.trim();
      if(!raw)continue;
      const key=playerNameKey(raw);
-     let p=book.players.find(x=>playerNameKey(x.name)===key);
+     let p=byName.get(key);
+     if(p===null)continue; // Same name with distinct profile IDs is ambiguous.
      if(p&&h.seats.some((other,j)=>j!==i&&other?.playerId===p.id))continue;
      if(!p){
        const base=['reg','fun','unknown'].includes(s.type)?s.type:'unknown';
        p={...newProfile(raw,base),handNotes:[]};
-       book.players.push(p)
+       book.players.push(p);byName.set(key,p)
      }
      s.playerId=p.id;s.name=p.name;s.type=p.type;delete s.anonymous;
-     synced=true
    }
  }
- return synced
 }
 function normalizeBook(book){
- if(![1,2].includes(book.version)||!Array.isArray(book.players))throw Error(T('未知账本格式'));
  if(book.tagPresets!=null){
    if(!Array.isArray(book.tagPresets)||book.tagPresets.some(t=>typeof t!=='string'||!t.trim()||t.trim().length>32))throw Error(T('请检查常用标签设置'));
    book.tagPresets=[...new Set(book.tagPresets.map(t=>t.trim()))]
@@ -704,15 +725,16 @@ function normalizeBook(book){
  });
  if(new Set(book.players.map(p=>p.id)).size!==book.players.length)throw Error(T('重复玩家编号'));
  if(legacy){
+   const names=uniqueNames(book.players);
    for(const e of [...book.events,book.draft].filter(Boolean))for(const l of e.log||[])for(const s of l.seats||[]){
-     if(s.name&&!s.playerId)s.playerId=book.players.find(p=>p.name===s.name)?.id
+     if(s.name&&!s.playerId)s.playerId=names.get(playerNameKey(s.name))?.id
    }
  }
  for(const e of book.events){
    
    if(e.kind==='cash'&&e.rawHph==null&&e.hph==null)TS.setPace(e)
  }
- validateSetup(book);HandBook.validate(book);syncedOrphans=syncOrphanHandPlayers(book);book.version=2;return book
+ validateSetup(book);HandBook.validate(book);syncOrphanHandPlayers(book);book.version=2;return book
 }
 function importReview(events,hands,active,merge=false){
  const refs=new Set([...(merge?db.events:[]),...events].filter(e=>['cash','mtt'].includes(e.kind)).map(e=>e.id));
@@ -728,15 +750,18 @@ function importReview(events,hands,active,merge=false){
  return warnings.length?`<div class="importWarnings gold">${warnings.map(x=>`<div>${esc(x)}</div>`).join('')}</div>`:''
 }
 function nameConflicts(players){
- const byId=new Set(db.players.map(p=>p.id)),byName=new Map(db.players.map(p=>[playerNameKey(p.name),p]));
+ const byId=new Set(db.players.map(p=>p.id)),byName=uniqueNames(db.players);
  const reserved=new Set([...byName.keys(),...players.map(p=>playerNameKey(p.name))]);
  const conflicts=[];
  for(const p of players){
    if(byId.has(p.id))continue;
    const local=byName.get(playerNameKey(p.name));
-   if(!local)continue;
+   if(!byName.has(playerNameKey(p.name)))continue;
    let n=2,name;
-   do{name=p.name.trim()+' ('+(n++)+')'}while(reserved.has(playerNameKey(name)));
+   do{
+     const suffix=' ('+(n++)+')';
+     name=p.name.trim().slice(0,32-suffix.length).replace(/[\uD800-\uDBFF]$/,'').trimEnd()+suffix
+   }while(reserved.has(playerNameKey(name)));
    reserved.add(playerNameKey(name));
    conflicts.push({profile:p,local,name})
  }
@@ -745,7 +770,7 @@ function nameConflicts(players){
 function conflictChoices(matches){
  if(!matches.length)return '';
  return `<div class="nameMatches"><b>${T('同名玩家，编号不同')}</b><small>${T('默认分开保存。勾选同一人时只保留本机档案。')}</small>
- ${matches.map(({local,name},i)=>`<label><input type="checkbox" id="combine${i}"><span>${esc(local.name)} · ${T('同一人')}<small>${T('分开保存为 {0}',esc(name))}</small></span></label>`).join('')}</div>`
+ ${matches.map(({local,name},i)=>!local?`<small>${T('分开保存为 {0}',esc(name))}</small>`:`<label><input type="checkbox" id="combine${i}"><span>${esc(local.name)} · ${T('同一人')}<small>${T('分开保存为 {0}',esc(name))}</small></span></label>`).join('')}</div>`
 }
 function mergeProfiles(incoming,records,includeSetup,matches){
  if(incoming.tagPresets?.length){
@@ -763,7 +788,7 @@ function mergeProfiles(incoming,records,includeSetup,matches){
  }
  const map=new Map();
  matches.forEach(({profile,local,name},i)=>{
-   if($('combine'+i).checked)map.set(profile.id,local.id);
+   if(local&&$('combine'+i).checked)map.set(profile.id,local.id);
    else profile.name=name
  });
  for(const p of incoming.players){
@@ -792,11 +817,11 @@ function mergeProfiles(incoming,records,includeSetup,matches){
  }
 }
 function playerList(){
- const frag=nicknameKey(searchText);
+ const frag=nicknameKey(searchText),counts=playerSessionCounts();
  if(personFilter!=='all'&&!Object.hasOwn(classes,personFilter)&&!roleById(personFilter))personFilter='all';
  const matches=db.players.filter(p=>(personFilter==='all'||roleKeyOf(p)===personFilter||p.type===personFilter)&&nicknameKey([p.name,roleNameOf(p),...fields.map(k=>p[k]),displayTags(p.tags),...(p.handNotes||[]).map(m=>m.body)].join(' ')).includes(frag));
  return matches.sort((a,b)=>a.name.localeCompare(b.name,'zh')).map(p=>{
-   const n=games().filter(e=>sessionHasPlayer(e,p)).length;
+   const n=counts.get(p.id)||0;
    return btn(`<div class="row">${avatar(p)}<div class="grow"><b>${esc(p.name)}</b><small>${esc(roleNameOf(p))}　${T('·　同桌')} ${sessionCount(n)}</small></div><span>›</span></div>
    ${p.tags?`<div class="tagList">${tagList(p.tags)}</div>`:''}
    <div class="description">${esc(p.traits||p.actions||p.handNotes?.[0]?.body||T('点开编辑笔记和手牌'))}</div>`,'person:'+p.id,'profileCard')
@@ -1067,7 +1092,7 @@ function savePerson(id){
    for(const h of [...(db.pokerHands||[]),db.pokerDraft].filter(Boolean)){
      for(const s of h.seats||[])if(s.playerId===p.id)Object.assign(s,{name,type})
    }
-   for(const e of db.events){
+   for(const e of [...db.events,draft()].filter(Boolean)){
      for(const list of e.seatRoster||[])for(const s of list||[])if(s.playerId===p.id)Object.assign(s,{name,type})
    }
    if(draft()&&!isQuick(draft())){
@@ -1275,6 +1300,13 @@ function headerMid(){
 }
 function render(){
  const keepListTop=page==='list'&&$('ledgerDays')?root.scrollTop:null;
+ if(storageIssue){
+   root.innerHTML=`<main><section class="stack"><h2>${T('账本与备份')}</h2>
+     <p class="neg">${T('本机账本读取失败，已暂停写入。请勿卸载。')}</p>
+     <small>${T('先另存原文件，再选择完整备份恢复。')}</small>
+     ${btn(T('账本与备份'),'settings','primary')}</section></main>`;
+   return
+ }
  if(page==='notebook'){root.innerHTML=HandBook.view();return}
  if(page!=='list'&&['all','expense','bonus','transfer','share'].includes(scope))scope='cash';
  const links=[['home',T('总览')],['list',T('明细')],['new',T('记账')],['hands',I18n.en?'Hands':T('手牌')],['players',I18n.en?'Players':T('玩家')]];
@@ -1293,7 +1325,7 @@ function render(){
  ${btn(icon('odds')+T('算牌'),'odds','row sub analytics',`aria-label="${T('算牌')}"`)}
  ${window.tsGuide?btn('<span>?</span>','guide','sub guideButton',`aria-label="${T('问题与答复')}" title="${T('问题与答复 ·')} ${window.tsGuide.length} ${T('项')}"`):''}
  ${btn(icon('settings'),'settings','sub',`aria-label="${T('账本与备份')}" title="${T('账本与备份')}"`)}</div>`}</header>
- <main>${liveBar}${storageIssue?`<p class="neg">${T('本机账本读取失败，已暂停写入。请勿卸载。')}</p>`:''}
+ <main>${liveBar}
  ${({home,table,stats:analysis,list:ledger,players:playersPage,form})[page]()}
  </main>${page==='form'?'':`<nav aria-label="${T('底部导航')}">${bars}</nav>`}</div>`;
  if(page==='form')preview();
@@ -1327,9 +1359,9 @@ function firstActions(){
 const addItem=(symbol,label,hint,action,cls='')=>btn(icon(symbol)+`<span><b>${label}</b><small>${hint}</small></span><i>›</i>`,action,'addItem '+cls);
 function addMenu(){
  const d=draft();
- const amount=`<div class="two">${btn('− '+T('开销'),'addMoney:expense','outline')+btn('＋ '+T('收入'),'addMoney:bonus','outline')}</div>`;
+ const shortcuts=`<div class="three">${btn('− '+T('开销'),'addMoney:expense','outline')+btn('＋ '+T('收入'),'addMoney:bonus','outline')+btn(T('锦标赛'),'mttForm','outline')}</div>`;
  const live=d?`${fmt(d.stake)} · All-in EV × ${d.hands.length}`:'';
- sheet(T('记账'),`<div class="addMenu">${amount}
+ sheet(T('记账'),`<div class="addMenu">${shortcuts}
  ${d?btn(T('另补记一场'),'separate','outline'):addItem('table',T('从开局记录'),T('安排座位、BTN 和 BB 计圈'),'nav:table','fromStart')}
  ${d?addItem('clock',T('继续记录'),isQuick(d)?T('跑马、重购与随手记'):T('返回牌桌，记跑马或计圈'),'nav:table','blue'):addItem('clock',T('正在进行的一场'),T('中途开始记录，离桌再结算'),'quick','inProgress')}
  ${d?addItem('hands',T('结算本场'),live,'settle','primary'):addItem('hands',T('结算一场'),T('离桌后补记时间和实领'),'separate','finished')}
@@ -2123,17 +2155,20 @@ function table(){
 function seatGroups(seats,query,existing,render,excludeId=null,swapHint=false){
  const at=new Map();
  seats.forEach((s,i)=>{if(s.playerId)at.set(s.playerId,i)});
+ return playerGroups(at,query,p=>p===existing||p.id===excludeId,render,T(swapHint?'已在桌 · 点选换座':'已在桌'),swapHint)
+}
+function playerGroups(at,query,exclude,render,takenLabel,swapHint=false){
  const order=['reg','fun',...customRoles().map(r=>r.id),'unknown','taken'];
  const groups=Object.fromEntries(order.map(k=>[k,[]])),key=nicknameKey(query);
  for(const p of db.players){
-   if(p===existing||p.id===excludeId)continue;
+   if(exclude(p))continue;
    if(key&&!nicknameKey([p.name,p.tags,displayTags(p.tags),roleNameOf(p),T(classes[p.type])].join(' ')).includes(key))continue;
    const bucket=at.has(p.id)?'taken':roleKeyOf(p);
    (groups[bucket]||groups[p.type]).push(p)
  }
  return Object.entries(groups).map(([type,list])=>{
    if(!list.length)return '';
-   const label=type==='taken'?T(swapHint?'已在桌 · 点选换座':'已在桌'):(roleById(type)?.name||T(classes[type]));
+   const label=type==='taken'?takenLabel:(roleById(type)?.name||T(classes[type]));
    const rows=list.sort((a,b)=>a.name.localeCompare(b.name,'zh-Hant',{numeric:true})).map(p=>{
      const i=at.get(p.id),title=[p.name,roleNameOf(p),displayTags(p.tags)].filter(Boolean).join(' · ');
      const content=`<i aria-hidden="true" style="background:${tones[p.tone]}"></i><span>${esc(p.name)}</span>${i==null?'':`<small>${I18n.seat(i+1)}${swapHint?' ⇄':''}</small>`}`;
@@ -2297,7 +2332,7 @@ function holdSeat(el){
 function setSeat(type,name='',profile=null){
  const seats=clone(seated()),i=seatNo;
  
- const player=profile||(name?(personByName(name)||{...newProfile(name,type),handNotes:[]}):null);
+ const player=profile||(name?(personByName(name)||profileForRole(name,type)):null);
  if(player)type=player.type;
  const j=seats.findIndex(s=>type==='me'?s.type==='me':player&&s.playerId===player.id);
  if(j>=0&&j!==i)return swapSeats(j);
@@ -2767,8 +2802,7 @@ function linkPlayer(i){
  (runout.roster||[]).forEach((list,j)=>{for(const s of list||[])if(s.playerId&&!roster.has(s.playerId))roster.set(s.playerId,j+1)});
  const current=runout.rows[i].playerId,others=runout.rows.filter((_,j)=>j!==i).map(r=>r.playerId);
  const players=db.players.slice().sort((a,b)=>(roster.get(a.id)||11)-(roster.get(b.id)||11)||(b.type==='reg')-(a.type==='reg')||a.name.localeCompare(b.name,'zh'));
- const roleBtns=roleOptions().map((r,idx)=>btn('＋ '+T('新增为')+esc(r.name),'newRival:'+r.key,
-   idx===0?'primary smallbtn':'outline smallbtn'+(idx===1?' accent':''))).join('');
+ const roleBtns=newPlayerButtons();
  aux.innerHTML=`<div class="spread"><h2 id="auxTitle">${T('关联对手')} ${i}</h2>${btn(T('取消'),'auxClose','sub')}</div>
  <input type="search" id="rivalSearch" autocomplete="off" maxlength="32" placeholder="${T('搜索玩家或输入新昵称')}" aria-label="${T('搜索玩家或输入新昵称')}">
  <div id="rivalCreate" hidden><small>${T('新增到玩家库并关联')}</small><div class="seatTypeGrid rivalCreateGrid">${roleBtns}</div></div>
@@ -2792,9 +2826,7 @@ function linkPlayer(i){
 function createRival(key){
  const name=$('rivalSearch')?.value.trim();
  if(!aux.open||!name||personByName(name))return;
- const custom=roleById(key);
- if(!custom&&!Object.hasOwn(classes,key))return;
- const player={...newProfile(name,custom?custom.base:key),...(custom?{role:custom.id}:{}),handNotes:[]};
+ const player=profileForRole(name,key);
  try{change(()=>db.players.push(player))}
  catch(e){$('rivalError').textContent=e.message;return}
  return act('opponent:'+player.id)
@@ -2951,9 +2983,18 @@ function sessionSeatLists(e){
  }
  return seatHistoryFromLog(e)
 }
-function sessionHasPlayer(e,p){
- const pKey=playerNameKey(p.name);
- return sessionSeatLists(e).some(list=>list.some(s=>s.playerId===p.id||(!s.playerId&&s.name&&playerNameKey(s.name)===pKey)))
+// Count each session once, even if players change seats.
+function playerSessionCounts(){
+ const counts=new Map(),byName=uniqueNames(db.players);
+ for(const e of games()){
+   const ids=new Set();
+   for(const list of e.seatRoster||seatHistoryFromLog(e))for(const s of list){
+     const id=s.playerId||(s.name&&byName.get(playerNameKey(s.name))?.id);
+     if(id)ids.add(id)
+   }
+   for(const id of ids)counts.set(id,(counts.get(id)||0)+1)
+ }
+ return counts
 }
 function rosterEquals(a,b){
  return a.length===10&&b.length===10&&a.every((la,i)=>la.length===b[i].length&&la.every((x,k)=>sessionSeatKey(x)===sessionSeatKey(b[i][k])))
@@ -3022,24 +3063,8 @@ function sessionSeatGroups(lists,seatIdx,query){
  const onThisNames=new Set(lists[seatIdx].filter(s=>!s.playerId&&s.name).map(s=>playerNameKey(s.name)));
  const otherSeat=new Map();
  lists.forEach((list,j)=>{if(j!==seatIdx)for(const s of list)if(s.playerId&&!otherSeat.has(s.playerId))otherSeat.set(s.playerId,j)});
- const order=['reg','fun',...customRoles().map(r=>r.id),'unknown','taken'];
- const groups=Object.fromEntries(order.map(k=>[k,[]])),key=nicknameKey(query);
- for(const p of db.players){
-   if(onThis.has(p.id)||onThisNames.has(playerNameKey(p.name)))continue;
-   if(key&&!nicknameKey([p.name,p.tags,displayTags(p.tags),roleNameOf(p),T(classes[p.type])].join(' ')).includes(key))continue;
-   const bucket=otherSeat.has(p.id)?'taken':roleKeyOf(p);
-   (groups[bucket]||groups[p.type]).push(p)
- }
- return Object.entries(groups).map(([type,list])=>{
-   if(!list.length)return '';
-   const label=type==='taken'?T('其他座位'):(roleById(type)?.name||T(classes[type]));
-   const rows=list.sort((a,b)=>a.name.localeCompare(b.name,'zh-Hant',{numeric:true})).map(p=>{
-     const i=otherSeat.get(p.id),title=[p.name,roleNameOf(p),displayTags(p.tags)].filter(Boolean).join(' · ');
-     const content=`<i aria-hidden="true" style="background:${tones[p.tone]}"></i><span>${esc(p.name)}</span>${i==null?'':`<small>${I18n.seat(i+1)}</small>`}`;
-     return `<button type="button" class="seatPick" data-ss="pick:${p.id}" title="${esc(title)}">${content}</button>`
-   });
-   return `<div class="seatGroup${type==='taken'?' taken':''}"><small>${esc(label)} · ${list.length}</small><div class="seatGrid">${rows.join('')}</div></div>`
- }).join('')
+ return playerGroups(otherSeat,query,p=>onThis.has(p.id)||onThisNames.has(playerNameKey(p.name)),
+   (p,content,attrs)=>`<button type="button" class="seatPick" data-ss="pick:${p.id}" ${attrs}>${content}</button>`,T('其他座位'))
 }
 function openSessionSeat(evId,seatIdx){
  const quick=isQuick(draft())&&draft().id===evId;
@@ -3048,7 +3073,7 @@ function openSessionSeat(evId,seatIdx){
  const base=sessionBaseSeats(e),lists=sessionSeatLists(e);
  const s=base[seatIdx],me=s.type==='me',list=lists[seatIdx],empty=s.type==='out'&&!list.length;
  const lockTable=!!(e.arrival||(e.log||[]).some(x=>['bb','deal','opening'].includes(x.type)));
- const roleBtns=roleOptions().map((r,idx)=>btn('＋ '+T('新增为')+esc(r.name),'',idx===0?'primary smallbtn':'outline smallbtn'+(idx===1?' accent':''),`data-ss-new="${esc(r.key)}"`)).join('');
+ const roleBtns=newPlayerButtons(true);
  const headTitle=I18n.seat(seatIdx+1)+(me?' · '+T('本人'):list.length?` · ${list.length} ${T('人')}`:' · '+seatName(empty?s:anonymous()));
  const listHtml=list.length?`<div class="sessSeatList"><small class="dim">${T('本座位玩家 · 按入座先后顺序')}</small>${list.map((item,idx)=>{
    const p=personAt(item),name=p?.name||item.name;
@@ -3081,6 +3106,7 @@ function openSessionSeat(evId,seatIdx){
    const nextLists=clone(sessionSeatLists(e));
    if(mutBase)mutBase(nextBase,nextLists);
    if(mutLists)mutLists(nextLists,nextBase);
+   if(!validSeatRoster(nextLists))throw Error(T('请核对座位昵称，每个座位最多 30 位玩家。'));
    const testLog=clone(e.log||[]);
    if(!liveLog){
      for(let j=0;j<10;j++){
@@ -3134,8 +3160,7 @@ function openSessionSeat(evId,seatIdx){
      if(b.dataset.ssNew){
        const raw=$('ssQuery').value.trim();if(!raw)return;
        if(personByName(raw))return;
-       const key=b.dataset.ssNew,custom=roleById(key);
-       const np={...newProfile(raw,custom?custom.base:key),...(custom?{role:custom.id}:{}),handNotes:[]};
+       const np=profileForRole(raw,b.dataset.ssNew);
        saveRoster(null,nl=>{nl[seatIdx].push({type:np.type,name:np.name,playerId:np.id})},np,false);
        return
      }
@@ -3325,6 +3350,45 @@ function estimateHistory(){
  }).join('');
  return rows?`<div id="estimateHistory">${rows}<small>${T('只计有结算码量、可估算且实领已确认的牌局。')}</small></div>`:''
 }
+const hasRecovery=()=>typeof LPL!=='undefined';
+function previousControls(){
+ const exists=native?native.hasPrevious?.():hasRecovery()?LPL.hasPrevious():!!localStorage.getItem(key+'.previous');
+ if(!exists)return '';
+ return `<details><summary>${T('替换前副本')}</summary><small>${T('保留上次整本恢复前的原文件。请下载后从完整备份恢复。')}</small>
+   <div class="spread">${btn(T('下载副本'),'previous','sub accent')+btn(T('删除副本'),'previousDelete','sub neg')}</div></details>`
+}
+async function previousAction(remove){
+ const name='Poker-Ledger-before-restore-'+clock().replace(':','-')+'.json';
+ if(remove&&!await ask(T('删除替换前副本？'),T('只删除这份副本，保留当前账本。'),T('删除副本'),true))return;
+ if(native){
+   if(!remove)return native.exportPrevious(name);
+   if(!native.deletePrevious())throw Error(staleMessage())
+ }else if(hasRecovery())await LPL.managePrevious(remove,name);
+ else if(remove)localStorage.removeItem(key+'.previous');
+ else{
+   const raw=localStorage.getItem(key+'.previous');
+   if(!raw)throw Error(copyError());
+   const a=document.createElement('a');a.download=name;
+   a.href=URL.createObjectURL(new Blob([raw],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+ }
+ if(remove&&$('restoreCopy'))$('restoreCopy').innerHTML=previousControls()
+}
+async function replaceLedger(incoming,expected){
+ const next=JSON.stringify(incoming);
+ if(!fitsLedger(next))throw Error(T('账本超过 12 MB，未保存。请先导出备份。'));
+ checkBook(JSON.parse(next));
+ if(loadedBook!==expected||readStored()!==expected)throw Error(staleMessage());
+ if(storageIssue&&(!expected||expected==='!'))throw Error(copyError());
+ if(expected&&!native){
+   try{
+     if(hasRecovery())await LPL.savePrevious(expected);
+     else localStorage.setItem(key+'.previous',expected)
+   }catch{throw Error(copyError())}
+   if(loadedBook!==expected)throw Error(staleMessage())
+ }
+ if(native&&expected&&!native.saveChecked)throw Error(copyError());
+ change(()=>db=incoming,true)
+}
 function settings(){
  sheet(T('账本与备份'),`${LPL.help()}<div class="languagePicker"><h3>${T('界面语言 · Language')}</h3>${seg('language',I18n.current,I18n.choices)}</div>
  <div class="languagePicker"><h3>${T('外观')}</h3>${seg('theme',themePref(),[['system',T('跟随系统')],['light',T('浅色')],['dark',T('深色')]])}</div>
@@ -3332,14 +3396,14 @@ function settings(){
  ${Usage.entry()}
  <small>${T('账本只存在本机，不会自动同步。备份含账目和玩家笔记，请妥善保管。')}</small>
  ${storageIssue?`<small class="neg">${T('账本无法解析。原文件仅供修复，请勿覆盖已有备份。')}</small>`:saveFailed?`<small class="gold">${T('只导出上次保存成功的内容，未写入的修改不包含在内。')}</small>`:''}
- ${btn(T(storageIssue?'另存原文件（待修复）':saveFailed?'导出上次保存的账本':'导出完整备份 · JSON'),'export','primary')}${LPL.backupHelp()}<small id="fileStatus" role="status" hidden></small>${btn(T('合并导入历史或备份'),'import','outline')}${btn(T('从完整备份恢复整本'),'restore','outline')}<small>${T('合并时保留本机同编号记录。同名玩家可分开保存。整本恢复会替换本机数据，请先导出备份。')}</small>${btn(T('玩家库'),'players','outline')}
+ ${btn(T(storageIssue?'另存原文件（待修复）':saveFailed?'导出上次保存的账本':'导出完整备份 · JSON'),'export','primary')}${LPL.backupHelp()}<small id="fileStatus" role="status" hidden></small>${storageIssue?'':btn(T('合并导入历史或备份'),'import','outline')}${btn(T('从完整备份恢复整本'),'restore','outline')}<div id="restoreCopy">${previousControls()}</div><small>${T('合并时保留本机同编号记录。同名玩家可分开保存。整本恢复会替换本机数据，请先导出备份。')}</small>${btn(T('玩家库'),'players','outline')}
 
  <details><summary>${T('结算口径')}</summary>${estimateHistory()}<p class="dim">${T('现金兑出已含名次奖励。扣除各组本金、实付行政费和场内杂费后得到净利。按各级别本金与起始码量换算，扣买入的 1% 作为前三名奖池，再四舍五入到整百。2,300 扣 23 元，6,600 扣 66 元，11,000 扣 110 元。预估不含名次奖，实际领到的金额可直接修改。6,600 超过 20 万码请填实领。6600 最后 50 分钟重购行政费默认 400。限时桌沿用 PBT 分类。跑马支持 2～10 人。按各池锁定时已知的牌枚举，只有本人能争的池计入 EV。橙线按每码本金估算，实际结算不变。')}</p></details>`)
 }
 function exportFile(download=false){
  // Read the saved file directly. Export must work even when a write fails.
  let stored;
- try{stored=native?native.load():localStorage.getItem(key)}catch{stored=null}
+ try{stored=readStored()}catch{stored=null}
  if((!stored||stored==='!')&&(native||saveFailed||storageIssue||loadedBook!=null))
    throw Error(T('无法读取已保存的账本，未导出空文件。'));
  // Use the actual Taipei export time, even before the 08:00 poker-day boundary.
@@ -3372,10 +3436,11 @@ function validHand(h){
  if(h.sourceHandId!=null&&(typeof h.sourceHandId!=='string'||!/^[a-z0-9-]+$/.test(h.sourceHandId)))return false;
  if(!TS.validPots(h))return false;
  if(h.chipNotes!=null&&!validChipNotes(h.chipNotes,1+rivals(h).length))return false;
- if(!h.opponents)return true;
- if(!Array.isArray(h.opponents)||h.opponents.length<1||h.opponents.length>9)return false;
- if(h.opponents.some(o=>o.eq!=null&&(!Number.isFinite(o.eq)||o.eq<0||o.eq>1)))return false;
- const hands=[h.hero,...h.opponents.map(o=>o.cards)].map(TS.cards),board=TS.cards(h.board);
+ if(h.opponents==null&&(!h.hero||!h.villain))return true; // Historical totals may not include both hands.
+ const players=rivals(h);
+ if(!Array.isArray(players)||players.length<1||players.length>9)return false;
+ if(players.some(o=>!o||o.eq!=null&&(!Number.isFinite(o.eq)||o.eq<0||o.eq>1)))return false;
+ const hands=[h.hero,...players.map(o=>o.cards)].map(TS.cards),board=TS.cards(h.board??'');
  const all=hands.flat().concat(board);
  return hands.every(a=>a.length===2)&&[0,3,4,5].includes(board.length)&&new Set(all).size===all.length
 }
@@ -3396,6 +3461,7 @@ function validSeatRoster(r){
    s&&['reg','fun','unknown'].includes(s.type)&&typeof s.name==='string'&&s.name.trim().length>0&&s.name.length<=32&&
    (s.playerId==null||typeof s.playerId==='string'&&/^[a-z0-9-]+$/.test(s.playerId))))
 }
+const validStamp=t=>typeof t==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(t)&&Number.isFinite(ms(t))&&clock(ms(t))===t;
 function validGame(e){
  return e&&/^[a-z0-9-]+$/.test(e.id)&&typeof e.id==='string'&&Number.isSafeInteger(e.net)&&['cash','mtt','bonus','expense','transfer'].includes(e.kind)&&
  (e.hph==null||TS.validHph(e.hph))&&
@@ -3404,7 +3470,7 @@ function validGame(e){
  (e.line==null||valid(e.line))&&(e.stake==null||valid(e.stake))&&(!e.grade||grades.includes(e.grade))&&
  (e.gradeMod==null||grades.includes(e.grade)&&modifiers.includes(e.gradeMod))&&
  [e.buy,e.cash,e.fee,e.mins,e.rb,e.n].every(valid)&&e.cash-e.buy-e.fee-e.rb===e.net&&e.n<=500&&
- [e.start,e.end].every(t=>typeof t==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(t)&&Number.isFinite(ms(t)))&&
+ [e.start,e.end].every(validStamp)&&[e.game,e.note,e.shareWith].every(v=>v==null||typeof v==='string')&&
  (!['cash','mtt'].includes(e.kind)||e.mins>0)&&
  (e.kind!=='cash'||[1200,2300,6600,11000].includes(e.stake))&&
  (!e.hands||Array.isArray(e.hands)&&e.hands.every(validHand))&&
@@ -3414,30 +3480,34 @@ function validGame(e){
 function validDraft(d){
  if(!d||typeof d.id!=='string'||!/^[a-z0-9-]+$/.test(d.id)||![2300,6600,11000].includes(d.stake)||
     (d.hph!=null&&!TS.validHph(d.hph))||!validLog(d.log)||!validArrival(d)||
-    !Number.isFinite(ms(d.start))||!Number.isFinite(ms(d.end))||
+    !validStamp(d.start)||!validStamp(d.end)||(d.note!=null&&typeof d.note!=='string')||
     !Array.isArray(d.hands)||!d.hands.every(validHand)||!Array.isArray(d.rebuys)||
     !d.rebuys.every(r=>r&&valid(r.fee)&&valid(r.buy)&&(!r.at||validTime(r.at))))return false;
  return isQuick(d)?!d.arrival&&(!d.seatRoster||validSeatRoster(d.seatRoster))&&(!d.log.length||
    d.log.length===1&&d.log[0].type==='seat'&&d.log[0].source==='manual'&&TS.tableAt(d.log).length===10):TS.tableAt(d.log).length===10
 }
+// Validate both entry paths before they can affect the active ledger.
+function checkBook(book,restore=false){
+ if(!book||![1,2].includes(book.version)||!Array.isArray(book.events)||!Array.isArray(book.players)||
+    !book.events.every(validGame)||new Set(book.events.map(e=>e.id)).size!==book.events.length||
+    (book.draft!=null&&(!validDraft(book.draft)||book.events.some(e=>e.id===book.draft.id)))||
+    (book.odds!=null&&!Odds.validState(book.odds))||(restore&&!Object.hasOwn(book,'draft')))throw Error(T('未知账本格式'));
+ return normalizeBook(book)
+}
 window.receiveLedger=async function(s){
  const replace=replaceBook;replaceBook=false;
  try{
-  if(!s||typeof s!=='string'||s.length>maxBookBytes||new TextEncoder().encode(s).length>maxBookBytes)
+  if(!s||typeof s!=='string'||!fitsLedger(s))
     return toast(T('请使用不超过 12 MB 的账本文件。'));
-  const incoming=JSON.parse(s);
-  if(![1,2].includes(incoming.version)||!Array.isArray(incoming.events)||!incoming.events.every(validGame)||
-   !Array.isArray(incoming.players)||
-   (incoming.draft&&(!validDraft(incoming.draft)||incoming.events.some(e=>e.id===incoming.draft.id))))throw Error();
-
-  if(incoming.odds!=null&&!Odds.validState(incoming.odds))throw Error();
-  if(new Set(incoming.events.map(e=>e.id)).size!==incoming.events.length)throw Error();
-  if(replace&&!Object.hasOwn(incoming,'draft'))throw Error();
-  normalizeBook(incoming);
+  const incoming=checkBook(JSON.parse(s),replace);
   if(replace){
+    if(!storageIssue)flushLiveNote();
+    const expected=loadedBook;
     const review=importReview(incoming.events,[...(incoming.pokerHands||[]),incoming.pokerDraft],incoming.draft);
     if(!await ask(T('替换本机账本？'),`${T('整本恢复会替换本机全部记录、玩家与现场草稿。')}\n${T('当前')}　${inventory(db)}\n${T('备份')}　${inventory(incoming)}\n${T('请先另存当前备份。确定替换吗？')}`,T('替换账本'),true,review))return;
-    change(()=>db=incoming);configureBook();
+    try{await replaceLedger(incoming,expected)}catch(e){toast(e.message);return}
+    clearTimeout(liveNoteTimer);pendingNote=null;
+    configureBook();
     scope='cash';filterExpanded=false;range=statsRange=listRange='all';ledgerState={top:0,shown:LEDGER_BATCH};personFilter='all';searchText='';go('home');
     toast(T('已恢复整本备份'));return
   }
@@ -3455,19 +3525,23 @@ window.receiveLedger=async function(s){
   const extra=(moreHands?T('新增独立手牌 {0} 手。',moreHands):'')+
    (incoming.pokerDraft?T(!db.pokerDraft&&!db.pokerHands?.some(h=>h.id===incoming.pokerDraft.id)?'同时恢复手牌草稿。':'保留本机记录，跳过传入的手牌草稿。'):'');
   if(!await ask(T('合并导入'),`${T('将新增')} ${fresh.length} ${T('笔，跳过')} ${incoming.events.length-fresh.length} ${T('笔同标识记录')}${labels.length?`${T('，补齐其中')} `+labels.length+` ${T('笔缺少的股份对象或费用备注')}`:''}${T('，同编号玩家保留本机档案。')}${canDraft?T('另恢复一张进行中的牌桌。'):canSetup?T('另恢复开桌前的座位。'):incoming.draft||incoming.setup?T('保留本机牌桌安排。'):''}${extra}${T('保留本机已有记录，继续吗？')}`,T('合并导入'),false,review))return;
+  flushLiveNote();
   change(()=>{applyLabels(labels);
     if(!db.language&&incoming.language)db.language=incoming.language;
     if(!db.view&&incoming.view)db.view=incoming.view;
     if(!db.odds&&incoming.odds)db.odds=incoming.odds;
-    mergeProfiles(incoming,canDraft?[...fresh,incoming.draft]:fresh,canSetup,matches);db.events.push(...fresh);if(canDraft)db.draft=incoming.draft});configureBook();
+    mergeProfiles(incoming,canDraft?[...fresh,incoming.draft]:fresh,canSetup,matches);db.events.push(...fresh);if(canDraft)db.draft=incoming.draft;
+  });configureBook();
   scope='cash';range=statsRange=listRange='all';ledgerState={top:0,shown:LEDGER_BATCH};go('home');toast(`${T('已新增')} `+fresh.length+` ${T('笔')}`+(moreHands?' · '+T('独立手牌 {0} 手',moreHands):''))
  }catch{toast(T('导入失败，请核对文件格式和可用空间'))}
 };
 $('import').onchange=async e=>{
  const f=e.target.files[0];if(!f)return;
- try{await window.receiveLedger(await f.text())}
- catch{toast(T('导入失败，请核对文件格式和可用空间'))}
- finally{e.target.value=''}
+ try{
+   if(f.size>maxBookBytes)return toast(T('请使用不超过 12 MB 的账本文件。'));
+   await window.receiveLedger(new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer()))
+ }catch{toast(T('导入失败，请核对文件格式和可用空间'))}
+ finally{replaceBook=false;e.target.value=''}
 };
 window.notifyLedger=msg=>{
  const status=$('fileStatus');
@@ -3548,6 +3622,7 @@ async function act(action){
      change(()=>db.language=v);I18n.set(v);render();settings()
    }
    break;
+ case 'previous':case 'previousDelete':await previousAction(k==='previousDelete');break;
  case 'restore':case 'import':replaceBook=k==='restore';native?native.importFile():$('import').click();break;
  case 'tryWeb':LPL.openWeb();break;
  case 'downloadJSON':await exportFile(true);break;
@@ -3785,7 +3860,7 @@ async function act(action){
  case 'setRole':{
   const r=roleById(v);if(!r)break;
   const name=$('nickname').value.trim();
-  const profile=name?(personByName(name)||{...newProfile(name,r.base),role:r.id,handNotes:[]}):null;
+  const profile=name?(personByName(name)||profileForRole(name,r.id)):null;
   setSeat(r.base,name,profile);break
  }
  case 'player':{const p=personById(v);setSeat(p.type,p.name,p);break}
@@ -3839,8 +3914,7 @@ async function act(action){
    await dropHand(v,Number(index),id);break
  }
  case 'settle':{
-  const liveBox=$('liveNote');
-  if(liveBox&&liveBox.value!==(d.note||''))change(()=>{d.note=liveBox.value});
+  flushLiveNote();
   const w=clone(d);w.end=clock();
   if(w.quick==='later')w.start=shift(w.end,-rules[w.stake].mins);
   if(isQuick(w)&&w.log[0]?.source==='manual')w.log[0].at=ms(w.start);
@@ -3880,7 +3954,7 @@ document.addEventListener('change',ev=>{
  if(ev.target.closest('#playerEditor'))editorDirty=true;
  if(ev.target.id==='evToggle'){showEV=ev.target.checked;drawPlot();try{saveView()}catch(e){toast(T(e.message))}}
  if(ev.target.id==='costToggle'){showFees=ev.target.checked;drawPlot();try{saveView()}catch(e){toast(T(e.message))}}
- if(ev.target.id==='liveNote'&&draft()){clearTimeout(liveNoteTimer);const val=ev.target.value;try{if((draft().note||'')!==val)change(()=>{if(draft())draft().note=val})}catch(e){toast(T(e.message))}}
+ if(ev.target.id==='liveNote')tryFlushLiveNote()
 });
 root.addEventListener('scroll',()=>{
  if(page==='list'){ledgerState.top=root.scrollTop;maybeLoadMoreLedger()}
@@ -3908,12 +3982,26 @@ root.addEventListener('scroll',()=>{
    if(idx>=0&&next)act('nav:'+next).catch(e=>toast(T(e.message)))
  },{passive:true})
 })();
-let liveNoteTimer;
+let liveNoteTimer,pendingNote;
+function flushLiveNote(){
+ clearTimeout(liveNoteTimer);
+ const d=draft();
+ const value=d&&pendingNote?.id===d.id?pendingNote.value:null;
+ if(d&&value!=null&&value!==(d.note||''))change(()=>{d.note=value});
+ pendingNote=null
+}
+function tryFlushLiveNote(){
+ try{flushLiveNote()}catch(e){toast(T(e.message))}
+}
+window.addEventListener('pagehide',tryFlushLiveNote);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)tryFlushLiveNote()});
+window.flushLedgerDraft=tryFlushLiveNote;
 root.addEventListener('input',ev=>{
  if(ev.target.id==='personSearch'){searchText=ev.target.value;$('profileGrid').innerHTML=playerList();return}
  if(ev.target.id==='liveNote'&&draft()){
-   clearTimeout(liveNoteTimer);const val=ev.target.value,owner=draft();
-   liveNoteTimer=setTimeout(()=>{try{if(draft()===owner&&(owner.note||'')!==val)change(()=>owner.note=val)}catch(e){toast(T(e.message))}},320);
+   clearTimeout(liveNoteTimer);
+   pendingNote={id:draft().id,value:ev.target.value};
+   liveNoteTimer=setTimeout(tryFlushLiveNote,320);
    return
  }
  if(page!=='form')return;
@@ -3921,8 +4009,13 @@ root.addEventListener('input',ev=>{
  if(ev.target.id==='chips')suggestCash();
  preview()
 });
-try{normalizeBook(db);configureBook();if(syncedOrphans&&!storageIssue&&(native||loadedBook))try{persist()}catch{}}catch{storageIssue=true;db=blank()}
-render();
+// Opening an existing ledger never rewrites its bytes. Convert legacy fields in memory only.
+try{
+ checkBook(db);configureBook();
+ render()
+}catch{
+ storageIssue=true;db=blank();configureBook();render()
+}
 HandText.watchLater();
 Usage.init();
 LPL.start()

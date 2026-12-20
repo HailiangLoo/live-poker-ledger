@@ -5,6 +5,10 @@ const HandText=(()=>{
  const L=(cn,tw,en)=>I18n.en?en:I18n.current==='zh-Hant'?tw:cn;
  // The optional parser receives one hand only. No provider-specific data enters the app.
  const endpoint=()=>document.querySelector('meta[name="hand-endpoint"]')?.content;
+ function chatTitle(){
+   const model=endpoint()&&document.querySelector('meta[name="hand-model"]')?.content;
+   return T('文字对话')+(model?' · '+model:'')
+ }
  let seq=0,job,ctx,watcher;
  const bad=()=>L('请补充位置和行动，例如 LJ open 2.5BB，HJ call。','請補充位置和行動，例如 LJ open 2.5BB，HJ call。','Add positions and actions, e.g. LJ open 2.5BB, HJ call.');
  const unavailable=code=>code===429?L('本小时解析已满，原文已保留。','本小時解析已滿，原文已保留。','Hourly limit reached. Text retained.'):
@@ -421,9 +425,9 @@ const HandText=(()=>{
      const target=index(a.position);
      if(priorRaises(a)&&h.lines[st].filter(x=>['Raise','All-in'].includes(x.move)).length<priorRaises(a))
        throw Error((a.raiseNo||a.facing)+'B · '+L('请补前面的加注','請補前面的加注','Add the earlier raise'));
-     for(const i of ctx.skipped(h,st,target)){
-       const rs=ctx.roundState(h,st),actsAgain=d.actions.slice(j+1).some(x=>index(x.position)===i);
-       const move=st>0&&rs.high===rs.paid[i]?'Check':actsAgain?'Call':'Fold';
+     for(const {seat:i,move:inferred} of ctx.skipped(h,st,target)){
+       const actsAgain=d.actions.slice(j+1).some(x=>index(x.position)===i);
+       const move=inferred==='Fold'&&actsAgain?'Call':inferred;
        if(move!=='Fold'||st>0)assumptions.push(['PF','Flop','Turn','River'][st]+' '+labels[i]+' '+move);
        append(i,move,null,move==='Fold')
      }
@@ -487,11 +491,11 @@ const HandText=(()=>{
  function open(config,recovery){
    stopWatching();
    ctx={...config,messages:[],busy:false};
-   sheet(endpoint()?T('文字对话'):L('文字记录 · 本机简写','文字記錄 · 本機簡寫','Text · Offline shorthand'),`<div id="handChat">
+   sheet(endpoint()?chatTitle():L('文字记录 · 本机简写','文字記錄 · 本機簡寫','Text · Offline shorthand'),`<div id="handChat">
     <div id="htHistory"></div><div id="htResult"></div>
     <div id="htIntro">${endpoint()?hints():`<small>${L('用位置和行动简写就能记。没参与的座位可以跳过。','用位置和行動簡寫就能記。沒參與的座位可以跳過。','Use positions and actions. Skip uninvolved seats.')}</small>
     ${btn(esc(example()),'ht:example','htSample')}`}</div>
-    ${endpoint()?`<small>${L('本手对话、桌况与模型回复会留在服务器供人工复核，请用代称。','本手對話、桌況與模型回覆會保留在伺服器供人工複核，請用代稱。','This hand, table context and model replies are kept on the server for manual review. Use aliases.')}</small>
+    ${endpoint()?`<small>${L('测试期间，服务器会保留本手对话、桌况和模型回复，用于改进手牌转写和追问。请用代称。','測試期間，伺服器會保留本手對話、桌況與模型回覆，用來改善手牌轉寫與追問。請用代稱。','During testing, the server keeps this conversation, table context and model replies to improve hand transcription and follow-up questions. Use aliases.')}</small>
     <small class="accent">${L('整理通常需要几十秒。显示「已接收」后就能切到后台。','整理通常需要幾十秒。顯示「已接收」後就能切到背景。','Usually takes tens of seconds. Switch apps once you see “Received”.')}</small>`:''}
     <div class="htCompose"><textarea rows="3" id="htInput" maxlength="6000" placeholder="${L('描述这手牌或补充细节…','描述這手牌或補充細節…','Describe a hand or add details…')}"></textarea>
     ${btn(L('发送','傳送','Send'),'ht:send','primary','id="htSend"')}</div>
@@ -911,5 +915,5 @@ const HandText=(()=>{
      }
    }
  }
- return {open,leave,handle,pending,resumeButton,forget,watchLater,online:()=>!!endpoint()}
+ return {open,leave,handle,pending,resumeButton,forget,watchLater,chatTitle,online:()=>!!endpoint()}
 })();

@@ -18,8 +18,11 @@ import javax.net.ssl.HttpsURLConnection;
 public class MainActivity extends Activity {
     private WebView view;
     private FrameLayout frame;
-    private AtomicFile book,usage,handPending;
-    private static final int OPEN=71, SAVE=72, SAVE_USAGE=73, SAVE_HAND=74, LIMIT=12000000;
+    private AtomicFile book,usage,handPending,beforeRestore;
+    // Activity instances may outlive one another. Compare and commit under one process lock.
+    private static final Object LEDGER_LOCK=new Object();
+    private String opened;
+    private static final int OPEN=71, SAVE=72, SAVE_USAGE=73, SAVE_HAND=74, SAVE_PREVIOUS=75, LIMIT=12000000;
     private byte[] handPng;
     private static final String HAND_ENDPOINT="https://ledger-hand.tailb8f99e.ts.net/hand";
     private static final String HOME="file:///android_asset/index.html";
@@ -27,6 +30,7 @@ public class MainActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         book=new AtomicFile(new File(getFilesDir(),"ts-ledger.json"));
+        beforeRestore=new AtomicFile(new File(getFilesDir(),"ts-ledger.before-restore.json"));
         usage=new AtomicFile(new File(getFilesDir(),"usage.json"));
         handPending=new AtomicFile(new File(getFilesDir(),"hand-pending.json"));
         view=new WebView(this);
@@ -80,8 +84,13 @@ public class MainActivity extends Activity {
     private String readData(AtomicFile file) {
         synchronized (file) {
             try {
-                return new String(file.readFully(),StandardCharsets.UTF_8);
-            } catch(FileNotFoundException empty) {return file.getBaseFile().exists()?"!":"";}
+                byte[] data=file.readFully();
+                if(data.length==0)return "!";
+                return StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(data)).toString();
+            } catch(FileNotFoundException empty) {
+                File base=file.getBaseFile();
+                return base.exists()||new File(base+".bak").exists()||new File(base+".new").exists()?"!":"";
+            }
             catch(IOException bad){return "!";}
         }
     }
@@ -95,7 +104,7 @@ public class MainActivity extends Activity {
                     stream=file.startWrite();
                     stream.write(bytes);
                     file.finishWrite(stream);
-                    return true;
+                    return s.equals(readData(file));
                 }catch(IOException e){if(stream!=null)file.failWrite(stream);return false;}
             }
     }
@@ -105,7 +114,37 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void applyAppearance(boolean light){
             runOnUiThread(()->setAppearance(light));
         }
-        @JavascriptInterface public String load(){return readData(book);}
+        @JavascriptInterface public String openBook(){
+            synchronized(LEDGER_LOCK){opened=readData(book);return opened;}
+        }
+        // Read-only queries (including exports) must not clear stale-write protection.
+        @JavascriptInterface public String load(){
+            synchronized(LEDGER_LOCK){return readData(book);}
+        }
+        @JavascriptInterface public String saveChecked(String next,boolean replace){
+            synchronized(LEDGER_LOCK){
+                if(opened==null||"!".equals(opened)||next==null||next.isEmpty())return "failed";
+                if(!opened.equals(readData(book)))return "stale";
+                if(replace&&!opened.isEmpty()&&!writeData(beforeRestore,opened))return "backup";
+                if(!writeData(book,next))return "failed";
+                opened=next;
+                return "ok";
+            }
+        }
+        @JavascriptInterface public boolean hasPrevious(){
+            synchronized(LEDGER_LOCK){return beforeRestore.getBaseFile().exists()||new File(beforeRestore.getBaseFile()+".bak").exists();}
+        }
+        @JavascriptInterface public void exportPrevious(String filename){
+            runOnUiThread(()->pick(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json")
+                    .putExtra(Intent.EXTRA_TITLE,filename),SAVE_PREVIOUS));
+        }
+        @JavascriptInterface public boolean deletePrevious(){
+            synchronized(LEDGER_LOCK){
+                if(opened==null||!opened.equals(readData(book)))return false;
+                beforeRestore.delete();
+                return "".equals(readData(beforeRestore));
+            }
+        }
         // Keep network loads disabled in the file WebView. Only a user-submitted
         // hand can use this fixed API endpoint, with no cookies or redirects.
         @JavascriptInterface public void describeHand(int id,String body){
@@ -117,7 +156,6 @@ public class MainActivity extends Activity {
             if(!value.isEmpty())return writeData(handPending,value);
             synchronized(handPending){handPending.delete();return !handPending.getBaseFile().exists();}
         }
-        @JavascriptInterface public boolean save(String s){return writeData(book,s);}
         @JavascriptInterface public String loadUsage(){return readData(usage);}
         @JavascriptInterface public boolean saveUsage(String s){
             if(!s.isEmpty())return writeData(usage,s);
@@ -202,7 +240,7 @@ public class MainActivity extends Activity {
                             if(buf.size()+n>LIMIT)throw new IOException();
                             buf.write(block,0,n);
                         }
-                        String src=JSONObject.quote(buf.toString("UTF-8"));
+                        String src=JSONObject.quote(StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(buf.toByteArray())).toString());
                         runOnUiThread(()->view.evaluateJavascript("window.receiveLedger("+src+")",null));
                     }
                 }else if(code==SAVE_HAND){
@@ -210,20 +248,23 @@ public class MainActivity extends Activity {
                     try(OutputStream out=getContentResolver().openOutputStream(data.getData(),"wt")){
                         out.write(png);
                     }
-                }else if(code==SAVE||code==SAVE_USAGE){
-                    String s=readData(code==SAVE?book:usage);
+                }else if(code==SAVE||code==SAVE_USAGE||code==SAVE_PREVIOUS){
+                    String s;
+                    synchronized(LEDGER_LOCK){
+                        s=readData(code==SAVE?book:code==SAVE_PREVIOUS?beforeRestore:usage);
+                    }
                     // Never substitute an empty ledger if the source disappeared during the picker.
                     if(s.equals("!")||s.isEmpty())throw new IOException();
                     try(OutputStream out=getContentResolver().openOutputStream(data.getData(),"wt")){
                         out.write(s.getBytes(StandardCharsets.UTF_8));
                     }
-                    message(code==SAVE?"已导出本机备份":"已导出使用分析");
+                    message(code==SAVE_USAGE?"已导出使用分析":"已导出本机备份");
                 }
             }catch(Exception ex){message("文件读写失败，请检查空间和文件大小");}
         }).start();
     }
     @Override protected void onPause(){
-        view.evaluateJavascript("window.usageFocus && window.usageFocus(false)",null);
+        view.evaluateJavascript("window.flushLedgerDraft?.();window.usageFocus && window.usageFocus(false)",null);
         super.onPause();
     }
     @Override protected void onResume(){

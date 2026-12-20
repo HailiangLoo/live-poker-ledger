@@ -1554,8 +1554,8 @@ html:lang(en) .headerSeg button{padding:3px 7px;font-size:12px}
 .liveNoteField>span{font-size:13px;font-weight:600;color:var(--dim)}
 .liveNoteField textarea{min-height:54px;resize:vertical}
 .addMenu{display:grid;gap:9px;grid-template-columns:minmax(0,1fr)}
-.addMenu .two{margin-bottom:5px;gap:9px}
-.addMenu .two button{font-size:14px;padding:8px 3px}
+.addMenu>.three{margin-bottom:5px;gap:9px}
+.addMenu>.three button{font-size:14px;padding:8px 3px}
 .addItem{display:grid;grid-template-columns:26px minmax(0,1fr) 12px;align-items:center;gap:12px;padding:11px 15px;text-align:left;border-radius:15px}
 .addItem svg{width:25px;height:25px}
 .addItem b,.addItem small{display:block}

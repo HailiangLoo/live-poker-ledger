@@ -28,7 +28,7 @@ const LPL = (() => {
    view?.addEventListener('scroll',refit)
  }
  const locale = 'zh-Hant';
- const version='0.9.19';
+ const version='0.9.22';
  const label = (cn,tw,en) => I18n.current==='en' ? en : I18n.current==='zh-Hant' ? tw : cn;
  const url = 'https://github.com/HailiangLoo/live-poker-ledger/releases/latest';
  let state = window.Ledger?'native':'loading', tryWeb = false;
@@ -48,7 +48,7 @@ const LPL = (() => {
    if (window.Ledger) return;
    // Use the original serialized ledger, before any edits or in-memory defaults.
    const hasBook=db.events.length||db.players.length||db.draft||db.setup||db.pokerHands?.length||db.pokerDraft;
-   keepCopy(!storageIssue&&hasBook?(typeof rawLoadedBook==='string'?rawLoadedBook:loadedBook):null);
+   keepCopy(!storageIssue&&hasBook?loadedBook:null);
    if (!('serviceWorker' in navigator) || !isSecureContext) return refresh('online');
    // WebKit decides whether a Home Screen app qualifies. Backups remain essential.
    if(installed && navigator.storage?.persist){
@@ -133,25 +133,32 @@ const LPL = (() => {
      ${window.Ledger?'':`<div class="spread"><small>${label('更新请保留原图标和网站数据。','更新請保留原圖示和網站資料。','Keep the original icon and website data.')}</small>${btn(label('检查更新','檢查更新','Check for updates'),'updateWeb','sub')}</div><small id="updateNote" role="status" ${updateNote?'':'hidden'}>${updateNote}</small>`}
      ${apple&&!installed?`<details><summary>${label('添加到主屏幕','加入主畫面','Add to Home Screen')}</summary>${instructions()}</details>`:''}</div>`
  }
- // One local recovery point, separate from both localStorage and the shell
- // cache. Reading or deleting this copy never writes to the user's ledger.
- let copy=null,copyFailed=false;
- function recovery(action,raw){
+ // Independent undo points for updates and explicit replacements. Neither
+ // reading nor deleting one of them can modify the active ledger.
+ let copy=null,copyFailed=false,previous=null;
+ function recovery(action,raw,slot='upgrade',expected=copy){
    return new Promise((resolve,reject)=>{
      const open=indexedDB.open('live-poker-ledger.recovery',1);
      open.onupgradeneeded=()=>open.result.createObjectStore('copies');
+     let blocked=false;
+     open.onblocked=()=>{blocked=true;reject(Error())};
      open.onerror=()=>reject(open.error);
      open.onsuccess=()=>{
        const store=open.result;
+       if(blocked){store.close();return}
        try{
          const tx=store.transaction('copies','readwrite'),table=tx.objectStore('copies');
-         const read=table.get('upgrade');
+         const read=table.get(slot);
          let record;
          read.onsuccess=()=>{
            record=read.result;
+           if(action==='read')return;
            if(action==='clear'){
-             if(!record||!copy||record.at!==copy.at||record.version!==copy.version)return;
+             if(!record||!expected||record.at!==expected.at||record.version!==expected.version||record.raw!==expected.raw)return;
              record={version};
+           }else if(slot==='restore'){
+             if(localStorage.getItem(key)!==raw){tx.abort();return}
+             record={version,raw,at:TS.clock()};
            }else{
              if(record?.version===version)return;
              if(typeof record?.version==='string'&&record.version.localeCompare(version,'en',{numeric:true})>0)return;
@@ -159,7 +166,7 @@ const LPL = (() => {
              else if(record?.raw||storageIssue)return;
              else record={version}
            }
-           table.put(record,'upgrade')
+           table.put(record,slot)
          };
          tx.oncomplete=()=>resolve(record?.raw?record:null);
          tx.onabort=()=>reject(tx.error)
@@ -175,7 +182,24 @@ const LPL = (() => {
     <small>${label('只保留一份本机副本，清除网站数据也会删除它。可先下载，再从完整备份恢复。','只保留一份本機副本，清除網站資料也會刪除它。可先下載，再從完整備份還原。','One local copy. Clearing site data removes it. Download it first, then use Restore.')}</small>
     <div class="spread">${btn(label('下载副本','下載副本','Download copy'),'downloadCopy','sub accent')+btn(label('删除副本','刪除副本','Delete copy'),'deleteCopy','sub neg')}</div></details>`
  }
+ function refreshPrevious(){
+   const node=document.getElementById('restoreCopy');
+   if(node)node.innerHTML=previousControls()
+ }
+ async function savePrevious(raw){
+   previous=await recovery('save',raw,'restore');
+   if(previous?.raw!==raw)throw Error();
+   refreshPrevious()
+ }
+ async function managePrevious(remove,name){
+   if(!previous)return;
+   if(!remove)return exportJSON(name,previous.raw,true);
+   previous=await recovery('clear',null,'restore',previous);
+   refreshPrevious();
+   if(previous)throw Error()
+ }
  async function keepCopy(raw){
+   recovery('read',null,'restore').then(result=>{previous=result;refreshPrevious()}).catch(()=>{});
    try{copy=await recovery('save',raw)}
    catch{copyFailed=true}
    const node=document.getElementById('upgradeCopy');
@@ -207,5 +231,5 @@ const LPL = (() => {
    const container=document.querySelector('dialog[open]')||document.body;
    container.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(src),60000)
  }
- return {start,locale,first,help,backupHelp,manageCopy,checkUpdate,exportJSON,openWeb:()=>{tryWeb=true;render();root.scrollTop=0}}
+ return {start,locale,first,help,backupHelp,manageCopy,checkUpdate,exportJSON,savePrevious,managePrevious,hasPrevious:()=>!!previous,openWeb:()=>{tryWeb=true;render();root.scrollTop=0}}
 })();
