@@ -18,7 +18,7 @@ import javax.net.ssl.HttpsURLConnection;
 public class MainActivity extends Activity {
     private WebView view;
     private FrameLayout frame;
-    private AtomicFile book,usage;
+    private AtomicFile book,usage,handPending;
     private static final int OPEN=71, SAVE=72, SAVE_USAGE=73, SAVE_HAND=74, LIMIT=12000000;
     private byte[] handPng;
     private static final String HAND_ENDPOINT="https://ledger-hand.tailb8f99e.ts.net/hand";
@@ -28,6 +28,7 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         book=new AtomicFile(new File(getFilesDir(),"ts-ledger.json"));
         usage=new AtomicFile(new File(getFilesDir(),"usage.json"));
+        handPending=new AtomicFile(new File(getFilesDir(),"hand-pending.json"));
         view=new WebView(this);
         frame=new FrameLayout(this);
         frame.addView(view,FrameLayout.LayoutParams.MATCH_PARENT,FrameLayout.LayoutParams.MATCH_PARENT);
@@ -110,6 +111,12 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void describeHand(int id,String body){
             new Thread(()->sendHand(id,body)).start();
         }
+        @JavascriptInterface public String loadPendingHand(){return readData(handPending);}
+        @JavascriptInterface public boolean savePendingHand(String value){
+            if(value.length()>262144)return false;
+            if(!value.isEmpty())return writeData(handPending,value);
+            synchronized(handPending){handPending.delete();return !handPending.getBaseFile().exists();}
+        }
         @JavascriptInterface public boolean save(String s){return writeData(book,s);}
         @JavascriptInterface public String loadUsage(){return readData(usage);}
         @JavascriptInterface public boolean saveUsage(String s){
@@ -156,13 +163,13 @@ public class MainActivity extends Activity {
             c.setInstanceFollowRedirects(false);
             c.setUseCaches(false);
             c.setConnectTimeout(12000);
-            c.setReadTimeout(190000);
+            c.setReadTimeout(12000);
             c.setRequestMethod("POST");
             c.setRequestProperty("Content-Type","application/json");
             c.setDoOutput(true);
             try(OutputStream out=c.getOutputStream()){out.write(body.getBytes(StandardCharsets.UTF_8));}
             status=c.getResponseCode();
-            if(status==200)try(InputStream in=c.getInputStream();ByteArrayOutputStream buf=new ByteArrayOutputStream()){
+            if(status==200||status==202)try(InputStream in=c.getInputStream();ByteArrayOutputStream buf=new ByteArrayOutputStream()){
                 byte[] chunk=new byte[4096];int n;
                 while((n=in.read(chunk))!=-1){
                     if(buf.size()+n>524288)throw new IOException();
@@ -222,6 +229,7 @@ public class MainActivity extends Activity {
     @Override protected void onResume(){
         super.onResume();
         view.evaluateJavascript("window.usageFocus && window.usageFocus(true)",null);
+        view.evaluateJavascript("window.resumeHand && window.resumeHand()",null);
     }
     @Override public void onBackPressed(){
         view.evaluateJavascript("window.ledgerBack && window.ledgerBack()",r->{if(!"true".equals(r))moveTaskToBack(true);});

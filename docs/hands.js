@@ -1684,14 +1684,16 @@ const HandBook=(()=>{
     ${addItem('list',HandText.online()?T('文字对话'):T('文字记录'),HandText.online()?T('说说这手牌，记不清的再一起补'):T('本机简写，跳过没参与的座位'),'hb:chat'+suffix,'inProgress')}
     </div>`)
  }
- function textInput(seed){
-   HandText.open({seed,presets,validRecord,diagram,position,unnamed,empty,shortLines,skipped,roundState,potState,legalMoveError,streetStack,levelText,
+ function textInput(seed,recovery=null){
+   const profile=profileTarget?.handId===seed.id?profileTarget.playerId:recovery?.profile;
+   if(profile)profileTarget={handId:seed.id,playerId:profile};
+   return HandText.open({seed,profile,presets,validRecord,diagram,position,unnamed,empty,shortLines,skipped,roundState,potState,legalMoveError,streetStack,levelText,
      commit(h){
        if(db.pokerDraft||!validRecord(h))throw Error(T('请核对独立手牌记录'));
        if(h.sessionId&&!sessionBy(h.sessionId)&&draft()?.id!==h.sessionId)throw Error(T('未找到原牌局'));
        change(()=>{db.pokerDraft=h});
        start(h)
-     }})
+     }},recovery)
  }
  const seatKey=s=>s.type==='me'?'me':s.playerId?'id-'+s.playerId:s.name?'nick-'+playerNameKey(s.name):'';
  const handDate=h=>pokerDay(h.at);
@@ -1949,6 +1951,7 @@ const HandBook=(()=>{
  function playerPage(content){
    return history?`<div class="hbLibrary">
        <div class="spread"><small>${T('独立记录，不计盈亏')}</small>${entry('primary smallbtn',true)}</div>
+       ${db.pokerDraft?'':HandText.resumeButton()}
        ${db.pokerDraft?`<div class="hbDraft spread"><small>${T('手牌草稿')} · ${esc(date(db.pokerDraft.at))}</small>${btn(T('放弃草稿'),'hb:discard','sub neg small')}</div>`:''}
        ${books().length?`<div class="row hbSearch"><input id="hbSearch" type="search" placeholder="${T('搜索玩家、位置、牌面或笔记')}" value="${esc(query)}">${btn(T('筛选'),'hb:openFilter',Object.keys(filters).length?'hbLaunch smallbtn':'outline smallbtn')}</div>`:''}
        <div id="hbList">${historyList()}</div></div>`:content()
@@ -2078,13 +2081,29 @@ const HandBook=(()=>{
     case 'start':
      origin=page==='players'?'library':'table';listScroll=page==='players'?root.scrollTop:0;
      if(db.pokerDraft)start();else chooseInput();break;
-    case 'visual':case 'chat':{
+    case 'resumeText':case 'visual':case 'chat':{
+     if(k!=='visual'&&HandText.online()){
+       const recovery=HandText.pending();
+       if(recovery){
+         const resume=k==='resumeText'?'continue':await askChoice(T('文字对话'),T('上次的手牌尚未处理完。'),[
+           {id:'continue',label:T('继续上次的文字记牌'),cls:'primary full'},
+           {id:'discard',label:T('放弃上次并新建'),cls:'outline full neg'},
+           {id:'cancel',label:T('取消')}]);
+         if(resume==='continue'){
+           if(k==='resumeText')origin='library';
+           await textInput(recovery.seed,recovery);break
+         }
+         if(resume!=='discard')break;
+         HandText.forget(recovery.task)
+       }
+       if(k==='resumeText'){render();break}
+     }
      const repeat=v==='repeat',profile=v==='profile'&&w,ev=repeat||profile?null:sessionBy(v);
      if(v&&!repeat&&!ev&&!profile)throw Error(T('未找到原牌局'));
      const seed=repeat?fresh(hand):fresh(null,ev);
      if(profile)profileTarget={handId:seed.id,playerId:profile};
      if(repeat&&hand.sessionId&&draft()?.id===hand.sessionId)seed.sessionId=hand.sessionId;
-     if(k==='visual')start(seed);else textInput(seed);
+     if(k==='visual')start(seed);else await textInput(seed);
      break
     }
     case 'library':

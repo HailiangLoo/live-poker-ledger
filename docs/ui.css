@@ -1577,6 +1577,9 @@ html:lang(en) .headerSeg button{padding:3px 7px;font-size:12px}
 #htResult{scroll-margin-top:45px}
 .htCompose,.htPlayers,.htBlinds{display:grid;align-items:center;gap:6px;min-width:0}
 .htCompose{grid-template-columns:minmax(0,1fr) auto;align-items:stretch}
+#htProgress:not([hidden]){display:grid;gap:4px;border-left:3px solid var(--accent);background:var(--light-subtle,#111e28);padding:9px 12px;border-radius:4px 12px 12px 4px}
+#htStage{font-size:14px;color:var(--accent)}
+#htElapsed{font-variant-numeric:tabular-nums}
 .htBlinds{grid-template-columns:repeat(3,minmax(0,1fr))}
 .htPlayers{grid-template-columns:48px minmax(0,1.1fr) minmax(0,1fr) minmax(0,1fr);font-size:13px;overflow-wrap:anywhere}
 .htSample,.htBubble{padding:10px 12px;border-radius:13px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.55;text-align:left}

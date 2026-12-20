@@ -1,5 +1,5 @@
 """Single optional endpoint for typed hands. Run behind HTTPS on one host."""
-import collections, ipaddress, json, os, re, socket, threading, time, urllib.request, urllib.error
+import collections, ipaddress, json, os, re, select, socket, threading, time, urllib.request, urllib.error
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -80,6 +80,7 @@ SPOKEN INPUT AND FOLLOW-UP
 The order of the speaker's fragments is free. Identify the actors and assign the board and moves to streets before ordering them. Repeated street words often add a delayed card, not another betting round. Ignore fillers (嗯/呃/那個). In position context 大忙/大芒/大盲 are BB, 小忙 is SB. "我 check call 他半池" is my Check, their Bet of half the pot, my Call. "他推我跟住" is villain All-in then my Call, not a second raise. Distinguish "3B到12000FLOP" (re-raise to 12000, start flop), "3BB" (size) and "bet1/3" (pot fraction, never blinds). Keep known actions including the final call even if street cards or amounts are pending.
 The table may include mentionedNames, local aliases found verbatim in this hand. Treat these as spelling hints only. Attach one to a non-Hero seat only on direct evidence. Don't identify a player from a read, an aside or a position abbreviation. No names required. Never repeat the alias list. Preserve the observation as a note if it describes behavior outside the action.
 For a relative postflop Bet, set amount=null and use pendingSizes with an exact fraction like "1/3", "1/2" or "75%" even if you can calculate it. The device has the actual street pot including dead money and computes the bet and the call. Preserve fractions from previous.actions[].amount across follow-ups. Do not put them in pots. A 組 is the tier's initial chips. Distinguish "起手半組" from "河牌剩半組". If the last effective amount is unclear ask ONE short question contrasting when (starting vs remaining). Once answered, if only the matched amount is known, record that amount as the effective shove, label it estimated and keep the call. If only starting chips are known subtract the player's BBA and all earlier matched commitments once. Never ask for the covering stack. Prioritize the action line and the remembered decision. Missing board SUITS by themselves NEVER require a question or permission. When community ranks are known, immediately fill legal representative suits, keep all known ranks in order and every explicitly stated suit, avoid duplicates with hole cards and preserve stated texture. If the texture is unspecified use a neutral example without suggesting a flush. "two tone" means exactly two flop suits. 二 blank/磚 is rank 2, not a suit. 沒有後花 excludes a backdoor flush. Put one short "公牌花色為示意" (localized) in assumptions, and keep this label and the same representative cards in every corrected draft unless the speaker provides exact suits. Do not imply that a placeholder establishes equity, the winner or real cards. If a new known card conflicts with a placeholder, change the placeholder. Never fabricate missing ranks or hole cards. Ask only if missing required ranks, an impossible constraint or an ambiguity would affect the actions or sizes. Do not ask again about a confirmed size or an already resolved answer.
+In noisy Mandarin poker dictation, 前衛 can mean early position, 叉叉叉/cha cha cha can be three checks, 敗了 can be bet, track race can be check-raise, 靠 after a bet can mean call, 蘇提 can be suited, two 痛 can be two-tone. Use the sequence and legal actions to disambiguate. Preserve the single opening action when the speaker repeats a phrase. If a player explicitly states BOTH hole ranks and a combination draw that fixes their suit relative to a two-tone flop, put both cards in their seat using the representative shared suit. Mark both board and hole suits as illustrative in assumptions. Never guess unseen ranks or infer a draw from ranks alone. On follow-up keep the same cards unless corrected.
 Keep each question under 55 Chinese characters. Assumptions are short labels for actual guesses only, not derivations. No seat charts, odds, repeated blind definitions, pot calculations, arithmetic walkthroughs or repeated facts. Keep provisional questions out of note and remove resolved uncertainty after follow-up.
 
 REPLAY STRUCTURE
@@ -155,6 +156,12 @@ def funnel_source(peer,headers):
     return hash(ip.packed[:8] if ip.version==6 else ip.packed)
 
 class HandServer(ThreadingHTTPServer):
+    def service_actions(self):
+        # Reuse the server loop so retained results consume no worker threads.
+        tasks.expire()
+        sessions.expire()
+        super().service_actions()
+
     # Bound the work before spawning a reader, including partial requests.
     readers=threading.BoundedSemaphore(12)
     def process_request(self,request,client_address):
@@ -264,15 +271,63 @@ def ollama(instruction,conversation):
              options=dict(temperature=0,num_ctx=12288,num_predict=2500)),{},timeout=180)
     return compact(expand_local(json.loads(response["message"]["content"])))
 
-def helium(instruction,conversation):
+class Conversations:
+    """Bounded pool of isolated local workers. No global 'last conversation'."""
+    def __init__(self):
+        self.lock=threading.Lock()
+        self.idle=collections.OrderedDict()
+
+    def expire(self):
+        with self.lock:
+            now=time.monotonic()
+            for key,(s,until) in list(self.idle.items()):
+                if until<=now:
+                    del self.idle[key]
+                    s.close()
+
+    def take(self,key):
+        self.expire()
+        with self.lock:
+            entry=self.idle.pop(key,None)
+        if entry:
+            s=entry[0]
+            if not select.select([s],[],[],0)[0]:return s
+            s.close()
+
+    def keep(self,key,s):
+        with self.lock:
+            if len(self.idle)>=2:
+                _,(old,_)=self.idle.popitem(last=False)
+                old.close()
+            self.idle[key]=(s,time.monotonic()+600)
+
+sessions=Conversations()
+
+def helium(instruction,conversation,ticket=None,parent=None):
     # The HTTPS process cannot access the model login, tools or a shell.
-    # A fixed one-request worker owns the instruction and output schema.
-    with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as s:
-        s.settimeout(145)
-        s.connect(os.environ.get("HAND_SOCKET","/run/ledger-helium.sock"))
-        s.sendall(compact(dict(model=MODEL,conversation=conversation)).encode()+b"\n")
+    # Only an explicit parent ticket from this hand can resume a worker.
+    s=sessions.take(parent) if parent else None
+    try:
+        if s is None:
+            s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM)
+            s.settimeout(145)
+            s.connect(os.environ.get("HAND_SOCKET","/run/ledger-helium.sock"))
+        else:
+            # The worker already saw the earlier dialogue. Send the user's
+            # latest edited draft and answer. A fresh worker gets full history.
+            data=json.loads(conversation)
+            data["messages"]=data["messages"][:1]+data["messages"][-2:]
+            conversation=compact(data)
+        s.sendall(compact(dict(model=MODEL,conversation=conversation,keep=bool(ticket))).encode()+b"\n")
         with s.makefile("rb") as f:
-            return f.readline(65536).decode()
+            line=f.readline(65536).decode()
+            if not line or line.strip()=='{"retry":true}':raise ConnectionError()
+        if ticket and line.endswith("\n"):
+            sessions.keep(ticket,s)
+            s=None
+        return line
+    finally:
+        if s is not None:s.close()
 
 providers={"gemini":gemini,"deepseek":deepseek,"ollama":ollama,"helium":helium}
 
@@ -288,8 +343,9 @@ def checked(value,schema):
     if kind in ("integer",CHIPS["type"]) and type(value) is int:return value
     raise ValueError("invalid hand field")
 
-def parse(messages,language):
-    text=providers[PROVIDER](PROMPT,compact(dict(language=language,messages=messages)))
+def parse(messages,language,ticket=None,parent=None):
+    conversation=compact(dict(language=language,messages=messages))
+    text=helium(PROMPT,conversation,ticket,parent) if PROVIDER=="helium" else providers[PROVIDER](PROMPT,conversation)
     result=checked(json.loads(text),SCHEMA)
     h=result["hand"]
     if (h["button"]!=0 or len(h["seats"])!=10 or len(h["lines"])!=4 or len(h["pots"])!=4
@@ -307,6 +363,68 @@ def parse(messages,language):
         if name.upper() in labels or name not in explicit:s["name"]=""
     return result
 
+class HandTasks:
+    """A random client ticket is a bearer capability, sent only inside POST bodies."""
+    def __init__(self,ttl=900):
+        self.lock=threading.Lock()
+        self.entries={}
+        self.deadlines={}
+        self.ttl=ttl
+
+    def expire(self):
+        with self.lock:
+            now=time.monotonic()
+            for key,until in list(self.deadlines.items()):
+                if until<=now:
+                    del self.entries[key]
+                    del self.deadlines[key]
+
+    def run(self,key,msgs,lang,source,parent):
+        # A final task failure is distinct from a gateway's transient 502/504.
+        result=(422,None,0)
+        try:
+            for attempt,pause in enumerate((0,5,15)):
+                if pause:
+                    with self.lock:self.entries[key]=(202,{"state":"retrying","attempt":attempt},0)
+                    time.sleep(pause)
+                    if budget.reserve(source):break
+                try:
+                    result=(200,parse(msgs,lang,key,parent),0)
+                    break
+                except urllib.error.HTTPError as exc:
+                    if exc.code not in (408,502,503,504):break
+                except (ConnectionError,TimeoutError,urllib.error.URLError):
+                    continue
+                except Exception:
+                    break  # Do not retry a rejected or malformed hand.
+        finally:
+            slots.release()
+        with self.lock:
+            self.entries[key]=result
+            self.deadlines[key]=time.monotonic()+self.ttl
+
+    def request(self,key,msgs=None,lang=None,source=None,parent=None):
+        self.expire()
+        with self.lock:
+            if key in self.entries:return self.entries[key]
+            if msgs is None:return (404,None,0)
+            if len(self.entries)>=120 or not slots.acquire(blocking=False):
+                return (503,None,0)
+            wait=budget.reserve(source)
+            if wait:
+                slots.release()
+                return (429,None,wait)
+            self.entries[key]=(202,{"state":"processing"},0)
+            try:
+                threading.Thread(target=self.run,args=(key,msgs,lang,source,parent),daemon=True).start()
+            except RuntimeError:
+                slots.release()
+                del self.entries[key]
+                return (503,None,0)
+            return self.entries[key]
+
+tasks=HandTasks()
+
 class Handler(BaseHTTPRequestHandler):
     def setup(self):
         super().setup()
@@ -315,6 +433,10 @@ class Handler(BaseHTTPRequestHandler):
         pass  # No hand text, request paths or identifiers in access logs.
     def origin(self):return ORIGIN
     def reply(self,code,data=None,wait=0):
+        try:self.write_reply(code,data,wait)
+        except (ConnectionError,TimeoutError):
+            self.close_connection=True  # A disconnected client can fetch its task again.
+    def write_reply(self,code,data,wait):
         raw=json.dumps(data,ensure_ascii=False).encode() if data is not None else b""
         self.send_response(code)
         self.send_header("Access-Control-Allow-Origin",self.origin())
@@ -336,12 +458,25 @@ class Handler(BaseHTTPRequestHandler):
             size=int(self.headers.get("Content-Length","0"))
             if not 0<size<=MAX_BYTES:return self.reply(413)
             data=json.loads(self.rfile.read(size))
-            if not isinstance(data,dict) or set(data)!={"language","messages"}:return self.reply(400)
+            if not isinstance(data,dict):return self.reply(400)
+            ticket=data.get("task")
+            if "task" in data:
+                del data["task"]
+                if not isinstance(ticket,str) or not re.fullmatch("[0-9a-f]{32}",ticket):return self.reply(400)
+                if not data:return self.reply(*tasks.request(ticket))
+            parent=data.pop("previousTask",None)
+            if set(data)!={"language","messages"}:return self.reply(400)
             msgs,lang=data["messages"],data["language"]
             if lang not in ("zh-Hant","zh-Hans","en") or not isinstance(msgs,list) or not 1<=len(msgs)<=64:return self.reply(400)
             if not isinstance(msgs[-1],str) or not msgs[-1].strip():return self.reply(400)
+            if parent is not None and (not ticket or not isinstance(parent,str) or parent==ticket
+                 or not re.fullmatch("[0-9a-f]{32}",parent) or len(msgs)<4 or not isinstance(msgs[-2],dict)
+                 or not isinstance(msgs[-2].get("previous"),dict)):return self.reply(400)
         except (TypeError,ValueError,RecursionError,OSError):
             return self.reply(400)
+        if ticket is not None:
+            return self.reply(*tasks.request(ticket,msgs,lang,funnel_source(self.client_address[0],self.headers),parent))
+        # Existing clients still wait for a single synchronous response.
         if not slots.acquire(blocking=False):return self.reply(503)
         try:
             wait=budget.reserve(funnel_source(self.client_address[0],self.headers))

@@ -3927,5 +3927,6 @@ root.addEventListener('input',ev=>{
 });
 try{normalizeBook(db);configureBook();if(syncedOrphans&&!storageIssue&&(native||loadedBook))try{persist()}catch{}}catch{storageIssue=true;db=blank()}
 render();
+HandText.watchLater();
 Usage.init();
 LPL.start()

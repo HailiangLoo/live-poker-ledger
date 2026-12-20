@@ -1,6 +1,8 @@
-"""Single-use Helium transcription worker. Run via an isolated systemd socket."""
+"""One isolated, short-lived Helium conversation per hand, over a local socket."""
 import json
 import os
+import re
+import select
 from pathlib import Path
 import subprocess
 import sys
@@ -22,7 +24,7 @@ inheritCustomizations: false
 """
 
 
-def transcribe(conversation, home):
+def transcribe(request, home):
     base = home / ".gemini/antigravity-cli"
     base.mkdir(parents=True)
     # Fresh, read-only systemd credential. Never import another workspace's
@@ -49,21 +51,25 @@ def transcribe(conversation, home):
         if (init.get("model") != MODEL or init.get("agent") != PROFILE or init.get("cwd") != str(work)
                 or init.get("permission_mode") != "request-review" or init.get("json_schema") != SCHEMA):
             raise ValueError("profile")
-        p.stdin.write(compact(dict(event="user", message=dict(content=conversation)))+"\n")
-        p.stdin.flush()
-        for _ in range(2048):
-            event = json.loads(p.stdout.readline(524288))
-            if event.get("event") == "result":
-                r = event["result"]
-                if r["status"] != "SUCCESS":
-                    raise ValueError("provider")
-                data = r.get("structured_output")
-                if not isinstance(data, dict):
-                    data = json.loads(r.get("response") or "{}")
-                return checked(data, SCHEMA)
-            if event.get("event") in ("permission_request", "tool_call", "tool_use"):
-                raise ValueError("unexpected tool")
-        raise ValueError("oversize")
+        previous=None
+        while True:
+            if request["model"]!=MODEL or not isinstance(request["conversation"],str):
+                raise ValueError("request")
+            result=turn(p,request["conversation"])
+            current=result.get("conversation_id")
+            if previous and current!=previous:raise ValueError("profile")
+            if request.get("stats"):
+                usage=result.get("usage") or {}
+                counts={k:usage[k] for k in ("input_tokens","output_tokens","thinking_tokens","cache_read_tokens","total_tokens") if type(usage.get(k)) is int}
+                print(compact(dict(same=bool(previous and current==previous),usage=counts)),file=sys.stderr,flush=True)
+            previous=current
+            data=result.get("structured_output")
+            if not isinstance(data,dict):data=json.loads(result.get("response") or "{}")
+            print(compact(checked(data,SCHEMA)),flush=True)
+            if not request.get("keep") or not select.select([sys.stdin],[],[],600)[0]:break
+            line=sys.stdin.buffer.readline(196608)
+            if not line:break
+            request=json.loads(line)
     finally:
         p.stdin.close()
         try:
@@ -73,15 +79,33 @@ def transcribe(conversation, home):
             p.wait()
 
 
+def turn(p,conversation):
+    p.stdin.write(compact(dict(event="user",message=dict(content=conversation)))+"\n")
+    p.stdin.flush()
+    for _ in range(2048):
+        line=p.stdout.readline(524288)
+        if not line:raise ConnectionError()
+        event=json.loads(line)
+        if event.get("event")=="result":
+            r=event["result"]
+            if r["status"]=="SUCCESS":return r
+            detail=str([r.get(k) for k in ("status","error","message","errors","subtype")])
+            if re.search(r"unavailable|timed? ?out|deadline.exceeded|ECONN|ENETUNREACH|EAI_AGAIN|network|connection (?:reset|refused)|\b50[234]\b|no such host|temporary failure",detail,re.I):
+                raise ConnectionError()
+            raise ValueError("provider")
+        if event.get("event") in ("permission_request","tool_call","tool_use"):
+            raise ValueError("unexpected tool")
+    raise ValueError("oversize")
+
+
 if __name__ == "__main__":
     try:
         request = json.loads(sys.stdin.buffer.readline(196608))
-        if request["model"] != MODEL or not isinstance(request["conversation"], str):
-            raise ValueError("request")
         with tempfile.TemporaryDirectory(dir="/tmp") as temp:
-            result = transcribe(request["conversation"], Path(temp))
-        print(compact(result), flush=True)
+            transcribe(request, Path(temp))
     except Exception as exc:
+        if isinstance(exc,(ConnectionError,TimeoutError)):
+            print('{"retry":true}',flush=True)
         # Keep only the failure class. No provider replies or request details.
         known = ("profile", "provider", "oversize", "request", "unexpected tool", "invalid hand field")
         print("Transcription failed", str(exc) if str(exc) in known else type(exc).__name__, file=sys.stderr)

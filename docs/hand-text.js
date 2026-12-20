@@ -5,10 +5,10 @@ const HandText=(()=>{
  const L=(cn,tw,en)=>I18n.en?en:I18n.current==='zh-Hant'?tw:cn;
  // The optional parser receives one hand only. No provider-specific data enters the app.
  const endpoint=()=>document.querySelector('meta[name="hand-endpoint"]')?.content;
- let seq=0,job,ctx;
+ let seq=0,job,ctx,watcher;
  const bad=()=>L('请补充位置和行动，例如 LJ open 2.5BB，HJ call。','請補充位置和行動，例如 LJ open 2.5BB，HJ call。','Add positions and actions, e.g. LJ open 2.5BB, HJ call.');
  const unavailable=code=>code===429?L('本小时解析已满，原文已保留。','本小時解析已滿，原文已保留。','Hourly limit reached. Text retained.'):
-   code===502?L('这次没整理成功，原文还在，可以重试。','這次沒整理成功，原文還在，可以重試。','Could not parse. Text retained for retry.'):
+   code===422?L('这次没整理成功，原文还在，可以重试。','這次沒整理成功，原文還在，可以重試。','Could not parse. Text retained for retry.'):
    L('在线解析暂时不可用，原文已保留。','線上解析暫時無法使用，原文已保留。','Online parsing unavailable. Text retained.');
  // Send only nicknames already present in this hand. No ids or profiles.
  function mentions(messages){
@@ -22,36 +22,156 @@ const HandText=(()=>{
    }
    return [...new Set(result)].sort((a,b)=>b.length-a.length).filter((s,i,all)=>!all.slice(0,i).some(long=>long.includes(s))).slice(0,10)
  }
- async function describe(messages){
-   const seed=ctx.seed;
+ // Only a pending transcription is stored here. It never enters the ledger or backups.
+ const pendingKey='live-poker-ledger.pending-hand.v1';
+ const ticket=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
+ function storeRequest(r){
+   try{
+     const value=r?JSON.stringify(r):'';
+     if(native)return !!native.savePendingHand(value);
+     if(r)localStorage.setItem(pendingKey,value);else localStorage.removeItem(pendingKey);
+     return true
+   }catch{return false}
+ }
+ function pending(){
+   try{
+     const value=native?native.loadPendingHand():localStorage.getItem(pendingKey);
+     if(!value)return;
+     const r=JSON.parse(value);
+     if(!/^[0-9a-f]{32}$/.test(r.task)||!Number.isFinite(r.started)||!Array.isArray(r.messages)||
+        !r.messages.every(s=>typeof s==='string')||!r.messages.length||r.seed?.seats?.length!==10)return;
+     if(Date.now()-r.started>86400000){storeRequest(null);return}
+     if(r.previous)check(r.previous);
+     return r
+   }catch{}
+ }
+ function forget(task){
+   if(pending()?.task===task)storeRequest(null);
+   if(!pending())$('htResume')?.remove()
+ }
+ function payload(seed,messages){
    const me=meIndex(seed.seats);
    const table={stake:seed.stake,level:seed.level,count:activeCount(seed.seats),sb:seed.sb,bb:seed.bb,ante:seed.ante,
      anteMode:seed.anteMode||'bba',anteEach:seed.anteEach??null,hero:me>=0&&seed.button!=null?ctx.position(seed,me):''};
    const names=mentions(messages);
    if(names.length)table.mentionedNames=names;
-   const body=JSON.stringify({language:I18n.current,messages:[{table},...messages]});
+   return {language:I18n.current,messages:[{table},...messages]}
+ }
+ // One short exchange per poll. An old native callback cannot satisfy a newer exchange.
+ async function exchange(body,state){
    if(native){
-     return new Promise((resolve,reject)=>{
+     return new Promise(resolve=>{
        const id=++seq;
-       const timer=setTimeout(()=>window.handAnswer(id,0,''),195000);
-       job={id,timer,resolve,reject};
+       const timer=setTimeout(()=>window.handAnswer(id,0,''),15000);
+       job={id,timer,resolve};
        try{native.describeHand(id,body)}catch{window.handAnswer(id,0,'')}
      })
    }
-   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),195000);
+   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
+   state.abort=()=>controller.abort();
    try{
      const res=await fetch(endpoint(),{method:'POST',body,credentials:'omit',referrerPolicy:'strict-origin',redirect:'error',cache:'no-store',signal:controller.signal,
-       headers:{'Content-Type':'application/json'}}).catch(()=>{throw Error(unavailable(0))});
-     if(!res.ok)throw Error(unavailable(res.status));
-     return await res.json().catch(()=>null)
-   }finally{clearTimeout(timer)}
+       headers:{'Content-Type':'application/json'}});
+     return {code:res.status??(res.ok?200:0),data:res.ok?await res.json():null}
+   }catch{return {code:0}}
+   finally{clearTimeout(timer);state.abort=null}
  }
  window.handAnswer=(id,code,data)=>{
    if(job?.id!==id)return;
    const done=job;job=null;clearTimeout(done.timer);
-   if(code!==200)return done.reject(Error(unavailable(code)));
-   try{done.resolve(JSON.parse(data))}catch{done.reject(Error(bad()))}
+   try{done.resolve({code,data:code===200||code===202&&data?JSON.parse(data):null})}
+   catch{done.resolve({code:0})}
  };
+ function delay(state,ms){
+   return new Promise(resolve=>{
+     const timer=setTimeout(()=>state.wake?.(),ms);
+     state.wake=()=>{clearTimeout(timer);state.wake=null;resolve()}
+   })
+ }
+ window.resumeHand=()=>{ctx?.wake?.();watcher?.wake?.()};
+ window.addEventListener('pageshow',window.resumeHand);
+ window.addEventListener('online',window.resumeHand);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)window.resumeHand()});
+ const readyLabel=()=>L('手牌已整理好，点此核对','手牌已整理好，點此核對','Hand ready · Review');
+ function stopWatching(){
+   if(!watcher)return;
+   watcher.wake?.();watcher.abort?.();watcher=null;
+   if(job)window.handAnswer(job.id,0,'')
+ }
+ // "View later" only checks an existing ticket. Never submit text from a background event.
+ async function watchLater(){
+   const r=pending();
+   if(ctx||watcher||!r||r.ready||!r.accepted||!endpoint())return;
+   const state=watcher={};
+   try{
+     while(watcher===state&&Date.now()-r.started<900000){
+       await delay(state,document.hidden?30000:5000);
+       if(watcher!==state||pending()?.task!==r.task)return;
+       if(document.hidden)continue;
+       const {code,data}=await exchange(JSON.stringify({task:r.task}),state);
+       if(watcher!==state||pending()?.task!==r.task)return;
+       if(code===404||code===422)return;
+       if(code!==200)continue;
+       if(!storeRequest({...r,ready:data}))return;
+       if($('htResume'))$('htResume').textContent=readyLabel();
+       if(!document.hidden&&!document.querySelector('dialog[open]'))
+         toast(L('手牌已整理好，请到「手牌」核对','手牌已整理好，請到「手牌」核對','Ready to review in Hands'));
+       return
+     }
+   }finally{if(watcher===state)watcher=null}
+ }
+ async function describe(state,r,recover){
+   if(r.ready){state.savedId=r.task;return r.ready}
+   const messages=r.messages.slice();
+   if(r.previous)messages.splice(-1,0,{previous:r.previous});
+   const submit=JSON.stringify({...payload(r.seed,messages),task:r.task,previousTask:r.previousTask});
+   const poll=JSON.stringify({task:r.task});
+   let failures=0,query=recover||r.accepted;
+   let processing=L('已接收，正在整理行动线','已接收，正在整理行動線','Received · Parsing actions');
+   const keep=()=>{state.savedId=r.task;state.stored=storeRequest(r)};
+   keep();
+   for(;;){
+     if(ctx!==state)return;
+     if(document.hidden){await delay(state,30000);continue}
+     state.stage=failures?L('连接中断，正在重连','連線中斷，正在重連','Reconnecting'):
+       r.accepted?processing:
+       query?L('正在找回上次结果','正在找回上次結果','Retrieving result'):L('正在发送','正在傳送','Sending');
+     state.progress();
+     const {code,data}=await exchange(query?poll:submit,state);
+     if(ctx!==state)return;
+     if(code===200){
+       while(ctx===state&&document.hidden)await delay(state,30000);
+       if(ctx!==state)return;
+       state.stage=L('正在核对牌面和行动','正在核對牌面和行動','Checking cards and actions');
+       state.progress();return data
+     }
+     if(code===202){
+       if(!r.accepted){r.accepted=true;keep()}
+       failures=0;query=true;
+       processing=data?.state==='retrying'?L('笔电正在重试','筆電正在重試','Server retrying')+' · '+data.attempt+'/2':
+         L('已接收，正在整理行动线','已接收，正在整理行動線','Received · Parsing actions');
+       state.stage=processing;
+       state.progress();
+       await delay(state,2500);continue
+     }
+     // If the first acknowledgement was lost, look up the ticket before retrying.
+     if(code===404&&query){
+       if(!recover&&!r.accepted&&failures<3){query=false;continue}
+       state.request=null;
+       throw Error(L('未找到上次结果，原文已保留，请重新发送。','未找到上次結果，原文已保留，請重新傳送。','Result unavailable. Text retained. Send again.'))
+     }
+     if([0,408,502,503,504].includes(code)){
+       query=true;
+       if(++failures<=4||r.accepted&&Date.now()-r.started<900000){
+         state.stage=L('连接中断，正在重连','連線中斷，正在重連','Reconnecting');
+         state.progress();await delay(state,Math.min(15000,failures*1500));continue
+       }
+       throw Error(L('连接中断，恢复网络后点发送再试。','連線中斷，恢復網路後點傳送再試。','Connection interrupted. Reconnect and tap Send.'))
+     }
+     state.request=null;
+     throw Error(unavailable(code))
+   }
+ }
  const cleanPos=s=>String(s||'').toUpperCase().replace(/\s+/g,'').replace(/^BU$/,'BTN');
  const pos='UTG(?:\\+[1-4])?|LJ|HJ|CO|BTN|SB|BB|HERO|我';
  const card='(?:10|[2-9TJQKA])[SHDC♠♥♦♣]';
@@ -359,15 +479,23 @@ const HandText=(()=>{
    }).join('');
    return rows?`<div class="htOutline"><strong>${L('已整理 · 待核对','已整理 · 待核對','Draft · Check details')}</strong>${rows}</div>`:''
  }
- function open(config){
+ function resumeButton(){
+   const r=endpoint()&&pending();
+   if(!r)return '';
+   return btn(r.ready?readyLabel():T('继续上次的文字记牌'),'hb:resumeText','outline full accent','id="htResume"')
+ }
+ function open(config,recovery){
+   stopWatching();
    ctx={...config,messages:[],busy:false};
    sheet(endpoint()?T('文字对话'):L('文字记录 · 本机简写','文字記錄 · 本機簡寫','Text · Offline shorthand'),`<div id="handChat">
     <div id="htHistory"></div><div id="htResult"></div>
     <div id="htIntro">${endpoint()?hints():`<small>${L('用位置和行动简写就能记。没参与的座位可以跳过。','用位置和行動簡寫就能記。沒參與的座位可以跳過。','Use positions and actions. Skip uninvolved seats.')}</small>
     ${btn(esc(example()),'ht:example','htSample')}`}</div>
-    ${endpoint()?`<small>${L('仅发送本手、桌况和提到的昵称，建议用代称。','僅傳送本手、桌況和提到的暱稱，建議用代稱。','Only this hand, table settings and mentioned names are sent. Use aliases.')}</small>`:''}
+    ${endpoint()?`<small>${L('仅发送本手、桌况和提到的昵称，建议用代称。','僅傳送本手、桌況和提到的暱稱，建議用代稱。','Only this hand, table settings and mentioned names are sent. Use aliases.')}</small>
+    <small class="accent">${L('整理通常需要几十秒。显示「已接收」后就能切到后台。','整理通常需要幾十秒。顯示「已接收」後就能切到背景。','Usually takes tens of seconds. Switch apps once you see “Received”.')}</small>`:''}
     <div class="htCompose"><textarea rows="3" id="htInput" maxlength="6000" placeholder="${L('描述这手牌或补充细节…','描述這手牌或補充細節…','Describe a hand or add details…')}"></textarea>
     ${btn(L('发送','傳送','Send'),'ht:send','primary','id="htSend"')}</div>
+    <div id="htProgress" hidden><div class="spread"><b id="htStage" role="status"></b><small id="htElapsed"></small></div><small id="htHint"></small></div>
     <small role="status" id="htStatus"></small>${endpoint()?btn(L('改用本机简写','改用本機簡寫','Use offline shorthand'),'ht:offline','sub accent','id="htLocal" hidden'):''}</div>`);
    $('handChat').addEventListener('input',e=>{
      if(e.target.closest('#htResult')&&ctx?.data){
@@ -379,13 +507,25 @@ const HandText=(()=>{
          $('htHero').innerHTML=options(['',...positions(+$('htCount').value||8,$('htSB').value.trim()==='0')],$('htHero').value);
        preview()
      }
-   })
+   });
+   if(recovery){
+     ctx.messages=recovery.messages.slice(0,-1);
+     if(recovery.previous){
+       display(clone(recovery.previous));
+       recovery.previous.questions.forEach((q,i)=>{
+         const el=$('htQ'+i);
+         if(el)el.value=recovery.answers.find(([key])=>key===q)?.[1]||''
+       })
+     }
+     $('htInput').value=recovery.text;
+     return send(recovery)
+   }
  }
  function display(d){
    const seed=ctx.seed;
    // Optional details must not block a hand that can already be replayed.
    // Keep questions about ambiguous actors, sizing and effective all-ins.
-   const needsStack=d.actions.some(a=>a.move==='All-in'&&!a.amount);
+   const needsStack=d.actions.some(a=>a.move==='All-in');
    // The default is shown beside the editable ante field and again in the
    // estimates. Don't make someone confirm a standard blind twice.
    const defaultBBA=!d.each&&d.ante<0&&Object.values(ctx.presets).some(levels=>
@@ -569,27 +709,42 @@ const HandText=(()=>{
    const named=new Set((text.match(/\b(?:BTN|SB|BB|CO|HJ|LJ|UTG(?:\+\d)?)\b/gi)||[]).map(cleanPos));
    return named.size===1&&named.has(who)&&!/[?？]|可能|不[是確确]|也[許许]|maybe|not\b/i.test(reply)
  }
- async function send(){
+ async function send(recovery=null){
    const state=ctx,input=$('htInput'),text=input.value.trim(),status=$('htStatus');
-   const answers=state.data?.questions.map((q,i)=>[q,$('htQ'+i).value.trim()]).filter(([,a])=>a)||[];
-   const message=[...answers.map(([q,a])=>q+' '+a),text].filter(Boolean).join('\n');
+   const answers=recovery?.answers||state.data?.questions.map((q,i)=>[q,$('htQ'+i).value.trim()]).filter(([,a])=>a)||[];
+   const message=recovery?.messages.at(-1)||[...answers.map(([q,a])=>q+' '+a),text].filter(Boolean).join('\n');
    if(!message){input.focus();return}
-   const messages=state.revising?[message]:[...state.messages,message];
+   const messages=recovery?.messages||(state.revising?[message]:[...state.messages,message]);
    if(messages.join('').length>16000)throw Error(L('请缩短描述','請縮短描述','Shorten the description'));
    state.busy=true;$('htSend').disabled=true;$('htResult').inert=true;input.readOnly=true;
-   const waiting=() => {
-     if(ctx!==state)return;
-     const progress=L('正在整理','正在整理','Parsing')+'… '+Math.floor((Date.now()-started)/1000)+'s';
-     status.textContent=progress;
-     if($('htReply'))$('htReply').textContent=progress
+   status.textContent='';input.blur();
+   const panel=$('htProgress');
+   state.progress=()=>{
+     if(ctx!==state||!state.request)return;
+     const seconds=Math.max(0,Math.floor((Date.now()-state.request.started)/1000));
+     $('htStage').textContent=state.stage;
+     $('htElapsed').textContent=seconds+'s';
+     const hint=!state.stored?L('本机无法暂存，请保持窗口打开。','本機無法暫存，請保持視窗開啟。','Local storage unavailable. Keep this window open.'):
+       state.request.accepted?L('可以切到后台，回来会继续取结果。','可以切到背景，回來會繼續取結果。','You can switch apps. Return to retrieve the result.'):
+       L('原文已暂存，正在确认接收。','原文已暫存，正在確認接收。','Text retained. Waiting for confirmation.');
+     $('htHint').textContent=hint;
+     if($('htReply'))$('htReply').textContent=state.stage+' · '+seconds+'s'
    };
-   const started=Date.now(),timer=setInterval(waiting,1000);
-   waiting();
+   const timer=setInterval(state.progress,1000);
    try{
      let data;
-     const previous=state.data&&!state.revising?clone(collectFields()):null;
+     const previous=recovery?.previous||(state.data&&!state.revising?clone(collectFields()):null);
      if(endpoint()&&!state.offline){
-       data=unpack(await describe(previous?[...state.messages,{previous},message]:messages))
+       const old=state.request;
+       const retry=old&&JSON.stringify([messages,previous])===JSON.stringify([old.messages,old.previous]);
+       state.request=recovery||(retry?old:{task:ticket(),started:Date.now(),seed:state.seed,profile:state.profile,messages,previous,text,answers,
+         previousTask:previous?state.lastTask:undefined});
+       panel.hidden=false;
+       const response=describe(state,state.request,!!recovery);
+       panel.scrollIntoView({block:'nearest'});
+       const reply=await response;
+       if(ctx!==state)return;
+       try{data=unpack(reply)}catch(err){state.request=null;throw err}
      }
      if(ctx!==state)return;
      state.conflict=null;
@@ -605,14 +760,21 @@ const HandText=(()=>{
      }
      check(data);
      state.messages=messages;state.revising=false;
-     input.value='';if($('htLocal'))$('htLocal').hidden=true;status.textContent=state.offline?L('本机简写','本機簡寫','Offline shorthand'):'';display(data)
+     display(data);input.value='';
+     state.lastTask=state.offline?undefined:state.request?.task;
+     if($('htLocal'))$('htLocal').hidden=true;
+     status.textContent=state.offline?L('本机简写','本機簡寫','Offline shorthand'):'';
+     if(state.savedId)forget(state.savedId);
+     state.request=null
    }catch(err){if(ctx===state){
      status.textContent=err.message;
-     if($('htLocal')&&!state.data&&!state.offline)$('htLocal').hidden=false
+     if($('htLocal')&&!state.data&&!state.offline)$('htLocal').hidden=false;
+     status.scrollIntoView({block:'nearest'})
    }}
    finally{
      clearInterval(timer);
      if(ctx===state){
+       panel.hidden=true;
        state.busy=false;$('htSend').disabled=false;$('htResult').inert=false;input.readOnly=false;
        if($('htReply'))$('htReply').textContent=L('发送补充','傳送補充','Send answers');
        if(state.data)preview()
@@ -647,11 +809,27 @@ const HandText=(()=>{
    return d
  }
  function clear(){
+   if(ctx?.savedId)forget(ctx.savedId);
+   ctx?.wake?.();ctx?.abort?.();
    ctx=null;
    if(job)window.handAnswer(job.id,0,'');
    if($('handChat'))$('handChat').remove()
  }
  async function leave(){
+   if(ctx?.stored&&ctx?.savedId&&pending()?.task===ctx.savedId){
+     const choice=await askChoice(T('文字对话'),L('可以先离开，之后从「手牌」取回结果。','可以先離開，之後從「手牌」取回結果。','You can retrieve the result later from Hands.'),[
+       {id:'keep',label:L('稍后查看','稍後查看','View later'),cls:'primary full'},
+       {id:'discard',label:T('放弃修改'),cls:'outline full neg'},
+       {id:'cancel',label:T('取消')}]);
+     if(!ctx||!choice||choice==='cancel'||pending()?.task!==ctx.savedId)return false;
+     if(choice==='keep'){
+       ctx.savedId=null;clear();
+       if($('hbList')&&!$('htResume'))$('hbList').insertAdjacentHTML('beforebegin',resumeButton());
+       watchLater();
+       return true
+     }
+     clear();return true
+   }
    if((ctx?.messages.length||$('htInput')?.value.trim())&&!await ask(T('放弃修改？'),T('未保存的更改会丢失。'),T('放弃修改'),true))return false;
    clear();return true
  }
@@ -701,5 +879,5 @@ const HandText=(()=>{
      }
    }
  }
- return {open,leave,handle,online:()=>!!endpoint()}
+ return {open,leave,handle,pending,resumeButton,forget,watchLater,online:()=>!!endpoint()}
 })();
