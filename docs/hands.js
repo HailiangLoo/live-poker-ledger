@@ -99,7 +99,7 @@ const HandBook=(()=>{
      return btn(`<span class="hbSessMain"><b>${esc(day+' '+span)}</b><small>${esc(nameOf(ev)+sub)}</small></span><strong class="${color(ev.net)}">${signed(ev.net)}</strong>`,
        'hb:setSession:'+ev.id,'hbSessOption',`aria-pressed="${hand.sessionId===ev.id}"`)
    }).join('');
-   const liveRow=live?btn(`<span class="hbSessMain"><b>${T('进行中的牌桌')}</b><small>${esc((live.start?live.start.slice(5,10).replace('-','/')+' '+live.start.slice(11,16)+' · ':'')+nameOf(live))}</small></span>`,
+   const liveRow=live?btn(`<span class="hbSessMain"><b>${T('进行中的牌桌')}</b><small>${esc((live.start&&live.quick!=='later'?live.start.slice(5,10).replace('-','/')+' '+live.start.slice(11,16)+' · ':'')+nameOf(live))}</small></span>`,
      'hb:setSession:'+live.id,'hbSessOption',`aria-pressed="${hand.sessionId===live.id}"`):'';
    sheet(T('选择要关联的牌局'),`
      ${list.length>6?`<input id="hbSessionSearch" type="search" placeholder="${T('搜索日期、级别或备注')}">`:''}
@@ -130,9 +130,17 @@ const HandBook=(()=>{
  }
  function fresh(source,session=null){
    const live=draft();
+   if(!session&&!source&&isQuick(live))session=live;
    if(session){
      const stake=presets[session.stake]?session.stake:null;
-     return {id:uid(),at:sessionMid(session),sessionId:session.id,level:null,stake,sb:null,bb:null,ante:null,button:null,
+     const roster=sessionBaseSeats(session);
+     if(sessionSnapshots(session).length&&activeCount(roster)>=2&&meIndex(roster)>=0){
+       const h=fresh({seats:roster,stake});
+       h.sessionId=session.id;h.at=session===live?clock():sessionMid(session);
+       if(session===live)h.button=dealMarker(session.log)?.button??null;
+       return h
+     }
+     return {id:uid(),at:session===live?clock():sessionMid(session),sessionId:session.id,level:null,stake,sb:null,bb:null,ante:null,button:null,
        seats:Array.from({length:10},empty),board:[],pots:[null,null,null,null],lines:[[],[],[],[]],note:'',
        pendingCount:true,pendingHero:true}
    }
@@ -213,6 +221,7 @@ const HandBook=(()=>{
    if(screen==='editor')Usage.finish('editor',db.pokerDraft?'drafted':'left');
    if(origin.startsWith('session:')){
      const sid=origin.slice(8);origin='library';
+     if(draft()?.id===sid)return go('table');
      const ev=db.events.find(x=>x.id===sid);
      go('list');if(ev)detail(ev);return
    }
@@ -714,15 +723,28 @@ const HandBook=(()=>{
  // Plain text is derived from logged actions, so edits, undo and replay stay in sync.
  const codes={Fold:'F',Check:'X',Call:'C',Bet:'B',Raise:'R','All-in':'AI',Limp:'L'};
  const hasStreet=(h,st)=>h.lines[st].length>0||h.pots[st]!=null||st>0&&h.board.length>=stages[st];
- function notation(h,st,rows=h.lines[st]){
-   const where=i=>position(h,i)||'#'+(i+1),parts=[];
-   for(let j=0;j<rows.length;j++){
-     const a=rows[j],start=j;
-     if(a.auto)while(rows[j+1]?.auto)j++;
-     const who=where(a.seat)+(j>start?'–'+where(rows[j].seat):'');
-     parts.push(who+' '+codes[a.move]+(a.amount??''))
-   }
-   return parts.join(' · ')
+ // Keep every fold in the replay. Hide only untouched seats in its summaries.
+ function visibleActions(h,st){
+   const seen=new Set();
+   return h.lines[st].filter(a=>{
+     const show=st!==0||!a.auto||a.move!=='Fold'||seen.has(a.seat);
+     seen.add(a.seat);return show
+   })
+ }
+ function notation(h,st){
+   return visibleActions(h,st).map(a=>(position(h,a.seat)||'#'+(a.seat+1))+' '+codes[a.move]+(a.amount??'')).join(' · ')
+ }
+ const estimatedHand=h=>/^\[(推算|Estimated)\]/m.test(h.note);
+ function topChart(h){
+   const hero=meIndex(h.seats);
+   const bands=streets.map((street,st)=>{
+     if(!hasStreet(h,st))return '';
+     const pot=potState(h,st);
+     const board=h.board.slice(stages[st-1]||0,stages[st]).map(n=>`<span class="cardText ${Odds.suitClass(n)}">${Odds.miniFace(n)}</span>`).join('');
+     const line=visibleActions(h,st).map(a=>`<span class="${a.seat===hero?'mine':''}">${esc(position(h,a.seat)||'#'+(a.seat+1))} <b data-move="${a.move}">${codes[a.move]}${a.amount==null?'':' '+fmt(a.amount)}</b></span>`).join('');
+     return `<span class="hbBand"><span class="hbBandHead"><strong>${street}</strong>${board}<small>${T('底池')} ${pot.opening==null?'—':fmt(pot.opening)} → ${pot.total==null?'—':fmt(pot.total)}</small></span>${line?`<span class="hbBandMoves">${line}</span>`:''}</span>`
+   }).join('');
+   return bands?btn(`<span class="spread"><b>${T('行动线图')}</b><small class="accent">${T('保存图片')} ↗</small></span>${bands}`,'hb:diagram','hbTopChart'):''
  }
  function shortLines(h){
    return streets.map((s,st)=>{
@@ -735,8 +757,92 @@ const HandBook=(()=>{
    const text=shortLines(h);
    if(!text)return !inlinePlay&&h.seats.some(s=>s.cards.length)?`<div class="hbShort">${btn('▶ '+T('回放'),'hb:replay','hbLaunch smallbtn')}</div>`:'';
    return `<div class="hbShort"><div class="spread"><strong>${T('行动简写')}</strong>
-     <div class="row">${btn(T('复制'),'hb:copy','sub small')}${inlinePlay?'':btn('▶ '+T('回放'),'hb:replay','hbLaunch smallbtn')}</div></div>
+     <div class="row">${inlinePlay?'':btn(T('行动线图'),'hb:diagram','sub accent small')}${btn(T('复制'),'hb:copy','sub small')}${inlinePlay?'':btn('▶ '+T('回放'),'hb:replay','hbLaunch smallbtn')}</div></div>
      <div class="hbText" id="hbText" dir="ltr">${esc(text)}</div></div>`
+ }
+ // The image is a projection of the actual replay. Never include player names,
+ // ledger identifiers, timestamps or private notes in a shareable file.
+ function diagram(h,estimated=false,preview=false,bb=false){
+   const hero=meIndex(h.seats),deal=dealFor(h),unit=bb?'BB':T('码');
+   const pos=i=>position(h,i)||'#'+(i+1);
+   const money=n=>n==null?'—':bb?String(+(n/h.bb).toFixed(2)):fmt(n);
+   const known=h.seats.flatMap((s,i)=>TS.inPlay(s)&&(s.cards.length||s.stack!=null||i===hero)?[i]:[]);
+   known.sort((a,b)=>(b===hero)-(a===hero));
+   const groups=h.lines.map((_,st)=>visibleActions(h,st));
+   const end=Math.max(0,...streets.map((_,st)=>hasStreet(h,st)?st:0));
+   const width=720,top=166+Math.ceil(known.length/2)*62;
+   const heights=groups.map(g=>82+Math.ceil(g.length/3)*86);
+   const height=top+heights.slice(0,end+1).reduce((a,b)=>a+b,0)+14;
+   const canvas=document.createElement('canvas'),scale=Math.min(2,8000/height,Math.sqrt(10000000/(width*height)));
+   canvas.width=Math.floor(width*scale);canvas.height=Math.floor(height*scale);
+   const c=canvas.getContext('2d');
+   c.scale(scale,scale);c.textBaseline='middle';
+   const white='#eff6fd',mint='#6de1bf',gold='#ffc675',dim='#9aafc3',dark='#0c151f';
+   function rect(x,y,w,t,fill,r=12){
+     c.fillStyle=fill;c.beginPath();
+     if(c.roundRect)c.roundRect(x,y,w,t,r);else c.rect(x,y,w,t);
+     c.fill()
+   }
+   function write(str,x,y,size,fill=white,align='left',max=width,bold=600){
+     c.font=bold+' '+size+'px system-ui, sans-serif';c.textAlign=align;c.fillStyle=fill;
+     c.fillText(str,x,y,max)
+   }
+   function cards(list,x,y){
+     list.forEach((n,j)=>{
+       const left=x+j*59;
+       rect(left,y-22,54,44,['#344252','#b8344e','#1566b4','#18705e'][n%4],7);
+       write('23456789TJQKA'[n>>2]+'♠♥♦♣'[n%4],left+27,y,25,white,'center',49,750)
+     })
+   }
+   c.fillStyle=dark;c.fillRect(0,0,width,height);
+   const uncertain=estimated||estimatedHand(h);
+   write(T('行动线图'),22,36,33,mint,'left',230,800);
+   write([preview?T('预览'):'',uncertain?T('含推算'):'',unit].filter(Boolean).join('   /   '),696,36,25,uncertain?gold:dim,'right',430);
+   write([h.stake?fmt(h.stake):'',h.level?'Lv.'+h.level:'',activeCount(h.seats)+(I18n.en?' players':' 人')].filter(Boolean).join('  ·  '),24,84,25,white,'left',390);
+   write('★  '+T('我')+'  '+pos(hero),694,84,25,mint,'right',270);
+   const ante=h.anteMode==='each'?'Ante  '+money(totalAnte(h)):'BBA  '+money(h.ante);
+   const posts=[deal?.sb!=null?'SB  '+money(h.sb):'','BB  '+money(h.bb),ante].filter(Boolean);
+   write(posts.join('     '),24,130,25,dim,'left',664);
+   known.forEach((i,j)=>{
+     const x=24+j%2*344,y=184+Math.floor(j/2)*62,s=h.seats[i];
+     write(pos(i),x,y,25,i===hero?mint:dim,'left',91);
+     cards(s.cards,x+96,y);
+     if(s.stack!=null)write(money(s.stack),x+322,y,24,white,'right',s.cards.length?105:202)
+   });
+   let y=top;
+   for(let st=0;st<=end;st++){
+     const pot=potState(h,st),board=h.board.slice(stages[st-1]||0,stages[st]);
+     rect(14,y,692,heights[st]-10,'#142532',15);
+     write(streets[st],28,y+34,28,white,'left',126);
+     cards(board,162,y+34);
+     write(T('底池')+' '+money(pot.opening)+' → '+money(pot.total),690,y+34,25,gold,'right',board.length===3?348:440);
+     groups[st].forEach((a,j)=>{
+       const x=26+j%3*225,at=y+65+Math.floor(j/3)*86,mine=a.seat===hero;
+       const color=({Fold:dim,Check:'#a3c9ff',Call:mint,Limp:mint,Raise:gold,Bet:gold,'All-in':'#ff899c'})[a.move];
+       rect(x,at,217,77,mine?'#1c4143':'#203647',10);
+       write(pos(a.seat)+(mine?' ★':''),x+12,at+21,24,mine?mint:white,'left',190);
+       write(a.move,x+12,at+55,25,color,'left',a.amount==null?190:86);
+       if(a.amount!=null)write(money(a.amount),x+205,at+55,25,white,'right',103,750)
+     });
+     y+=heights[st]
+   }
+   const image=new Image();
+   image.className='hbImage';image.alt=shortLines(h);image.src=canvas.toDataURL('image/png');
+   image.addEventListener('click',()=>image.classList.toggle('zoom'));
+   return image
+ }
+ async function saveDiagram(){
+   const url=$('hbImage')?.firstChild?.src;
+   if(!url?.startsWith('data:image/png;base64,'))return;
+   const data=url.split(',')[1],name='hand.png';
+   if(native?.saveHandImage){native.saveHandImage(data);return}
+   if(navigator.canShare){
+     const file=new File([Uint8Array.from(atob(data),s=>s.charCodeAt(0))],name,{type:'image/png'});
+     if(navigator.canShare({files:[file]})){
+       try{return await navigator.share({files:[file]})}catch(e){if(e.name==='AbortError')return}
+     }
+   }
+   const link=document.createElement('a');link.download=name;link.href=url;link.click()
  }
  async function copyText(){
    const el=$('hbText');
@@ -1214,8 +1320,8 @@ const HandBook=(()=>{
  function library(){history=true;go('players',{top:listScroll})}
  function clearList(){query='';filters={};handsShown=HAND_BATCH;listScroll=0}
  function reset(){stop();replay=null;history=true;clearList()}
- function showPlayers(){history=false;go('players')}
- function setTab(isHist,repaint=true){history=!!isHist;if(repaint)render()}
+ function showPlayers(){go('players',{history:false})}
+ function setTab(isHist){history=!!isHist}
  function heroLabel(h){
    const me=meIndex(h.seats);
    return [position(h,me),title(me)].filter(Boolean).join(' · ')
@@ -1238,6 +1344,20 @@ const HandBook=(()=>{
        ${canAct?btn(T('行动'),'hb:act:'+i,'hbAct',`aria-pressed="${actor===i}"`):moveBadge(a)}
      </div>`
    }).join('')
+ }
+ // A profile shortcut supplies a local suggestion only. Never send the profile to a model.
+ let profileTarget;
+ function suggestedPlayer(h){
+   if(profileTarget?.handId!==h.id||h.seats.some(s=>s.playerId===profileTarget.playerId))return;
+   return personById(profileTarget.playerId)
+ }
+ function profileSeat(h){
+   const p=suggestedPlayer(h);
+   if(!p)return '';
+   const choices=h.seats.map((s,i)=>TS.inPlay(s)&&s.type!=='me'&&!s.playerId&&!s.name?
+     `<option value="${i}">${esc(position(h,i)||title(i))}</option>`:'').join('');
+   if(!choices)return '';
+   return `<label class="spread">${esc(p.name)}<select id="hbProfileSeat"><option value="">${T('选择位置')}</option>${choices}</select></label>`
  }
  function editor(h){
    const me=meIndex(h.seats),s=me>=0?h.seats[me]:null,n=activeCount(h.seats);
@@ -1264,6 +1384,7 @@ const HandBook=(()=>{
      ${setupGuide(h)}
      ${seg('hb:street',street,streets.map((s,i)=>[i,s+(h.lines[i].length?' · '+h.lines[i].length:'')]),'seg hbTabs')}
      ${tableView(h,true)}
+     ${ready?profileSeat(h):''}
      ${setupStep?'':ready?actions(h):modes}
      ${!ready&&['people','fill'].includes(tool)?`<div class="hbHint">${T(hints[tool])}</div>`:''}
      ${caption(h)}
@@ -1279,7 +1400,7 @@ const HandBook=(()=>{
      <label class="hbNote">${T('复盘笔记')}<textarea id="hbNote" rows="3" placeholder="${T('结果、思路或想复盘的问题')}">${esc(h.note)}</textarea></label>
      ${(()=>{
        const linkedEv=sessionBy(h.sessionId),liveEv=!linkedEv&&draft()?.id===h.sessionId?draft():null;
-       const labelText=linkedEv?sessionCaption(linkedEv):liveEv?T('进行中的牌桌'):T('未关联（独立手牌）');
+       const labelText=linkedEv?sessionCaption(linkedEv):liveEv?T('进行中的牌桌'):T(h.sessionId?'原牌局未找到，重新关联':'未关联（独立手牌）');
        return btn(`<span>${T('关联牌局')}</span><b>${esc(labelText)} ›</b>`,'hb:pickSession','levelSummary spread sub full hbSessionPick')
      })()}
      <div class="spread">${btn(`<span>${dateValue(h.at)}</span>${icon('pencil')}`,'hb:date','clockField dateField',`aria-label="${T('记录时间')} ${esc(h.at.replace('T',' '))}"`)}${btn(T(handBy(h.id)?'放弃修改':'放弃草稿'),'hb:discard','sub neg small')}</div>
@@ -1436,13 +1557,14 @@ const HandBook=(()=>{
      amount:L.amount,
      street:stages[L.lockSt]===board.length?null:stages[L.lockSt]
    }));
-   return {ev,isLive:ev===draft(),st:merged[0].lockSt,hero:h.seats[me].cards.slice(),opps,board,
+   return {ev,sourceHandId:h.id,isLive:ev===draft(),st:merged[0].lockSt,hero:h.seats[me].cards.slice(),opps,board,
      pot:merged[0].amount,mainStreet,sides,cost,got,note:h.note||''}
  }
- function hasMatchingRunout(ev,ext){
+ function similarLegacyRunout(ev,ext){
    const hk=cardKey(ext.hero),bk=cardKey(ext.board);
    const ok=ext.opps.map(o=>cardKey(o.cards)).sort().join('|');
    return (ev.hands||[]).some(r=>{
+     if(r.sourceHandId)return false;
      try{
        const rh=cardKey(TS.cards(r.hero)),rb=cardKey(TS.cards(r.board||''));
        const ro=rivals(r).map(o=>cardKey(TS.cards(o.cards))).sort().join('|');
@@ -1460,14 +1582,18 @@ const HandBook=(()=>{
    const hasOppCards=h.seats.some((s,i)=>i!==me&&s.cards.length);
    const hasSteps=frames.length>1;
    const linkedEv=sessionBy(h.sessionId);
-   const ext=allInExtract(h),alreadyEV=ext&&hasMatchingRunout(ext.ev,ext);
+   const linked=linkedEv||(draft()?.id===h.sessionId?draft():null);
+   const alreadyEV=linked?.hands?.some(r=>r.sourceHandId===h.id),ext=alreadyEV?null:allInExtract(h);
    const rsNow=roundState(snap,st),showCards=i=>snap.seats[i].type==='me'||replay?.reveal||end;
    const tableEq=equityFor(snap,st,rsNow.live,showCards);
    return `<div class="shell notebook">
     <header class="hbHead">${btn('‹ '+T(origin.startsWith('session:')?'返回牌局':'手牌历史'),'hb:back','sub')}<h2>${T('手牌详情')}</h2>${btn(T('编辑'),'hb:edit','sub accent')}</header>
     <main><div class="spread wrap"><small>${esc(h.at.replace('T',' '))}</small><b class="blue">${esc(levelText(h))}</b></div>
+    ${estimatedHand(h)?`<small class="gold">${T('含推算，胜率和输赢仅供参考')}</small>`:''}
+    ${topChart(h)}
     ${linkedEv?btn(`<span>${T('关联牌局')}</span><b>${esc(sessionCaption(linkedEv))} ›</b>`,'hb:openSession:'+linkedEv.id,'hbDetailSession spread'):''}
-    ${ext?(alreadyEV?`<div class="hbRunLinked">✓ ${T('已记入本场跑马')}</div>`:btn(T('转为本场跑马')+' ›','hb:toRunout','hbConvertBtn full')):''}
+    ${h.sessionId&&!linked?btn(T('原牌局未找到，重新关联')+' ›','hb:relink','outline gold full'):''}
+    ${alreadyEV?`<div class="hbRunLinked">✓ ${T('已记入本场跑马')}</div>`:ext?btn(T('转为本场跑马')+' ›','hb:toRunout','hbConvertBtn full'):''}
     ${tableView(snap,false,{st,seat:a?.seat,end})}
     ${tableEq?.unknownCount?`<small class="hbTableEqNote">${T('当前胜率仅计明牌玩家 · 未含 {0} 位未知底牌',tableEq.unknownCount)}</small>`:''}
     ${hasSteps?`<div class="hbInlinePlay">
@@ -1495,10 +1621,10 @@ const HandBook=(()=>{
    return `<div class="hbLinkedBox"><div class="spread"><h3>${T('关联的手牌历史')}${list.length?' · '+list.length:''}</h3>${list.length?btn(T('查看全部')+' ›','hb:linked:'+id,'sub small accent'):''}</div>
     ${list.length?list.slice(0,3).map(h=>`<details class="hbLinked"><summary>${summary(h)}</summary>${reviewBody(h)}${btn(T('查看详情与回放 ›'),'hb:openFromModal:'+h.id,'sub small accent')}</details>`).join(''):`<small class="dim">${T('暂无关联手牌。在记手牌或编辑手牌时点选对手座位关联这位玩家，就会显示在这里。')}</small>`}</div>`
  }
- function forSession(sessionId){
+ function forSession(sessionId,add=false){
    const list=ordered().filter(h=>h.sessionId===sessionId);
-   if(!list.length)return '';
-   return `<div class="hbSessionBox"><h3>${T('关联手牌')} · ${list.length}</h3>${list.map(h=>btn(summary(h),'hb:readSession:'+sessionId+':'+h.id,'hbSessionCard')).join('')}</div>`
+   if(!list.length&&!add)return '';
+   return `<div class="hbSessionBox"><div class="spread"><h3>${T('关联手牌')}${list.length?' · '+list.length:''}</h3>${add?entry('outline smallbtn accent'):''}</div>${list.map(h=>btn(summary(h),'hb:readSession:'+sessionId+':'+h.id,'hbSessionCard')).join('')}</div>`
  }
  function sessionRow(sessionId){
    const raw=books().filter(h=>h.sessionId===sessionId);
@@ -1549,7 +1675,23 @@ const HandBook=(()=>{
    if(db.pokerDraft&&!await ask(T('已有手牌草稿'),T('先处理现有草稿，再为本场新记一手？'),T('继续草稿')))return;
    modal.close();
    origin='session:'+ev.id;
-   start(db.pokerDraft||fresh(null,ev))
+   if(db.pokerDraft)start();else chooseInput(ev)
+ }
+ function chooseInput(ev=null,repeat=false,profile=null){
+   const suffix=repeat?':repeat':ev?':'+ev.id:profile?':profile:'+profile:'';
+   sheet(T('记一手'),`<div class="addMenu handModes">
+    ${addItem('table',T('图形记录'),T('点座位、选牌、记行动'),'hb:visual'+suffix,'fromStart')}
+    ${addItem('list',HandText.online()?T('文字对话'):T('文字记录'),HandText.online()?T('说说这手牌，记不清的再一起补'):T('本机简写，跳过没参与的座位'),'hb:chat'+suffix,'inProgress')}
+    </div>`)
+ }
+ function textInput(seed){
+   HandText.open({seed,presets,validRecord,diagram,position,unnamed,empty,shortLines,skipped,roundState,potState,legalMoveError,streetStack,levelText,
+     commit(h){
+       if(db.pokerDraft||!validRecord(h))throw Error(T('请核对独立手牌记录'));
+       if(h.sessionId&&!sessionBy(h.sessionId)&&draft()?.id!==h.sessionId)throw Error(T('未找到原牌局'));
+       change(()=>{db.pokerDraft=h});
+       start(h)
+     }})
  }
  const seatKey=s=>s.type==='me'?'me':s.playerId?'id-'+s.playerId:s.name?'nick-'+playerNameKey(s.name):'';
  const handDate=h=>pokerDay(h.at);
@@ -1721,7 +1863,7 @@ const HandBook=(()=>{
    };
    const pairedRows=[
      `<span class="hbLeftCell"><span class="hbTime">${h.at.slice(0,10)!==day?`<small>${T('次日')}</small>`:''}${time}</span></span>`+
-     `<div class="hbRightCell"><div class="hbTopRow">${stakeBadge(h)}${resultHtml}</div></div>`
+      `<div class="hbRightCell"><div class="hbTopRow">${stakeBadge(h)}${estimatedHand(h)?`<small class="gold">${T('含推算')}</small>`:''}${resultHtml}</div></div>`
    ];
    const shownSeats=new Set();
    let extraRivals=revealedOpps;
@@ -1806,7 +1948,7 @@ const HandBook=(()=>{
  }
  function playerPage(content){
    return history?`<div class="hbLibrary">
-       <div class="spread"><small>${T('独立记录，不计盈亏')}</small>${btn(T(db.pokerDraft?'继续草稿':'＋ 记一手'),'hb:start','primary smallbtn')}</div>
+       <div class="spread"><small>${T('独立记录，不计盈亏')}</small>${entry('primary smallbtn',true)}</div>
        ${db.pokerDraft?`<div class="hbDraft spread"><small>${T('手牌草稿')} · ${esc(date(db.pokerDraft.at))}</small>${btn(T('放弃草稿'),'hb:discard','sub neg small')}</div>`:''}
        ${books().length?`<div class="row hbSearch"><input id="hbSearch" type="search" placeholder="${T('搜索玩家、位置、牌面或笔记')}" value="${esc(query)}">${btn(T('筛选'),'hb:openFilter',Object.keys(filters).length?'hbLaunch smallbtn':'outline smallbtn')}</div>`:''}
        <div id="hbList">${historyList()}</div></div>`:content()
@@ -1815,6 +1957,15 @@ const HandBook=(()=>{
  document.addEventListener('pointerup',e=>{if(e.target.id==='hbSeek'&&replay)seek(Number(e.target.value))});
  document.addEventListener('change',e=>{if(e.target.id==='hbSeek'&&replay)seek(Number(e.target.value))});
  function inputEvent(el){
+   if(el.id==='hbProfileSeat'&&el.value){
+     const p=suggestedPlayer(hand),i=Number(el.value);
+     if(!p||!isSeat(i))return;
+     try{update(h=>{
+       const s=h.seats[i];
+       if(s.type==='me'||!TS.inPlay(s)||s.name||s.playerId)return;
+       h.seats[i]={type:p.type,playerId:p.id,name:p.name,cards:s.cards,stack:s.stack}
+     })}catch(e){el.value='';toast(e.message)}
+   }
    if(el.id==='hbSeek')stop();
    if(el.id==='hbNote'){
      try{update(h=>h.note=el.value,false)}catch(e){toast(e.message)}
@@ -1843,7 +1994,7 @@ const HandBook=(()=>{
  }
  function syncLiveSeats(saved){
    const live=draft();
-   if(!live||saved.sessionId!==live.id)return [];
+   if(!live||isQuick(live)||hand.positionOnly||saved.sessionId!==live.id)return [];
    const cur=clone(TS.tableAt(live.log));
    if(cur.length!==10)return [];
    const used=new Set(cur.map(s=>s.playerId).filter(Boolean)),added=[];
@@ -1864,13 +2015,14 @@ const HandBook=(()=>{
    if(hand.pendingHero||meIndex(hand.seats)<0){tool='me';actor=null;render();root.scrollTo(0,0);return toast(T('点你坐的位置'))}
    if(!hand.board.length&&!hand.seats.some(s=>s.cards.length)&&!hand.lines.some(a=>a.length)&&!hand.note.trim())throw Error(T('先选牌、记行动或写一条笔记'));
    const existed=!!handBy(hand.id);
-   const saved=clone(hand);delete saved.pendingCount;delete saved.pendingSeats;delete saved.pendingHero;
+   const saved=clone(hand);delete saved.pendingCount;delete saved.pendingSeats;delete saved.pendingHero;delete saved.positionOnly;
    if(!validRecord(saved,false))throw Error(T('请核对独立手牌记录'));
    let synced=[];
    change(()=>{
+     if(saved.seats.some(s=>s.name&&!s.playerId&&s.type!=='me'))syncOrphanHandPlayers({players:db.players,pokerHands:[saved]});
      const list=db.pokerHands??=[],index=list.findIndex(x=>x.id===hand.id);
      if(index<0)list.push(saved);else list[index]=saved;
-     synced=syncLiveSeats(saved);
+     if(!existed)synced=syncLiveSeats(saved);
      delete db.pokerDraft
    });
    const msg=synced.length?T('手牌已保存 · 已同步 {0} 到牌桌',synced.join('、')):T('手牌已保存');
@@ -1879,6 +2031,7 @@ const HandBook=(()=>{
    if(existed){show(saved);toast(msg);return}
    if(origin.startsWith('session:')){
      const sid=origin.slice(8);origin='library';
+     if(draft()?.id===sid){go('table');toast(msg);return}
      const ev=db.events.find(x=>x.id===sid);
      go('list');if(ev)detail(ev);toast(msg);return
    }
@@ -1888,6 +2041,19 @@ const HandBook=(()=>{
  async function handle(k,v,w){
    const i=Number(v);
    switch(k){
+    case 'diagram':{
+      stop();
+      if(screen==='detail')render();
+      sheet(T('行动线图'),`<div id="hbImage"></div><div class="row">${hand.bb?btn('BB','hb:units','outline','id="hbUnits"'):''}${btn(T('保存图片'),'hb:png','primary full')}</div>`);
+      $('hbImage').append(diagram(hand));
+      break
+    }
+    case 'units':{
+      const bb=$('hbUnits').textContent==='BB';
+      $('hbImage').replaceChildren(diagram(hand,false,false,bb));$('hbUnits').textContent=bb?T('码'):'BB';
+      break
+    }
+    case 'png':return saveDiagram();
     case 'copy':await copyText();break;
     case 'replay':beginReplay();break;
     case 'play':if(replay.tick){stop();render()}else play();break;
@@ -1904,8 +2070,23 @@ const HandBook=(()=>{
      modal.close();origin='session:'+v;const h=handBy(w);if(h)show(h);break
     }
     case 'forSession':await startForSession(db.events.find(x=>x.id===v));break;
-    case 'start':origin=page==='players'?'library':'table';listScroll=page==='players'?root.scrollTop:0;start();break;
-    case 'tab':history=v==='history';render();break;
+    case 'profile':
+     await closeSheet();if(modal.open)break;
+     origin='library';
+     if(db.pokerDraft)start();else chooseInput(null,false,v);
+     break;
+    case 'start':
+     origin=page==='players'?'library':'table';listScroll=page==='players'?root.scrollTop:0;
+     if(db.pokerDraft)start();else chooseInput();break;
+    case 'visual':case 'chat':{
+     const repeat=v==='repeat',profile=v==='profile'&&w,ev=repeat||profile?null:sessionBy(v);
+     if(v&&!repeat&&!ev&&!profile)throw Error(T('未找到原牌局'));
+     const seed=repeat?fresh(hand):fresh(null,ev);
+     if(profile)profileTarget={handId:seed.id,playerId:profile};
+     if(repeat&&hand.sessionId&&draft()?.id===hand.sessionId)seed.sessionId=hand.sessionId;
+     if(k==='visual')start(seed);else textInput(seed);
+     break
+    }
     case 'library':
      if(screen==='editor'&&hasUnsavedEdit()){
        const choice=await askChoice(T('修改尚未保存'),T('这手牌的修改还未写入详情，要保存还是放弃？'),[
@@ -1940,12 +2121,16 @@ const HandBook=(()=>{
     case 'unfilter':
       if(v==='all')clearList();else{delete filters[v];handsShown=HAND_BATCH;listScroll=0}render();break;
     case 'more':handsShown+=HAND_BATCH;maybeLoadMore();break;
-    case 'edit':case 'repeat':
+    case 'edit':case 'repeat':case 'relink':
      if(db.pokerDraft&&(k==='repeat'||db.pokerDraft.id!==hand.id)){
        if(await ask(T('已有手牌草稿'),T('先处理现有草稿，再编辑其他手牌。'),T('继续草稿'))){origin='library';start()}
        break
      }
-     if(!origin.startsWith('session:'))origin='library';start(k==='repeat'?fresh(hand):db.pokerDraft||hand);break;
+     if(!origin.startsWith('session:'))origin='library';
+     if(k==='repeat'){chooseInput(null,true);break}
+     start(db.pokerDraft||hand);
+     if(k==='relink')openSessionPicker();
+     break;
     case 'discard':{
      const savedHand=page!=='players'&&hand?handBy(hand.id):null;
      if(savedHand){
@@ -2045,14 +2230,19 @@ const HandBook=(()=>{
     case 'toRunout':{
      const ext=allInExtract(hand);
      if(!ext)break;
-     if(hasMatchingRunout(ext.ev,ext)){toast(T('已记入本场跑马'));break}
+     if(ext.ev.hands?.some(r=>r.sourceHandId===hand.id)){toast(T('已记入本场跑马'));break}
+      if(estimatedHand(hand)){
+        if(!await ask(T('含推算'),T('花色或码量可能是推算值，会影响跑马 EV。请先核对牌面、投入和实际收回的码量。'),T('继续核对')))break;
+        ext.got=null
+      }
+     if(similarLegacyRunout(ext.ev,ext)&&!await ask(T('发现相同牌面'),T('本场已有相同底牌和公共牌的跑马。仅在确认是另一手时继续。'),T('是另一手')))break;
      handSheet(ext.isLive?null:ext.ev,null,ext);
      break
     }
    }
  }
- function entry(){
-   return btn('♠ '+T(db.pokerDraft?'继续手牌':'记手牌'),'hb:start','hbLaunch smallbtn')
+ function entry(cls,history=false){
+   return btn(T(db.pokerDraft?(history?'继续草稿':'继续手牌草稿'):(history?'＋ 记一手':'＋ 记手牌')),'hb:start',cls)
  }
  return {entry,playerPage,linked,forSession,sessionRow,startForSession,pickPlayer,syncPlayer,maybeLoadMore,rememberScroll:t=>{listScroll=t},scrollTop:()=>listScroll,inputEvent,handle,back,validate,merge,incoming,counts,reset,showPlayers,setTab,isHistory:()=>history,
    screen:()=>screen,view:()=>screen==='editor'?editor(hand):screen==='replay'?replayView(hand):detailView(hand)}

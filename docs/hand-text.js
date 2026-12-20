@@ -1,0 +1,705 @@
+'use strict';
+// Text describes a hand, never a ledger patch. Interpret positions and amounts
+// locally and pass a single checked draft to the regular graphical editor.
+const HandText=(()=>{
+ const L=(cn,tw,en)=>I18n.en?en:I18n.current==='zh-Hant'?tw:cn;
+ // The optional parser receives one hand only. No provider-specific data enters the app.
+ const endpoint=()=>document.querySelector('meta[name="hand-endpoint"]')?.content;
+ let seq=0,job,ctx;
+ const bad=()=>L('请补充位置和行动，例如 LJ open 2.5BB，HJ call。','請補充位置和行動，例如 LJ open 2.5BB，HJ call。','Add positions and actions, e.g. LJ open 2.5BB, HJ call.');
+ const unavailable=code=>code===429?L('本小时解析已满，原文已保留。','本小時解析已滿，原文已保留。','Hourly limit reached. Text retained.'):
+   code===502?L('这次没整理成功，原文还在，可以重试。','這次沒整理成功，原文還在，可以重試。','Could not parse. Text retained for retry.'):
+   L('在线解析暂时不可用，原文已保留。','線上解析暫時無法使用，原文已保留。','Online parsing unavailable. Text retained.');
+ // Send only nicknames already present in this hand. No ids or profiles.
+ function mentions(messages){
+   const text=messages.filter(m=>typeof m==='string').join('\n'),result=[];
+   for(const {name} of db.players){
+     const key=name.trim();
+     if(key.length<2||key.length>32||/^(?:UTG(?:\+\d)?|HJ|LJ|CO|SB|BTN|BB|Hero|All.in|Call|Raise|Fold|Check|Bet|大盲|小盲|本人|玩家|\d+)$/i.test(key))continue;
+     const token=key.replace(/[.*+?^$(){}|[\]\\]/g,'\\$&');
+     const hit=text.match(new RegExp('(?:^|[^a-z0-9])('+token+')(?=$|[^a-z0-9])','i'));
+     if(hit)result.push(hit[1])
+   }
+   return [...new Set(result)].sort((a,b)=>b.length-a.length).filter((s,i,all)=>!all.slice(0,i).some(long=>long.includes(s))).slice(0,10)
+ }
+ async function describe(messages){
+   const seed=ctx.seed;
+   const me=meIndex(seed.seats);
+   const table={stake:seed.stake,level:seed.level,count:activeCount(seed.seats),sb:seed.sb,bb:seed.bb,ante:seed.ante,
+     anteMode:seed.anteMode||'bba',anteEach:seed.anteEach??null,hero:me>=0&&seed.button!=null?ctx.position(seed,me):''};
+   const names=mentions(messages);
+   if(names.length)table.mentionedNames=names;
+   const body=JSON.stringify({language:I18n.current,messages:[{table},...messages]});
+   if(native){
+     return new Promise((resolve,reject)=>{
+       const id=++seq;
+       const timer=setTimeout(()=>window.handAnswer(id,0,''),195000);
+       job={id,timer,resolve,reject};
+       try{native.describeHand(id,body)}catch{window.handAnswer(id,0,'')}
+     })
+   }
+   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),195000);
+   try{
+     const res=await fetch(endpoint(),{method:'POST',body,credentials:'omit',referrerPolicy:'strict-origin',redirect:'error',cache:'no-store',signal:controller.signal,
+       headers:{'Content-Type':'application/json'}}).catch(()=>{throw Error(unavailable(0))});
+     if(!res.ok)throw Error(unavailable(res.status));
+     return await res.json().catch(()=>null)
+   }finally{clearTimeout(timer)}
+ }
+ window.handAnswer=(id,code,data)=>{
+   if(job?.id!==id)return;
+   const done=job;job=null;clearTimeout(done.timer);
+   if(code!==200)return done.reject(Error(unavailable(code)));
+   try{done.resolve(JSON.parse(data))}catch{done.reject(Error(bad()))}
+ };
+ const cleanPos=s=>String(s||'').toUpperCase().replace(/\s+/g,'').replace(/^BU$/,'BTN');
+ const pos='UTG(?:\\+[1-4])?|LJ|HJ|CO|BTN|SB|BB|HERO|我';
+ const card='(?:10|[2-9TJQKA])[SHDC♠♥♦♣]';
+ const size='[~≈]?(?:半池|\\d+(?:\\.\\d+)?(?:(?:\\s*\\/\\s*\\d+|\\s*%)(?:\\s*(?:pot|池))?|BB?|\\s*(?:K|万|萬|码|碼))?)(?!\\d|\\.\\d|\\s*[%/])';
+ const noAnte=/(?:沒有?|没有?|無|无|取消|\bno)\s*(?:前注|ante|BBA)/i;
+ const moves={open:'Raise',raise:'Raise',r:'Raise',squeeze:'Raise',sqz:'Raise',加注:'Raise',開到:'Raise',开到:'Raise',
+  check:'Check',x:'Check',过牌:'Check',過牌:'Check',call:'Call',cc:'Call',flat:'Call',core:'Call',c:'Call',跟注:'Call',跟:'Call',
+  fold:'Fold',fo:'Fold',f:'Fold',弃牌:'Fold',棄牌:'Fold',bet:'Bet',b:'Bet',下注:'Bet',allin:'All-in',jam:'All-in',shove:'All-in',全下:'All-in',limp:'Limp'};
+ const priorRaises=a=>a.facing?a.facing-1:a.raiseNo?a.raiseNo-2:0;
+ function local(input){
+   const [body,...notes]=input.normalize('NFKC').split(/(?:备注|備註|笔记|筆記|note)\s*[:：]?/i);
+   const src=body.split(/(\([^)]*\))/).map((part,i)=>i%2?part:part
+     .replace(/(?:cold[\s-]*call|cc|冷跟(?:注)?)\s*([3-9])\s*[- ]?b(?:et)?(?![a-z])/gi,'cc$1b')
+     .replace(/cold[\s-]*call|冷跟(?:注)?/gi,'cc').replace(/([3-9])[- ]bet\b/gi,'$1b')
+     .replace(/(^|[\s,，。:;、])C(?=\s+(?:open|r(?:aise)?|[3-9]b|cc|call|flat|x|f(?:o|old)?|bet|b|jam|limp|c)(?![a-z]))/gi,'$1CO')
+     .replace(new RegExp('(^|[\\s,，。;、])F(?=\\s*:?\\s*(?:'+card+'\\s*){3})','ig'),'$1 Flop ')
+     .replace(/cutoff/gi,'CO').replace(/button|莊位|庄位/gi,'BTN')
+     .replace(/(\d),(?=\d{3}(?!\d))/g,'$1').replace(/low\s*(jack|drag)/gi,'LJ').replace(/hi(?:gh)?\s*(jack|drag)/gi,'HJ').replace(/all[ -]in/gi,'allin')
+     .replace(/^(一[萬万]一|六六|二三)(?=\s|場|场|第)/,s=>s==='六六'?'6600':s==='二三'?'2300':'11000')).join('');
+   // Postflop bet fractions must not overwrite the blinds from the model.
+   const pre=src.replace(/^\s*(?:\d{4}\/)?(?:0?[1-9]|1[0-2])\/(?:0?[1-9]|[12]\d|3[01])(?=[\s,，]+(?:2300|6600|11000|\d+\s*\/|[Ll]\d|級別|级别))/,'')
+     .split(/flop|turn|river|翻牌(?!前)|[轉转河]牌|(?:\bb|bet|下注|打了?)\s*\d+\s*\//i)[0];
+   const blinds=pre.match(/(\d+)\s*\/\s*(\d+)(?:\s*(?:BBA|ante|前注|A)\s*(\d+))?/i);
+   const hero=cleanPos(src.match(new RegExp('(?:我|hero)\\s*(?:在|是|:)?\\s*('+pos+')','i'))?.[1]);
+   const d={hero,count:explicitCount(src),stake:+(pre.match(/^(?:\s*|\s*(?:級別|级别)\s*)(2300|6600|11000)(?!\d)/)?.[1]||0),
+     sb:+(blinds?.[1]||0),bb:+(blinds?.[2]||0),ante:blinds?.[3]==null?-1:+blinds[3],players:[],actions:[],board:'',questions:[],assumptions:[],note:notes.join(' ').trim()};
+   const lv=src.match(/(?:\bL(?:v\.?|evel)?\s*|第\s*)([123一二三])(?:\s*[级級])?/i)?.[1];
+   const pair=ctx.presets[d.stake||ctx.seed.stake]?.[(+lv||' 一二三'.indexOf(lv))-1];
+   if(!blinds&&pair){[d.sb,d.bb]=pair;d.ante=d.bb}
+   if(blinds&&d.sb===0)d.onlyBB=true;
+   const each=src.match(/(?:每人\s*(?:前注|ante)|(?:ante\s+)?each)\s*(\d+)/i);
+   if(noAnte.test(pre))d.ante=0;
+   if(blinds?.[3]!=null||noAnte.test(pre))d.explicitBBA=true;
+   if(each){d.each=true;d.ante=+each[1]}
+   const streets=src.replace(/\bpreflop\b|翻牌前/gi,' ').replace(/(?:我|hero)\s*(?:在|是|:)?\s*(?=UTG|LJ|HJ|CO|BTN|SB|BB)/ig,' ')
+     .replace(/(\d)\s+(BB?)(?=\s*[,，。;、]|$)/gi,'$1$2').split(/(\b(?:flop|turn|river)\b|翻牌|轉牌|转牌|河牌)/gi);
+   const exp=new RegExp('(?:^|[\\s,，。:;、\\/])('+pos+')(?:\\s*\\(([^)]+)\\))?\\s*((?:'+card+'\\s*){2})?\\s*(?:(?:stack|码量|碼量)\\s*('+size+'))?\\s*(?:(cc[3-9]b|[3-9]b(?:et)?|'+Object.keys(moves).join('|')+')(?![a-z])\\s*(?:to|到)?\\s*('+size+')?)?','gi');
+   for(let n=0;n<streets.length;n+=2){
+     const chunk=streets[n],street=n===0?0:/flop|翻牌/i.test(streets[n-1])?1:/turn|轉牌|转牌/i.test(streets[n-1])?2:3;
+     if(street){
+       const board=chunk.match(new RegExp('^\\s*:?\\s*((?:'+card+'\\s*){1,3})','i'));
+       if(board)d.board+=board[1]+' ';
+       d.lastStreet=street
+     }
+     exp.lastIndex=0;
+     let m;
+     while((m=exp.exec(chunk))){
+       exp.lastIndex-=m[0].length-m[0].trimEnd().length;
+       if(!m[2]&&!m[3]&&!m[4]&&!m[5])continue;
+       let position=cleanPos(m[1]);
+       if(position==='我'||position==='HERO')position=hero||'HERO';
+       let p=d.players.find(p=>p.position===position);
+       if(!p)d.players.push(p={position,name:'',cards:'',stack:''});
+       if(m[2])p.name=m[2];if(m[3])p.cards=m[3];if(m[4])p.stack=m[4];
+       if(m[5]){
+         const a={position,street,move:moves[m[5].toLowerCase()]||'Raise',amount:m[6]||''};
+         if(/^cc[3-9]b/i.test(m[5])){a.move="Call";a.facing=+m[5][2]}
+         if(!street&&/^[3-9]b|^sq/i.test(m[5]))a.raiseNo=parseInt(m[5])||3;
+         d.actions.push(a)
+       }
+     }
+   }
+   return d
+ }
+ function chips(raw,bb){
+   if(raw==null||raw==='')return null;
+   const m=String(raw).trim().replace(/[,\s]/g,'').match(/^(\d+(?:\.\d+)?)(bb?|k|万|萬|码|碼)?$/i);
+   if(!m)throw Error(T('请核对码量'));
+   const n=Number(m[1])*({bb,b:bb,k:1000,万:10000,萬:10000}[m[2]?.toLowerCase()]??1);
+   if(!Number.isSafeInteger(n)||n<=0||n>=1e10)throw Error(T('请核对码量'));
+   return n
+ }
+ function potRatio(raw){
+   const text=raw.replace(/\s/g,'').replace(/(?:pot|池)$/i,'').replace(/^半$/,'1/2');
+   const m=text.match(/^(\d+(?:\.\d+)?)(?:\/(\d+)|%)$/);
+   if(!m)return null;
+   const ratio=Number(m[1])/Number(m[2]??100);
+   if(!Number.isFinite(ratio)||ratio<=0)throw Error(T('请核对码量'));
+   return ratio
+ }
+ function potBet(raw,h,st){
+   const ratio=potRatio(raw);
+   if(ratio==null)return null;
+   const total=ctx.potState(h,st).total;
+   const amount=Math.round(total*ratio);
+   if(!total||!(amount>0&&amount<1e10))throw Error(T('请核对码量'));
+   return amount
+ }
+ function check(d){
+   if(!d||!Array.isArray(d.players)||!Array.isArray(d.actions)||d.players.length>10||d.actions.length>120||
+      ![d.sb,d.bb,d.count,d.stake,d.ante].every(Number.isSafeInteger)||typeof d.hero!=='string'||typeof d.board!=='string'||typeof d.note!=='string'||
+      ![d.questions,d.assumptions].every(a=>Array.isArray(a)&&a.length<=30&&a.every(t=>typeof t==='string'&&t.length<=500))||
+      !d.players.every(p=>p&&[p.position,p.name,p.cards,p.stack].every(s=>typeof s==='string'&&s.length<=80))||
+      !d.actions.every(a=>a&&Number.isInteger(a.street)&&a.street>=0&&a.street<=3&&typeof a.position==='string'&&typeof a.amount==='string'&&typeof a.move==='string')||
+      JSON.stringify(d).length>24000)throw Error(bad());
+   return d
+ }
+ function positions(count,onlyBB=false){
+   const h={button:0,sb:onlyBB?0:1,bb:2,seats:Array.from({length:10},(_,i)=>i<count?ctx.unnamed():ctx.empty())};
+   return h.seats.slice(0,count).map((_,i)=>ctx.position(h,i))
+ }
+ // Project a model's relative replay onto the same correction controls as local
+ // shorthand. Never accept a model-supplied identity, date or ledger link.
+ function unpack(reply){
+   if(!reply?.hand)return check(reply); // Earlier extraction endpoint.
+   const h=reply.hand,{seats,lines,board,pots}=h,fail=()=>{throw Error(bad())};
+   const qty=x=>x===null||Number.isSafeInteger(x)&&x>=0&&x<1e10;
+   const cards=xs=>Array.isArray(xs)&&xs.every(x=>Number.isInteger(x)&&x>=0&&x<52);
+   if(h.button!==0||!Array.isArray(seats)||seats.length!==10||!cards(board)||board.length>5||
+      !Array.isArray(lines)||lines.length!==4||!lines.every(Array.isArray)||
+      !Array.isArray(pots)||pots.length!==4||!pots.every(qty)||
+      ![h.sb,h.bb,h.ante,h.stake,h.level].every(qty)||!Array.isArray(reply.pendingSizes))fail();
+   const count=seats.filter(s=>s?.type!=='out').length;
+   if(!numbers.includes(count)||seats.filter(s=>s.type==='me').length>1)fail();
+   const onlyBB=h.sb===0,each=h.anteMode==='each';
+   if(each&&!qty(h.anteEach))fail();
+   // A provider can keep gaps between active seats. Walk clockwise from
+   // button 0 without renumbering indices used by actions or pending sizes.
+   const order=positions(count,onlyBB);
+   const labels=seats.map(s=>s.type==='out'?'':order.shift()),players=[],actions=[],sizes=new Map();
+   if(!labels[0])fail();
+   for(const {street,index,size} of reply.pendingSizes){
+     if(!Number.isInteger(index)||!Number.isInteger(street)||typeof size!=='string'||
+       !size.trim()||sizes.has(street+':'+index)||
+       !(street===-1?labels[index]:['Bet','Raise','All-in'].includes(lines[street]?.[index]?.move)))fail();
+     sizes.set(street+':'+index,size)
+   }
+   for(const [i,s] of seats.entries()){
+     if(!['me','unknown','out'].includes(s.type)||!qty(s.stack)||
+        !cards(s.cards)||![0,2].includes(s.cards.length)||typeof s.name!=='string')fail();
+     const stack=sizes.get('-1:'+i)??String(s.stack??'');
+     if(s.name||s.cards.length||stack||s.type==='me'){
+       if(!labels[i])fail();
+       players.push({position:labels[i],name:s.name,cards:H.describe(s.cards),stack})
+     }
+   }
+   lines.forEach((rows,street)=>rows.forEach(({seat,move,amount},i)=>{
+     if(!Number.isInteger(seat)||!labels[seat]||!qty(amount))fail();
+     actions.push({street,position:labels[seat],move,amount:sizes.get(street+':'+i)??String(amount??'')})
+   }));
+   const pair=ctx.presets[h.stake||ctx.seed.stake]?.[h.level-1];
+   return check({count,hero:labels[meIndex(seats)]||'',stake:h.stake||0,sb:h.sb??pair?.[0]??0,bb:h.bb??pair?.[1]??0,onlyBB,each,
+     ante:each?h.anteEach??-1:h.ante??(pair&&!onlyBB&&(!h.sb||h.sb===pair[0])&&(!h.bb||h.bb===pair[1])?pair[1]:-1),players,actions,board:H.describe(board),pots,note:h.note,
+     questions:reply.questions,assumptions:reply.assumptions})
+ }
+ function build(d){
+   const count=d.count||8;
+   let labels=positions(count,d.onlyBB),me=labels.indexOf(d.hero);
+   if(me<0)throw Error(T('我坐哪'));
+   const h={...ctx.seed,button:0,positionOnly:true,stake:ctx.seed.stake||d.stake||null,sb:d.sb,bb:d.bb,ante:d.ante<0?d.bb:d.ante,
+     seats:Array.from({length:10},(_,i)=>i===me?{type:'me',cards:[],stack:null}:i<count?ctx.unnamed():ctx.empty()),
+     board:TS.cards(d.board),lines:[[],[],[],[]],pots:d.pots?.slice()||[null,null,null,null],note:d.note.trim()};
+   delete h.pendingCount;delete h.pendingHero;delete h.pendingSeats;
+   // Map relative positions to the actual lineup only when Hero anchors it.
+   const seats=ctx.seed.seats,hero=meIndex(seats);
+   if(hero>=0&&activeCount(seats)===count){
+     const button=seats.findIndex((s,i)=>TS.inPlay(s)&&ctx.position({...h,seats,button:i},hero)===d.hero);
+     if(button>=0){
+       h.seats=clone(seats);h.button=button;me=hero;delete h.positionOnly;
+       labels=seats.map((s,i)=>ctx.position(h,i))
+     }
+   }
+   delete h.anteMode;delete h.anteEach;
+   if(d.each){h.anteMode='each';h.anteEach=d.ante;h.ante=d.ante*count}
+   if(!numbers.includes(count)||!valid(h.bb)||!valid(h.sb)||h.bb<=h.sb||!h.sb&&!d.onlyBB||!valid(h.ante)||h.stake!=null&&!valid(h.stake))throw Error(T('盲注级别'));
+   if(d.ante< -1)throw Error(T('盲注级别'));
+   const level=ctx.presets[h.stake]?.findIndex(([sb,bb])=>sb===h.sb&&bb===h.bb);
+   h.level=level>=0&&!d.each&&h.ante===h.bb?level+1:null;
+   const assumptions=d.assumptions.slice(),extras=[];
+   if(d.stake&&ctx.seed.stake&&d.stake!==ctx.seed.stake)assumptions.push(T('级别')+' '+ctx.seed.stake);
+   if(!d.count)assumptions.push(T('在桌人数')+' 8');
+   if(d.ante<0&&h.level==null)assumptions.push('BBA = '+h.bb);
+   if(activeCount(seats)>1&&activeCount(seats)!==count)assumptions.push(L('人数不同，未套用原座位','人數不同，未套用原座位','Different player count, lineup omitted'));
+   const index=p=>{
+     const x=cleanPos(p),i=['HERO','我'].includes(x)?me:labels.indexOf(x);
+     if(i<0)throw Error(T('请核对位置')+' · '+x);
+     return i
+   };
+   // Explicit names win over the inherited lineup. Remove only inherited
+   // identities first, so a swap works in either order without losing cards.
+   const named=new Set(d.players.filter(p=>p.name.trim()&&index(p.position)!==me).map(p=>playerNameKey(p.name)));
+   for(const [i,s] of h.seats.entries()){
+     if(i!==me&&s.name&&named.has(playerNameKey(s.name)))h.seats[i]=ctx.unnamed()
+   }
+   const used=new Set();
+   for(const p of d.players){
+     const i=index(p.position),s=h.seats[i],name=p.name.trim();
+     if(used.has(i))throw Error(T('请核对位置')+' · '+p.position);
+     used.add(i);
+     if(name&&i!==me){
+       const existing=personByName(name);
+       Object.assign(s,{name,type:existing?.type||'unknown'});delete s.anonymous;delete s.playerId;
+       if(existing)s.playerId=existing.id
+     }
+     s.stack=chips(p.stack.replace(/^[~≈]\s*/,''),h.bb);
+     if(s.stack&&/^[~≈]/.test(p.stack))assumptions.push(labels[i]+' '+T('总码量')+' '+fmt(s.stack));
+     if(p.cards&&!/[shdc♠♥♦♣]/i.test(p.cards.replace(/^[2-9TJQKA]{2}[so]?$/i,''))){
+       extras.push(labels[i]+' '+p.cards)
+     }else s.cards=TS.cards(p.cards);
+     if(s.cards.length&&s.cards.length!==2)throw Error(T('核对底牌')+' · '+labels[i])
+   }
+   const all=h.board.concat(h.seats.flatMap(s=>s.cards));
+   if(new Set(all).size!==all.length)throw Error(T('有重复的牌'));
+   const endStreet=Math.max(d.lastStreet||0,...d.actions.map(a=>a.street));
+   if(![0,3,4,5].includes(h.board.length)||h.board.length<[0,3,4,5][endStreet])throw Error(T('请补全公共牌和花色'));
+   if(!d.actions.length)throw Error(T('请补充至少一个行动'));
+   let st=0;
+   const append=(i,move,amount,auto=false)=>{
+     const rs=ctx.roundState(h,st),cap=ctx.streetStack(h,st,i);
+     if(['Limp','Call'].includes(move)){
+       amount=rs.high==null||rs.paid[i]==null?null:rs.high-rs.paid[i];
+       if(cap!=null&&rs.high!=null&&cap<=rs.high){move='All-in';amount=cap}
+     }
+     if(move==='All-in'&&amount==null)amount=cap;
+     if(['Bet','Raise','All-in'].includes(move)&&amount==null)throw Error(labels[i]+' '+move+' · '+T('请核对码量'));
+     if(move==='Check'||move==='Fold')amount=null;
+     if(!['Fold','Check','Call','Bet','Raise','All-in','Limp'].includes(move))throw Error(bad());
+     if(cap!=null&&amount!=null&&['All-in','Bet','Raise'].includes(move)&&amount>cap)throw Error(labels[i]+' · '+T('请核对码量'));
+     const a={seat:i,move,amount,...(auto?{auto:true}:{})};
+     const err=ctx.legalMoveError(h,st,h.lines[st],a);
+     if(err)throw Error(labels[i]+' · '+err);
+     h.lines[st].push(a)
+   };
+   const last=Math.max(endStreet,[0,3,4,5].indexOf(h.board.length));
+   for(const [j,a] of [...d.actions,{street:last}].entries()){
+     if(a.street<st)throw Error(T('请核对行动顺序'));
+     while(st<a.street){
+       const rs=ctx.roundState(h,st);
+       if(rs.live.size<=1)throw Error(T('请核对行动顺序'));
+       if(!h.lines[st].length&&!rs.runout)throw Error(['Preflop','Flop','Turn'][st]+' · '+T('请补充至少一个行动'));
+       // A player who appears later cannot have folded on an earlier street.
+       if(!rs.closed){
+         const prev=h.lines[st].at(-1)?.seat??(st===0?TS.dealAt(h.seats,h.button,d.onlyBB).bb:h.button);
+         for(let k=1;k<=10;k++){
+           const i=(prev+k)%10;
+           if(!rs.due.has(i)||ctx.roundState(h,st).closed)continue;
+           const later=d.actions.slice(j).some(x=>index(x.position)===i);
+           const act=rs.high===rs.paid[i]&&rs.high!=null?'Check':later?'Call':'Fold';
+           if(act!=='Fold'||st>0||rs.paid[i]>h.bb)assumptions.push(['PF','Flop','Turn','River'][st]+' '+labels[i]+' '+act);
+           append(i,act,null,act==='Fold')
+         }
+       }
+       if(ctx.roundState(h,st).live.size<2)throw Error(['PF','Flop','Turn'][st]+' · '+L('谁跟到了下一街？','誰跟到了下一街？','Who continued?'));
+       st++
+     }
+     if(j===d.actions.length)break;
+     const target=index(a.position);
+     if(priorRaises(a)&&h.lines[st].filter(x=>['Raise','All-in'].includes(x.move)).length<priorRaises(a))
+       throw Error((a.raiseNo||a.facing)+'B · '+L('请补前面的加注','請補前面的加注','Add the earlier raise'));
+     for(const i of ctx.skipped(h,st,target)){
+       const rs=ctx.roundState(h,st),actsAgain=d.actions.slice(j+1).some(x=>index(x.position)===i);
+       const move=st>0&&rs.high===rs.paid[i]?'Check':actsAgain?'Call':'Fold';
+       if(move!=='Fold'||st>0)assumptions.push(['PF','Flop','Turn','River'][st]+' '+labels[i]+' '+move);
+       append(i,move,null,move==='Fold')
+     }
+     const priced=['Bet','Raise','All-in'].includes(a.move);
+     const approx=priced&&/^[~≈]/.test(a.amount);
+     const size=a.amount.replace(/^[~≈]\s*/,'');
+     const relative=st>0&&a.move==='Bet'?potBet(size,h,st):null;
+     const value=priced?(relative??chips(size,h.bb)):null;
+     if(approx&&value)assumptions.push(['PF','Flop','Turn','River'][st]+' '+labels[target]+' '+a.move+' '+fmt(value));
+     append(target,a.move,value)
+   }
+   if(extras.length)h.note=[h.note,extras.join(' · ')].filter(Boolean).join('\n');
+   const names=h.seats.filter(s=>s.name).map(s=>playerNameKey(s.name));
+   if(new Set(names).size!==names.length)throw Error(T('这位玩家已在其他座位'));
+   if(!ctx.validRecord(h))throw Error(T('请核对独立手牌记录'));
+   return {h,assumptions:[...new Set(assumptions)]}
+ }
+ const estimate=()=>L('推算','推算','Estimated');
+ const example=()=>L('8人 200/400 我 LJ AsKh open 2.5BB，HJ 3B 9BB，LJ C。Flop Qh7s2c，LJ X，HJ B 6BB，LJ F。备注：翻牌下注偏大。',
+   '8人 200/400 我 LJ AsKh open 2.5BB，HJ 3B 9BB，LJ C。Flop Qh7s2c，LJ X，HJ B 6BB，LJ F。備註：翻牌下注偏大。',
+   '8 handed 200/400 Hero LJ AsKh open 2.5BB, HJ 3B 9BB, LJ C. Flop Qh7s2c LJ X HJ B 6BB LJ F. Note: Large flop bet.');
+ const field=(label,id,value,ph='',mode='text')=>`<label>${label}<input id="${id}" inputmode="${mode}" autocomplete="off" placeholder="${esc(ph)}" value="${esc(value)}"></label>`;
+ const options=(list,value)=>list.map(x=>`<option value="${x}" ${x===value?'selected':''}>${x||'—'}</option>`).join('');
+ function hints(){
+   const rows=[
+     [L('桌况','桌況','Table'),L('几人桌、买入级别、第几级或盲注','幾人桌、買入級別、第幾級或盲注','Players, buy-in, level or blinds')],
+     [L('玩家','玩家','Players'),L('我和对手的位置、昵称、总码量','我和對手的位置、暱稱、總碼量','Positions, nicknames and starting stacks')],
+     [L('牌面','牌面','Cards'),L('底牌、公共牌，花色记不清也可以','底牌、公共牌，花色記不清也可以','Hole cards, board, suits if known')],
+     [L('行动','行動','Action'),L('每街谁做了什么，大小可用码、BB 或几成池','每街誰做了什麼，大小可用碼、BB 或幾成池','Who did what on each street, in chips, BB or pot fractions')]
+   ];
+   return `<strong>${L('想到哪说到哪，缺的我再问。','想到哪說到哪，缺的我再問。','Start anywhere. I’ll ask what’s missing.')}</strong>
+     <ul class="htHints">${rows.map(([title,tip])=>`<li><b>${title}</b><span>${tip}</span></li>`).join('')}</ul>`
+ }
+ function quickAnswers(q,i){
+   const choices=[];
+   if(/(?:起手|翻前|初始|開局|开局|starting|preflop)/i.test(q)&&/(?:河牌|river)/i.test(q)&&
+      /[碼码組组剩]|後手|后手|stack|behind/i.test(q)){
+     choices.push(L('起手总码量','起手總碼量','Starting stack'),L('河牌剩余','河牌剩餘','Left on river'))
+   }
+   if(/花色|暫用|暂用|牌面|suit|board/i.test(q)&&/(?:[2-9TJQKA][shdc♠♥♦♣][ ,、，]*){3}/i.test(q))
+     choices.push(L('用建议花色，标为估算','用建議花色，標為估算','Use suggested suits as estimates'));
+   return choices.length?`<div class="htChoices">${choices.map((label,j)=>btn(label,'ht:answer'+i+'-'+j,'sub smallbtn')).join('')}</div>`:''
+ }
+ function outline(d){
+   if(!d.questions.length||!d.actions.length)return '';
+   const moves={Check:'X',Call:'C',Bet:'B',Raise:'R',Fold:'F',Limp:'L', 'All-in':'AI'};
+   const rows=['PF','Flop','Turn','River'].map((street,st)=>{
+     const line=d.actions.filter(a=>a.street===st).map(a=>{
+       const size=['Raise','Bet','All-in'].includes(a.move)?' '+(a.amount||'?'):'';
+       return esc(a.position+' '+(moves[a.move]||a.move)+size)
+     });
+     return line.length?`<div><b>${street}</b><span>${line.join(' · ')}</span></div>`:''
+   }).join('');
+   return rows?`<div class="htOutline"><strong>${L('已整理 · 待核对','已整理 · 待核對','Draft · Check details')}</strong>${rows}</div>`:''
+ }
+ function open(config){
+   ctx={...config,messages:[],busy:false};
+   sheet(endpoint()?T('文字对话'):L('文字记录 · 本机简写','文字記錄 · 本機簡寫','Text · Offline shorthand'),`<div id="handChat">
+    <div id="htHistory"></div><div id="htResult"></div>
+    <div id="htIntro">${endpoint()?hints():`<small>${L('用位置和行动简写就能记。没参与的座位可以跳过。','用位置和行動簡寫就能記。沒參與的座位可以跳過。','Use positions and actions. Skip uninvolved seats.')}</small>
+    ${btn(esc(example()),'ht:example','htSample')}`}</div>
+    ${endpoint()?`<small>${L('仅发送本手、桌况和提到的昵称，建议用代称。','僅傳送本手、桌況和提到的暱稱，建議用代稱。','Only this hand, table settings and mentioned names are sent. Use aliases.')}</small>`:''}
+    <div class="htCompose"><textarea rows="3" id="htInput" maxlength="6000" placeholder="${L('描述这手牌或补充细节…','描述這手牌或補充細節…','Describe a hand or add details…')}"></textarea>
+    ${btn(L('发送','傳送','Send'),'ht:send','primary','id="htSend"')}</div>
+    <small role="status" id="htStatus"></small>${endpoint()?btn(L('改用本机简写','改用本機簡寫','Use offline shorthand'),'ht:offline','sub accent','id="htLocal" hidden'):''}</div>`);
+   $('handChat').addEventListener('input',e=>{
+     if(e.target.closest('#htResult')&&ctx?.data){
+       if(e.target.id==='htLevel'&&e.target.value){
+         const [sb,bb]=$('htLevel').value.split('/');
+         $('htSB').value=sb;$('htBB').value=bb;if(!ctx.data.each)$('htAnte').value=bb
+       }else if(['htSB','htBB','htAnte'].includes(e.target.id)&&$('htLevel'))$('htLevel').value='';
+       if(['htCount','htSB','htLevel'].includes(e.target.id))
+         $('htHero').innerHTML=options(['',...positions(+$('htCount').value||8,$('htSB').value.trim()==='0')],$('htHero').value);
+       preview()
+     }
+   })
+ }
+ function display(d){
+   const seed=ctx.seed;
+   // Optional details must not block a hand that can already be replayed.
+   // Keep questions about ambiguous actors, sizing and effective all-ins.
+   const needsStack=d.actions.some(a=>a.move==='All-in'&&!a.amount);
+   // The default is shown beside the editable ante field and again in the
+   // estimates. Don't make someone confirm a standard blind twice.
+   const defaultBBA=!d.each&&d.ante<0&&Object.values(ctx.presets).some(levels=>
+     levels.some(([sb,bb])=>sb===d.sb&&bb===d.bb))&&
+     !ctx.messages.some(t=>/前注|安[提替]|BBA|ante/i.test(t));
+   d.questions=d.questions.filter(q=>{
+     if(/位置|座位|哪[位個个一]|行[動动]|下注|加注|跟注|全下|\b(?:seat|position|which|action|bet|raise|call|all.in)\b/i.test(q))return true;
+     if(defaultBBA&&/BBA|前注|ante/i.test(q)&&!/[每各]人|per player|each/i.test(q))return false;
+     if(/姓名|名[稱称字]|[暱昵綽绰][稱称]|\b(?:nick)?name\b/i.test(q))return false;
+     if(!needsStack&&/(?:起始|起手|開局|开局|初始|總|总)(?:籌|筹)?[碼码]|\b(?:initial|starting) stack/i.test(q))return false;
+     return true
+   });
+   d.count=numbers.includes(d.count)?d.count:activeCount(seed.seats)||0;
+   d.hero=cleanPos(d.hero);
+   for(const a of d.actions){
+     if(a.move==='Fold'||d.players.length>=10)continue;
+     const same=x=>['HERO','我'].includes(cleanPos(x))?d.hero||'HERO':cleanPos(x);
+     if(!d.players.some(p=>same(p.position)===same(a.position)))d.players.push({position:a.position,name:'',stack:'',cards:''})
+   }
+   if(!d.hero&&seed.button!=null&&meIndex(seed.seats)>=0)d.hero=ctx.position(seed,meIndex(seed.seats));
+   if(!d.bb&&!d.sb&&seed.bb){
+     d.bb=seed.bb;d.sb=seed.sb;d.onlyBB=seed.sb===0;
+     if(d.ante<0){
+       d.each=seed.anteMode==='each';
+       d.ante=d.each?seed.anteEach??-1:seed.ante??-1
+     }
+   }
+   const levels=ctx.presets[seed.stake||d.stake]||[];
+   // A bare 3B has an omitted opener. A turn-only note has a path to fill
+   // unless a previous all-in may already have closed the betting.
+   const last=Math.max(d.lastStreet||0,...d.actions.map(a=>a.street));
+   ctx.gaps=[0,1,2].filter(st=>st<last&&!d.actions.some(a=>a.street===st||a.street<st&&a.move==='All-in'));
+   const gap=d.actions.findIndex((a,i)=>priorRaises(a)&&d.actions.slice(0,i).filter(x=>x.street===0&&['Raise','All-in'].includes(x.move)).length<priorRaises(a));
+   if((!d.actions.length&&!last||gap>=0)&&!ctx.gaps.includes(0))ctx.gaps.unshift(0);
+   ctx.before=gap;
+   const noSize=d.actions.map((a,i)=>[a,i]).filter(([a])=>['Bet','Raise','All-in'].includes(a.move)&&!a.amount);
+   ctx.noSize=noSize;
+   ctx.data=d;
+   $('htIntro').hidden=true;
+   $('htHistory').innerHTML=ctx.messages.map(m=>`<div class="htBubble">${esc(m)}</div>`).join('');
+   $('htResult').innerHTML=`${outline(d)}${ctx.conflict?`<div class="htQuestions">
+    <b class="gold">${L('两条行动线有出入，请核对','兩條行動線有出入，請核對','Check these different lines')}</b>
+    <small>${L('原文简写','原文簡寫','Shorthand')} · ${esc(ctx.conflict.raw)}</small>
+    <small>${L('模型整理','模型整理','Model')} · ${esc(ctx.conflict.model)||'—'}</small>
+    <div class="two">${btn(L('用原文简写','用原文簡寫','Use shorthand'),'ht:raw','outline accent')}${btn(L('用模型结果','用模型結果','Use model'),'ht:model','outline')}</div></div>`:''}${d.questions.length?`<div class="htQuestions">
+   <div class="spread"><b>${L('补充细节','補充細節','Clarify')} · ${d.questions.length}</b><small id="htAnswered"></small></div>
+   ${d.questions.map((q,i)=>`<div>${field((i+1)+'. '+esc(q),'htQ'+i,'')}
+     ${btn(L('帮我估','幫我估','Estimate'),'ht:guess'+i,'sub accent smallbtn')}${quickAnswers(q,i)}</div>`).join('')}
+   ${btn(L('发送补充','傳送補充','Send answers'),'ht:reply','outline accent full','id="htReply"')}</div>`:''}
+   <div class="two"><label>${T('在桌人数')}<select id="htCount">${options(['',...numbers],d.count||'')}</select></label>
+   <label>${T('我坐哪')}<select id="htHero">${options(['',...positions(d.count||8,d.onlyBB)],d.hero)}</select></label></div>
+   ${(!d.sb||!d.bb)&&levels.length?`<label>${T('盲注级别')}<select id="htLevel">${options(['',...levels.map(([a,b])=>a+'/'+b)],'')}</select></label>`:''}
+   <div class="htBlinds">${field('SB','htSB',d.onlyBB?0:d.sb||'','','numeric')+field('BB','htBB',d.bb||'','','numeric')+field(d.each?T('每人 Ante'):'BBA','htAnte',d.ante<0?'':d.ante,d.each?'':'= BB','numeric')}</div>
+   ${field(T('公共牌'),'htBoard',d.board.trim(),'Qh 7s 2c …')}
+   ${ctx.gaps.map(st=>field(['Preflop','Flop','Turn'][st]+' · '+(st===0&&gap>=0?L('补前面的行动','補前面的行動','Earlier actions'):T('行动简写')),'htGap'+st,'',st?'LJ x HJ x':'LJ open 2.5BB HJ call')).join('')}
+   ${noSize.length?`<div class="two">${noSize.map(([a,i])=>field(['PF','Flop','Turn','River'][a.street]+' · '+esc(a.position)+' '+esc(a.move),'htAmount'+i,'','2.5BB / 1000')).join('')}</div>
+      <small>${L('估计值前加 ~，如 ~3BB。全下可用总码量推算。','估計值前加 ~，如 ~3BB。全下可用總碼量推算。','Use ~3BB for estimates. All-in can use the known stack.')}</small>`:''}
+   ${d.players.length?`<div class="htPlayers"><small>${T('位置')}</small><small>${T('昵称')}</small><small>${T('总码量')}</small><small>${T('底牌')}</small>
+    ${d.players.map((p,i)=>`<b>${esc(p.position)}</b>${['name','stack','cards'].map((k,j)=>`<input id="ht${k}${i}" aria-label="${esc(p.position)} ${[T('昵称'),T('总码量'),T('底牌')][j]}" placeholder="—" value="${esc(p[k].trim())}">`).join('')}`).join('')}</div>`:''}
+   <label>${T('备注')}<textarea id="htNote" rows="2">${esc(d.note)}</textarea></label>
+   <div id="htPreview" aria-live="polite"></div>
+   ${btn(L('核对并打开牌桌','核對並打開牌桌','Review on table'),'ht:use','primary full','id="htUse"')}
+   ${btn(L('修改原文','修改原文','Revise text'),'ht:revise','sub smallbtn')}`;
+   preview();
+   $('htInput').blur();
+   $('htResult').scrollIntoView({block:'start'})
+ }
+ function collectFields(){
+   const d=ctx.data;
+   d.count=+$('htCount').value;d.hero=$('htHero').value;
+   d.onlyBB=$('htSB').value.trim()==='0';
+   d.sb=Number($('htSB').value);d.bb=Number($('htBB').value);d.ante=$('htAnte').value.trim()===''?-1:Number($('htAnte').value);
+   d.board=$('htBoard').value;d.note=$('htNote').value;
+   for(const [a,i] of ctx.noSize)a.amount=$('htAmount'+i).value.trim();
+   d.players.forEach((p,i)=>{for(const k of ['name','stack','cards'])p[k]=$('ht'+k+i).value.trim()});
+   if(!ctx.gaps.length)return d;
+   const filled=clone(d);
+   for(const st of ctx.gaps){
+     const fragment=local($('htGap'+st).value.trim());
+     const rows=fragment.actions.map(a=>({...a,street:st}));
+     const at=st===0&&ctx.before>=0?ctx.before:filled.actions.findIndex(a=>a.street>st);
+     filled.actions.splice(at<0?filled.actions.length:at,0,...rows);
+     for(const p of fragment.players){
+       if(p.position==='HERO')p.position=d.hero||'HERO';
+       if(!filled.players.some(v=>v.position===p.position))filled.players.push(p)
+     }
+   }
+   return filled
+ }
+ function preview(){
+   const box=$('htPreview'),d=collectFields();
+   $('htUse').disabled=true;
+   if(d.questions.length){
+     const n=d.questions.filter((_,i)=>$('htQ'+i).value.trim()).length;
+     $('htAnswered').textContent=n+' / '+d.questions.length;
+     $('htReply').disabled=!n||ctx.busy
+   }
+   const missing=[];
+   if(!d.hero)missing.push(T('我坐哪'));
+   if(!d.sb&&!d.onlyBB||!d.bb)missing.push(T('盲注级别'));
+   if(d.each&&d.ante<0)missing.push(T('每人 Ante'));
+   if(!d.board.trim()&&d.actions.some(a=>a.street>0)&&!d.questions.some(q=>/花色|牌面|公共牌|suit|board/i.test(q)))missing.push(T('请补全公共牌和花色'));
+   if(!d.actions.length)missing.push(T('请补充至少一个行动'));
+   for(const [a] of ctx.noSize)if(!a.amount&&a.move!=='All-in')missing.push(['PF','Flop','Turn','River'][a.street]+' · '+a.position+' '+a.move+' · '+T('码量'));
+   if(missing.length){
+     box.innerHTML=missing.map((t,i)=>`<small class="gold">${i+1+d.questions.length}. ${esc(t)}</small>`).join('');
+     return
+   }
+   try{
+     const {h,assumptions}=build(check(d));
+     box.innerHTML=`<div class="spread"><b>${T('行动简写')}</b>${btn(T('行动线图'),'ht:diagram','accent sub smallbtn')}</div><div class="hbText">${esc(ctx.shortLines(h))}</div>
+      ${assumptions.length?`<div class="htEstimates"><b>${estimate()}</b>${assumptions.map(t=>`<div>${esc(t)}</div>`).join('')}</div>`:''}<div id="htImage"></div>`;
+     $('htUse').textContent=assumptions.length?L('接受推算并核对牌桌','接受推算並核對牌桌','Accept estimates and review'):L('核对并打开牌桌','核對並打開牌桌','Review on table');
+     if(d.questions.length){
+       box.innerHTML+=`<small>${L('请先回答上面的问题，记不清的可选「帮我估」。','請先回答上面的問題，記不清的可選「幫我估」。','Send the answers above, or choose Estimate.')}</small>`
+     }
+     else $('htUse').disabled=ctx.busy||!!ctx.conflict;
+     return {h,assumptions}
+   }catch(e){box.innerHTML=d.questions.length?'':`<small class="gold">${esc(T(e.message))}</small>`}
+ }
+ // A model can overlook a street or change a written blind. Never silently
+ // discard a complete, explicit shorthand line. Keep both for the user to check.
+ function compareText(d,text){
+   const a=local(text);
+   if(a.bb&&!d.bb){d.bb=a.bb;d.sb=a.sb;d.onlyBB=!!a.onlyBB}
+   if(a.each||a.explicitBBA||a.ante>=0&&d.ante<0&&!d.each){d.each=!!a.each;d.ante=a.ante}
+   if(a.stake)d.stake=a.stake;
+   if(a.hero)d.hero=a.hero;
+   // Conversational descriptions often contain just a few recognizable
+   // fragments. A shorter partial parse is not a competing hand.
+   if(a.actions.length<2||a.actions.length<d.actions.length||a.actions.some(x=>x.position==='HERO')||
+      new Set(a.actions.map(x=>x.position)).size<2)return;
+   const different=a.actions.some((x,i)=>{
+     const y=d.actions[i];
+     if(!y||x.move!==y.move||x.street!==y.street||x.position!==y.position)return true;
+     if(!x.amount||!['Bet','Raise','All-in'].includes(x.move)||!d.bb)return false;
+     try{
+       const raw=x.amount.replace(/^[~≈]/,''),model=y.amount.replace(/^[~≈]/,'');
+       const rx=potRatio(raw),ry=potRatio(model);
+       if(rx!=null&&ry!=null)return rx!==ry;
+       if((rx!=null||ry!=null)&&x.street>0&&x.move==='Bet'){
+         const pot=ctx.potState(build(d).h,x.street).opening;
+         if(pot==null)return true;
+         return (rx==null?chips(raw,d.bb):Math.round(rx*pot))!==(ry==null?chips(model,d.bb):Math.round(ry*pot))
+       }
+       return chips(raw,d.bb)!==chips(model,d.bb)
+     }catch{return true}
+   });
+   if(!different){
+     a.actions.forEach((x,i)=>{if(x.facing)d.actions[i].facing=x.facing;if(x.raiseNo)d.actions[i].raiseNo=x.raiseNo});
+     return
+   }
+   const label=rows=>rows.map((x,i)=>(i&&x.street!==rows[i-1].street?' / ':'')+x.position+' '+x.move+(x.amount?' '+x.amount:'')).join(' · ');
+   ctx.conflict={raw:label(a.actions),model:label(d.actions)};
+ }
+ // Two callers or two players seeing a flop do not resize the table.
+ // Apply the count after unpacking model seat indices to relative positions.
+ function explicitCount(text){
+   const m=text.normalize('NFKC').match(/(10|[2-9二兩两三四五六七八九十])\s*(?:人[桌台臺]|人座|人滿桌|人满桌|[ -]?(?:handed|max)\b)|(?:在桌|共坐|滿桌|满桌|桌上|桌型|全桌|人數|人数)\s*(?:是|有|改成|[:：])?\s*(10|[2-9二兩两三四五六七八九十])\s*人?/i);
+   if(!m)return +(text.normalize('NFKC').match(/(?:^|[\s,，])(?:共\s*)?(10|[2-9])\s*人(?=\s*(?:$|[，,。;；、]|\d+\s*\/|2300|6600|11000|我|hero\b|L\d|UTG|LJ|HJ|CO|BTN|SB|BB))/i)?.[1]||0);
+   const v=m[1]||m[2];
+   return +v||'〇一二三四五六七八九十'.indexOf(v.replace(/[兩两]/,'二'))
+ }
+ function maintainTable(d,previous,message,answers){
+   const named=explicitCount(message);
+   if(named){d.count=named;return}
+   if(!previous?.count)return;
+   const change=answers.some(([q])=>/在桌|桌上|幾人桌|几人桌|人數|人数|table size|seated/i.test(q))||
+     /^(?:改成|改為|改为|其實是|其实是|更正)?\s*(?:10|[2-9二兩两三四五六七八九十])\s*人[。.!！]?$|(?:是|改為|改为|原來|原来)(?:單挑桌|单挑桌|heads[ -]?up table)/i.test(message.trim());
+   if(!change&&d.count!==previous.count)d.count=previous.count
+ }
+ // Drop a stale position question only when the reply names one seat
+ // unambiguously and the returned line actually uses that seat for this role.
+ function answeredPosition(q,d,reply){
+   if(!/(位置|哪一?位|哪[个個]座|position|seat)/i.test(q))return false;
+   const who=/(開[池注]|开[池注]|率先加注|opener|opened)/i.test(q)?
+     d.actions.find(x=>x.street===0&&x.move==='Raise')?.position:
+     /我|本人|hero|your/i.test(q)?d.hero:'';
+   if(!who)return false;
+   const text=reply.replace(/按[鈕钮]位?|[莊庄]位/gi,' BTN ').replace(/大盲位?/g,' BB ').replace(/小盲位?/g,' SB ');
+   const named=new Set((text.match(/\b(?:BTN|SB|BB|CO|HJ|LJ|UTG(?:\+\d)?)\b/gi)||[]).map(cleanPos));
+   return named.size===1&&named.has(who)&&!/[?？]|可能|不[是確确]|也[許许]|maybe|not\b/i.test(reply)
+ }
+ async function send(){
+   const state=ctx,input=$('htInput'),text=input.value.trim(),status=$('htStatus');
+   const answers=state.data?.questions.map((q,i)=>[q,$('htQ'+i).value.trim()]).filter(([,a])=>a)||[];
+   const message=[...answers.map(([q,a])=>q+' '+a),text].filter(Boolean).join('\n');
+   if(!message){input.focus();return}
+   const messages=state.revising?[message]:[...state.messages,message];
+   if(messages.join('').length>16000)throw Error(L('请缩短描述','請縮短描述','Shorten the description'));
+   state.busy=true;$('htSend').disabled=true;$('htResult').inert=true;input.readOnly=true;
+   const waiting=() => {
+     if(ctx!==state)return;
+     const progress=L('正在整理','正在整理','Parsing')+'… '+Math.floor((Date.now()-started)/1000)+'s';
+     status.textContent=progress;
+     if($('htReply'))$('htReply').textContent=progress
+   };
+   const started=Date.now(),timer=setInterval(waiting,1000);
+   waiting();
+   try{
+     let data;
+     const previous=state.data&&!state.revising?clone(collectFields()):null;
+     if(endpoint()&&!state.offline){
+       data=unpack(await describe(previous?[...state.messages,{previous},message]:messages))
+     }
+     if(ctx!==state)return;
+     state.conflict=null;
+     if(data)maintainTable(data,previous,message,answers);
+     if(data&&!previous)compareText(data,message);
+     if(data&&previous)data.questions=data.questions.filter(q=>!answeredPosition(q,data,answers.find(([key])=>key===q)?.[1]||text));
+     if(!data){
+       if(previous&&previous.questions.length)throw Error(bad());
+       data=local(message);
+       if(!data.actions.length&&!data.players.length&&!data.board&&!data.sb&&!data.stake&&!data.hero&&!data.count&&!data.note)
+         throw Error(bad());
+       if(previous)data=extend(previous,data);
+     }
+     check(data);
+     state.messages=messages;state.revising=false;
+     input.value='';if($('htLocal'))$('htLocal').hidden=true;status.textContent=state.offline?L('本机简写','本機簡寫','Offline shorthand'):'';display(data)
+   }catch(err){if(ctx===state){
+     status.textContent=err.message;
+     if($('htLocal')&&!state.data&&!state.offline)$('htLocal').hidden=false
+   }}
+   finally{
+     clearInterval(timer);
+     if(ctx===state){
+       state.busy=false;$('htSend').disabled=false;$('htResult').inert=false;input.readOnly=false;
+       if($('htReply'))$('htReply').textContent=L('发送补充','傳送補充','Send answers');
+       if(state.data)preview()
+     }
+   }
+ }
+ function extend(d,addition){
+   for(const k of ['hero','count','stake','sb','bb'])if(addition[k])d[k]=addition[k];
+   if(addition.onlyBB){d.sb=0;d.onlyBB=true}
+   else if(addition.sb)d.onlyBB=false;
+   if(addition.each)d.each=true;
+   if(addition.ante>=0)d.ante=addition.ante;
+   if(addition.note)d.note=[d.note,addition.note].filter(Boolean).join('\n');
+   if(addition.board){
+     const b=TS.cards(addition.board);
+     d.board=b.length>=3?addition.board:d.board+' '+addition.board
+   }
+   for(const player of addition.players){
+     if(player.position==='HERO'&&d.hero)player.position=d.hero;
+     const before=d.players.find(p=>p.position===player.position);
+     if(!before)d.players.push(player);
+     else for(const k of ['stack','name','cards'])if(player[k])before[k]=player[k]
+   }
+   for(const a of addition.actions){
+     if(!addition.lastStreet)a.street=d.lastStreet||0;
+     const hole=d.actions.find(x=>x.street===a.street&&x.position===a.position&&x.move===a.move&&!x.amount&&['Raise','Bet','All-in'].includes(x.move));
+     if(hole&&a.amount)hole.amount=a.amount;
+     else d.actions.push(a)
+   }
+   d.actions.sort((a,b)=>a.street-b.street);
+   d.lastStreet=Math.max(d.lastStreet||0,addition.lastStreet||0);
+   return d
+ }
+ function clear(){
+   ctx=null;
+   if(job)window.handAnswer(job.id,0,'');
+   if($('handChat'))$('handChat').remove()
+ }
+ async function leave(){
+   if((ctx?.messages.length||$('htInput')?.value.trim())&&!await ask(T('放弃修改？'),T('未保存的更改会丢失。'),T('放弃修改'),true))return false;
+   clear();return true
+ }
+ function handle(k){
+   if(!ctx||ctx.busy)return;
+   const choice=k.match(/^answer(\d+)-(\d+)$/);
+   if(choice){
+     const el=$('htQ'+choice[1]),key=$('htResult').querySelector('[data-do="ht:'+k+'"]');
+     if(el&&key){el.value=key.textContent;preview()}
+     return
+   }
+   if(/^guess\d+$/.test(k)){
+     const el=$('htQ'+k.slice(5));
+     if(el){el.value=L('记不清，请估计并标注','記不清，請估計並標註','Estimate and mark as uncertain');preview()}
+     return
+   }
+   switch(k){
+     case 'raw':case 'model':{
+       const d=k==='raw'?local(ctx.messages[0]):clone(collectFields());
+       if(k==='raw'){
+         for(const key of ['count','hero','sb','bb','stake'])if(!d[key]&&!(key==='sb'&&d.onlyBB))d[key]=ctx.data[key];
+         if(!d.note)d.note=ctx.data.note;
+       }
+       ctx.conflict=null;display(check(d));break
+     }
+     case 'offline':ctx.offline=true;$('htStatus').textContent=L('本机简写','本機簡寫','Offline shorthand');$('htLocal').hidden=true;return send();
+     case 'example':if(!$('htInput').value)$('htInput').value=example();$('htInput').focus();break;
+     case 'revise':ctx.revising=true;$('htInput').value=ctx.messages.join('\n');$('htInput').focus();break;
+     case 'reply':case 'send':return send();
+     case 'diagram':{
+       const candidate=preview();
+       if(candidate){
+         const box=$('htImage');
+         box.append(ctx.diagram(candidate.h,candidate.assumptions.length>0,true));
+         box.scrollIntoView({block:'nearest'})
+       }
+       break
+     }
+     case 'use':{
+       if(ctx.conflict)return;
+       if($('htInput').value.trim())return toast(L('还有未发送的补充，请先发送或清空。','還有未傳送的補充，請先傳送或清空。','Send or clear the remaining text first.'));
+       const candidate=preview();
+       if(!candidate||ctx.data.questions.length)return;
+       const {h,assumptions}=candidate;
+       if(assumptions.length)h.note=[h.note,'['+estimate()+'] '+assumptions.join(' · ')].filter(Boolean).join('\n');
+       ctx.commit(h);clear();break
+     }
+   }
+ }
+ return {open,leave,handle,online:()=>!!endpoint()}
+})();

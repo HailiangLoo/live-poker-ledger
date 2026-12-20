@@ -9,7 +9,7 @@ const Usage=(()=>{
    decision:'确认弹窗',money:'其他收支',tournament:'锦标赛',sheet:'其他弹窗'};
  // [display name, control selector, actions counted as intentional uses]
  const features={
-   new:['补记牌局','new','new separate'],grade:['本场发挥','grade','grade'],adjust:['实领微调','adjust','adjust'],
+   new:['补记牌局','separate','separate'],quick:['正在进行的一场','quick','quickStart'],grade:['本场发挥','grade','grade'],adjust:['实领微调','adjust','adjust'],
    confirm:['确认实领','cashAction confirmCash','confirmCash cashAction'],rebuy:['重购','rebuy livebuy','rebuy livebuy'],
    extra:['费用、手数与备注','.quickExtras>summary','expandExtra'],live:['现场开桌','start','start'],
    bb:['BB 计圈','bb','bb'],seats:['安排座位','seat arrange','seat arrange'],odds:['算牌','odds','odds'],
@@ -17,8 +17,9 @@ const Usage=(()=>{
    ev:['记跑马','runFor hand','runFor hand'],evList:['逐手 EV','.evHelp>summary','expandEV'],
    evEdit:['编辑跑马','editHand','editHand'],sidePot:['＋ 边池','sideAdd','sideAdd'],duration:['修改时长','duration','duration'],
    chipNotes:['各家码量','[data-chip="stack"]','stackField'],dead:['Pot 死钱','[data-chip="dead"]','deadField'],split:['自动分池','poolMode','poolMode'],
-   hand:['记手牌','hb:start','hb.start hb.edit hb.repeat'],moves:['记录行动','hb:move','hb.move'],
-   history:['手牌历史','hb:tab:history','hb.history'],replay:['回放','hb:replay','hb.replay'],
+   hand:['记手牌','hb:start hb:forSession hb:profile hb:repeat','hb.start hb.edit hb.repeat hb.forSession hb.profile'],moves:['记录行动','hb:move','hb.move'],
+   graphical:['图形记录','hb:visual','hb.visual'],textHand:['文字对话','hb:chat','hb.chat'],
+   history:['手牌历史','nav:hands','nav.hands'],replay:['回放','hb:replay','hb.replay'],
    players:['玩家档案','person personEdit hb:pool newRival','person personEdit hb.pool newRival'],tag:['玩家标签','tag','tag'],
    filter:['筛选','filterMore hb:openFilter','filterMore hb.openFilter'],stats:['分析','nav:stats','nav.stats'],
    trend:['查看走势','#plot','chart curve axis evToggle costToggle'],month:['月度对比','monthly','monthly monthPage'],
@@ -34,14 +35,14 @@ const Usage=(()=>{
    now pace grade tracking cashAction zero rebuy discount unbuy save cancel timing elapsed lateEdit lateSave post count tool arrange start seat manage
    opening nextDeal openBtn roll set setRole player swap swapWith planned planSave bb fix lapSave undo livebuy third saveBuy opponent hand equity dropHand
    settle discard adjust theme updateWeb downloadJSON clockEdit duration useMinutes editHand sideAdd sideRemove sideSeat lockPot poolMode waiveFee halfFee
-   liveFee newRival editSeated roleAdd tagAdd tagReset sessPerson sessSeat`);
- const hbOps=operationSet(`copy replay play speed reveal step jump nextAct start library back read linked openFilter filter clearFilters applyFilters unfilter
+   liveFee newRival editSeated roleAdd tagAdd tagReset sessPerson sessSeat addMoney quick quickStake timeLeft stepLeft clearLeft quickStart reconcile`);
+ const hbOps=operationSet(`copy replay play speed reveal step jump nextAct start profile visual chat library back read linked openFilter filter clearFilters applyFilters unfilter
    more edit repeat discard delete save stakes stake skipLevel level levelEdit levelDone tool count recount resize seat act stack pool actorEdit person
    editProfile editSeatFromMove seatDone seatBTN vacate hero board seatCards hole next street chip move editMove moveDone removeMove undo top scroll
    pot potDone date timeDone tab forSession openFromModal openSession pickSession readSession setSession toRunout`);
  const oddsOps=operationSet('choose close apply options mode samples run reset slot focus remove add addRange empty clear card exact range full cell');
  const inputs=operationSet('chips cash actualCash entry misc start end tableStart note hph pot cost got handnote personSearch personName tags traits nickname rivalSearch hbDate hbName hbStack hbPotValue poolQuery firstDay lastDay value when memo livefee plan lap seatedAt tGame');
- const nextToken=operationSet('nav.home nav.list nav.table nav.players nav.stats summary.main summary.funds summary.sessions curve.net curve.hour curve.gross axis.idx axis.day range.all range.today range.week range.month range.7 range.30 range.custom');
+ const nextToken=operationSet('nav.home nav.list nav.table nav.hands nav.players nav.stats summary.main summary.funds summary.sessions curve.net curve.hour curve.gross axis.idx axis.day range.all range.today range.week range.month range.7 range.30 range.custom');
  const selectors=Object.fromEntries(Object.entries(features).map(([k,[,s]])=>[k,/^[.#\[]/.test(s)?s:s.split(' ').map(a=>'[data-do="'+a+'"],[data-do^="'+a+':"]').join(',')]));
  let data=null,fault=false,active=true,last=0,seenAt=0,screen='',previous='',lastTap=0,lastField='',timer,flushTimer,dirty=false;
  let shown=new Set(),flows={},gesture=null,scrollState=null,areas=[],lastSaved=null;
@@ -155,7 +156,7 @@ const Usage=(()=>{
    }
    const [op,v]=String(b.dataset.do||b.dataset.od||'').split(':');
    if(b.hasAttribute('data-od'))return oddsOps.has(op)?'od.'+op:'od.other';
-   if(op==='hb')return v==='tab'?(b.dataset.do==='hb:tab:history'?'hb.history':'hb.players'):hbOps.has(v)?'hb.'+v:'hb.other';
+   if(op==='hb')return hbOps.has(v)?'hb.'+v:'hb.other';
    if(op==='adjust'&&v==='sessionMinutes')return 'adjustDuration';
    if(nextToken.has(op+'.'+v))return op+'.'+v;
    return commands.has(op)?op:'other'

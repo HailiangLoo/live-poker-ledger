@@ -10,11 +10,12 @@
 <meta name="apple-mobile-web-app-title" content="Poker Ledger">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://ledger-hand.tailb8f99e.ts.net/hand; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="apple-touch-icon" sizes="180x180" href="./icon-180.png">
 <link rel="icon" href="./icon-192.png">
 <link rel="stylesheet" href="ui.css">
+<meta name="hand-endpoint" content="https://ledger-hand.tailb8f99e.ts.net/hand">
 </head>
 <body>
 <div id="appFrame"><div id="root"></div></div>
@@ -27,6 +28,7 @@
 <script src="i18n.js"></script>
 <script src="core.js"></script>
 <script src="odds.js"></script>
+<script src="hand-text.js"></script>
 <script src="hands.js"></script>
 <script src="usage.js"></script>
 <script src="pwa.js"></script>

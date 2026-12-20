@@ -46,6 +46,19 @@ const TS=(()=>{
     const cash=d.cash===''?0:d.cash;
     return {cash,rb,n:d.rebuys.length,fee:cost,net:cash-d.buy-rb-cost};
   }
+  // Old imports can contain totals only. Never infer a conflict from absent detail.
+  function settlementDiff(e){
+    if(e?.kind!=='cash'||!Array.isArray(e.rebuys)||![e.entry,e.misc,e.n,e.rb,e.fee].every(Number.isSafeInteger))return [];
+    const detail=calc(e);
+    return ['fee','rb','n'].filter(k=>detail[k]!==e[k]).map(k=>[k,e[k],detail[k]])
+  }
+  function settlementAmounts(d,original,reconcile=false){
+    const c=calc(d);
+    if(!original||reconcile||d.entry!==original.entry||d.misc!==original.misc||
+       d.rebuys.length!==original.rebuys.length||d.rebuys.some((r,i)=>r.fee!==original.rebuys[i].fee||r.buy!==original.rebuys[i].buy))return c;
+    const {rb,n,fee}=original;
+    return {cash:c.cash,rb,n,fee,net:c.cash-d.buy-rb-fee}
+  }
   function tableAt(log,t=Infinity){
     const list=log.filter(x=>x.at<=t&&x.seats);
     return list.length?list[list.length-1].seats:[];
@@ -385,6 +398,6 @@ const TS=(()=>{
     close();
     return runs.sort((a,b)=>b.amount-a.amount)
   }
-  return {playerEV,splitPots,validLayers,validPots,potTotals,defaultHph,validHph,handRate,estimatedHands,setPace,evSummary,adminFee,miscFee,kindOf,pokerDay,addDays,period,totals,cashQuote,payoutDetail,handResult,adjustment,series,turns,drops,rules,sum,clock,ms,shift,fee,estimateCash,payoutCheck,calc,tableAt,meanCount,dealAt,opening,seatPosition,lateEntry,inPlay,orbits,equity,cards,rank};
+  return {playerEV,splitPots,validLayers,validPots,potTotals,defaultHph,validHph,handRate,estimatedHands,setPace,evSummary,adminFee,miscFee,kindOf,pokerDay,addDays,period,totals,cashQuote,payoutDetail,handResult,adjustment,series,turns,drops,rules,sum,clock,ms,shift,fee,estimateCash,payoutCheck,calc,settlementDiff,settlementAmounts,tableAt,meanCount,dealAt,opening,seatPosition,lateEntry,inPlay,orbits,equity,cards,rank};
 })();
 if(typeof module!=='undefined')module.exports=TS;

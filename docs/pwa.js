@@ -28,7 +28,7 @@ const LPL = (() => {
    view?.addEventListener('scroll',refit)
  }
  const locale = 'zh-Hant';
- const version='0.9.16';
+ const version='0.9.17';
  const label = (cn,tw,en) => I18n.current==='en' ? en : I18n.current==='zh-Hant' ? tw : cn;
  const url = 'https://github.com/HailiangLoo/live-poker-ledger/releases/latest';
  let state = window.Ledger?'native':'loading', tryWeb = false;
@@ -84,9 +84,8 @@ const LPL = (() => {
      <h1>${title}</h1>
      ${install&&apple ? instructions()+`<p class="iosTip">${label('从主屏幕图标联网打开一次。看到「可离线使用」后再开始记账。Safari 试用的记录不会自动转移。','從主畫面圖示連網開啟一次。看到「可離線使用」後再開始記帳。Safari 試用的記錄不會自動轉移。','Open the Home Screen icon online once. Wait for “Offline ready” before logging. Safari trial data does not automatically transfer.')}</p>`+
        btn(label('先在 Safari 试用','先在 Safari 試用','Try in Safari first'),'tryWeb','outline')
-      : `<p>${T('离桌后选级别，填入实领即可。正在打牌时，可以先开十人桌。')}</p>
-       ${btn(T('＋　补记一场'),'new','primary')}
-       <div class="two">${btn(T('现场开桌'),'nav:table','outline')+btn(label('导入备份','匯入備份','Import backup'),'import','outline')}</div>
+      : `${firstActions()}
+       ${btn(label('导入备份','匯入備份','Import backup'),'import','outline')}
        <small>${intro}</small>`}
    </section>
    ${install&&!apple ? `<section class="mobileLinks"><div><b>${label('手机安装','手機安裝','Get the app')}</b>

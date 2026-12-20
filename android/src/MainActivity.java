@@ -12,12 +12,16 @@ import android.widget.FrameLayout;
 import org.json.JSONObject;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import java.net.URL;
+import javax.net.ssl.HttpsURLConnection;
 
 public class MainActivity extends Activity {
     private WebView view;
     private FrameLayout frame;
     private AtomicFile book,usage;
-    private static final int OPEN=71, SAVE=72, SAVE_USAGE=73, LIMIT=12000000;
+    private static final int OPEN=71, SAVE=72, SAVE_USAGE=73, SAVE_HAND=74, LIMIT=12000000;
+    private byte[] handPng;
+    private static final String HAND_ENDPOINT="https://ledger-hand.tailb8f99e.ts.net/hand";
     private static final String HOME="file:///android_asset/index.html";
 
     @Override protected void onCreate(Bundle state) {
@@ -101,6 +105,11 @@ public class MainActivity extends Activity {
             runOnUiThread(()->setAppearance(light));
         }
         @JavascriptInterface public String load(){return readData(book);}
+        // Keep network loads disabled in the file WebView. Only a user-submitted
+        // hand can use this fixed API endpoint, with no cookies or redirects.
+        @JavascriptInterface public void describeHand(int id,String body){
+            new Thread(()->sendHand(id,body)).start();
+        }
         @JavascriptInterface public boolean save(String s){return writeData(book,s);}
         @JavascriptInterface public String loadUsage(){return readData(usage);}
         @JavascriptInterface public boolean saveUsage(String s){
@@ -118,10 +127,53 @@ public class MainActivity extends Activity {
             runOnUiThread(()->pick(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json")
                     .putExtra(Intent.EXTRA_TITLE,filename),SAVE));
         }
+        @JavascriptInterface public void saveHandImage(String data){
+            if(data==null||data.length()>LIMIT)return;
+            final byte[] png;
+            try{png=android.util.Base64.decode(data,android.util.Base64.DEFAULT);}
+            catch(IllegalArgumentException ex){return;}
+            if(png.length<8||png[0]!=(byte)137||png[1]!='P'||png[2]!='N'||png[3]!='G')return;
+            runOnUiThread(()->{
+                if(handPng!=null)return;
+                handPng=png;
+                pick(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("image/png")
+                        .putExtra(Intent.EXTRA_TITLE,"hand.png"),SAVE_HAND);
+            });
+        }
     }
     private void pick(Intent intent,int code){
         try{startActivityForResult(intent.addCategory(Intent.CATEGORY_OPENABLE),code);}
-        catch(Exception ex){message("无法打开系统文件选择器");}
+        catch(Exception ex){if(code==SAVE_HAND)handPng=null;message("无法打开系统文件选择器");}
+    }
+    private void sendHand(int id,String body){
+        HttpsURLConnection c=null;
+        int status=0;
+        String result="";
+        try {
+            if(body.getBytes(StandardCharsets.UTF_8).length>65536)throw new IOException();
+            URL endpoint=new URL(HAND_ENDPOINT);
+            c=(HttpsURLConnection)endpoint.openConnection();
+            c.setInstanceFollowRedirects(false);
+            c.setUseCaches(false);
+            c.setConnectTimeout(12000);
+            c.setReadTimeout(190000);
+            c.setRequestMethod("POST");
+            c.setRequestProperty("Content-Type","application/json");
+            c.setDoOutput(true);
+            try(OutputStream out=c.getOutputStream()){out.write(body.getBytes(StandardCharsets.UTF_8));}
+            status=c.getResponseCode();
+            if(status==200)try(InputStream in=c.getInputStream();ByteArrayOutputStream buf=new ByteArrayOutputStream()){
+                byte[] chunk=new byte[4096];int n;
+                while((n=in.read(chunk))!=-1){
+                    if(buf.size()+n>524288)throw new IOException();
+                    buf.write(chunk,0,n);
+                }
+                result=buf.toString("UTF-8");
+            }
+        }catch(Exception ignored){status=0;}
+        finally{if(c!=null)c.disconnect();}
+        String callback="window.handAnswer && window.handAnswer("+id+","+status+","+JSONObject.quote(result)+")";
+        runOnUiThread(()->{if(!isDestroyed())view.evaluateJavascript(callback,null);});
     }
     private void message(String s){
         runOnUiThread(()->view.evaluateJavascript(
@@ -130,6 +182,8 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
+        final byte[] png=code==SAVE_HAND?handPng:null;
+        if(code==SAVE_HAND)handPng=null;
         if(result!=RESULT_OK||data==null||data.getData()==null)return;
         new Thread(()->{
             try{
@@ -144,10 +198,15 @@ public class MainActivity extends Activity {
                         String src=JSONObject.quote(buf.toString("UTF-8"));
                         runOnUiThread(()->view.evaluateJavascript("window.receiveLedger("+src+")",null));
                     }
+                }else if(code==SAVE_HAND){
+                    if(png==null)throw new IOException();
+                    try(OutputStream out=getContentResolver().openOutputStream(data.getData(),"wt")){
+                        out.write(png);
+                    }
                 }else if(code==SAVE||code==SAVE_USAGE){
                     String s=readData(code==SAVE?book:usage);
-                    if(s.equals("!")||(code==SAVE_USAGE&&s.isEmpty()))throw new IOException();
-                    if(s.isEmpty())s="{\"version\":1,\"events\":[],\"players\":[],\"draft\":null}";
+                    // Never substitute an empty ledger if the source disappeared during the picker.
+                    if(s.equals("!")||s.isEmpty())throw new IOException();
                     try(OutputStream out=getContentResolver().openOutputStream(data.getData(),"wt")){
                         out.write(s.getBytes(StandardCharsets.UTF_8));
                     }
