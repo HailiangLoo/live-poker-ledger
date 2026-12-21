@@ -28,7 +28,7 @@ const LPL = (() => {
    view?.addEventListener('scroll',refit)
  }
  const locale = 'zh-Hant';
- const version='0.9.25';
+ const version='0.9.26';
  const label = (cn,tw,en) => I18n.current==='en' ? en : I18n.current==='zh-Hant' ? tw : cn;
  const repo='https://github.com/HailiangLoo/live-poker-ledger';
  const url=repo+'/releases/latest';
@@ -37,8 +37,8 @@ const LPL = (() => {
    const format=link('/blob/main/format/ledger.md',label('GitHub 格式','GitHub 格式','GitHub format'));
    const contact=link('/issues',label('联系开发者','聯絡開發者','Contact the developer'));
    return `<div class="tourHelp"><div>${label(
-     `从其他 App 导出记录后，请 AI 助理按${format}转档再导入。`,
-     `從其他 App 匯出紀錄後，請 AI 助理依${format}轉檔再匯入。`,
+     `从其他 App 导出后，可请 AI 按${format}转档。`,
+     `從其他 App 匯出後，可請 AI 依${format}轉檔再匯入。`,
      `Export your old records and ask an AI assistant to convert them to the ${format} before importing.`
    )}</div><div>${label(`有问题可${contact}，公开留言请勿附账本。`,`有問題可${contact}，公開留言請勿附帳本。`,`Questions? ${contact}. Issues are public. Keep backups private.`)}</div></div>`
  }
@@ -87,16 +87,22 @@ const LPL = (() => {
    <li>${label('如有「作为网页 App 打开」，保持开启。点「添加」。','若有「打開為網頁 App」，保持開啟，再點「加入」。','Leave “Open as Web App” on if shown, then tap “Add”.')}</li></ol>`
  }
  // Example rows are view inputs only. No ids, drafts or entries in the real book.
- let preview=null,step=0,previewSource;
+ let preview=null,step=0,previewSource,previewGames;
  function exampleGames(){
+   if(previewGames)return previewGames;
    const day=shift(clock(),-1440).slice(0,10);
    const results=[1200,-800,3100,-2100,2600,1400,-1300,3200,2300,-1700,3500,1800];
-   return results.map((net,i)=>{
+   return previewGames=results.map((net,i)=>{
      const stake=i%3===1?2300:6600,{buy,mins,fee:entry}=rules[stake];
      const n=i===9?1:0,rb=buy*n,fee=entry*(1+n);
      const start=shift(day+(i%2?'T20:00':'T17:00'),-1440*Math.floor((results.length-1-i)/2));
-     const e={kind:'cash',start,end:shift(start,mins),stake,buy,mins,fee,n,rb,net,cash:buy+rb+fee+net,grade:['B','A','B','C'][i%4]};
-     if(i===3||i===10)e.hands=[{hero:'As Ah',villain:'Ks Kh',board:'',pot:60000,cost:30000,got:i===3?0:60000,eq:.826}];
+     const cash=buy+rb+fee+net;
+     const chips=Math.round((cash+(buy+entry)/100)*rules[stake].chips/buy/100)*100;
+     const e={exampleIndex:i,kind:'cash',start,end:shift(start,mins),stake,buy,mins,entry,misc:0,fee,n,rb,net,cash,chips,
+       rebuys:n?[{buy,fee:entry}]:[],grade:['B','A','B','C'][i%4]};
+     // Exact equities for the dealt cards. Avoid running a simulation during onboarding.
+     if(i===3)e.hands=[{hero:'Ac Kc',villain:'Qh Qd',board:'7c Qs 2c',street:'翻牌',pot:60000,cost:30000,got:0,eq:253/990}];
+     if(i===10)e.hands=[{hero:'As Ah',villain:'Ks Kh',board:'',street:'翻前',pot:60000,cost:30000,got:60000,eq:(1410336+9308/2)/1712304}];
      return e
    })
  }
@@ -121,10 +127,17 @@ const LPL = (() => {
  }
  function tour(action){
    if(page!=='home'||storageIssue||db.events.length)return;
+   if(action.startsWith('entry-')){
+     if(!preview||!$('tourBody')||previewSource!==loadedBook)return;
+     const e=previewGames?.[Number(action.slice(6))];
+     if(e)sheet(nameOf(e),`<small class="accent">${label('虚构示例 · 仅供预览','虛構範例 · 僅供預覽','Fictional example · read only')}</small>
+       ${sessionHeader(e,true)}${handSummary(e)}${handRows(e)}`);
+     return
+   }
    if(action==='finish'){
      // Only create a fresh blank book. The regular stale-write check protects other tabs.
      if(!loadedBook)persist();
-     preview=null;step=0
+     preview=null;step=0;previewGames=null
    }else if(['home','list','hand'].includes(action)){
      preview=action;step=0;previewSource=loadedBook
    }else if(preview==='hand'){
@@ -135,20 +148,28 @@ const LPL = (() => {
    }
    render();root.scrollTop=0
  }
+ function transcriptionGuide(){
+   if(!HandText.online())return '';
+   return `<div class="tourText">
+     <b>${label('手牌转写','手牌轉寫','Hand transcription')}</b>
+     <span>${T('手牌')} → ${label('记一手','記一手','Record hand')} → ${T('文字对话')}</span>
+     <p>${HandText.dictationTip()}</p><small>${HandText.retentionNote()}</small>
+   </div>`
+ }
  function guide(){
    const a=exampleGames();
    const tips={
      home:label('离桌后点下方「＋」→「结算一场」，填入实领，就能看到净利和时薪。','離桌後點下方「＋」→「結算一場」，填入實領，就能看到淨利和時薪。','After playing, tap + and settle a session. Enter your payout to see profit and hourly rate.'),
-     list:label('明细按牌日汇总。记过跑马的场次，还能对照实际净利和 EV 净利。','明細按牌日彙總。記過跑馬的場次，還能對照實際淨利和 EV 淨利。','Results are grouped by poker day. Sessions with all-ins show both actual and EV profit.'),
-     hand:label('试试左右键逐步回放。点下方「手牌」→「记一手」，用图形或文字记录。','試試左右鍵逐步回放。點下方「手牌」→「記一手」，用圖形或文字記錄。','Step through a hand using the arrows. In Hands, record your own by tapping seats or describing the action.')
+     list:label('点开任一场看结算明细。有跑马的场次，还能展开底池明细，查看 EV 调整。','點開任一場看結算明細。有跑馬的場次，還能展開底池明細，查看 EV 調整。','Tap any session for the payout breakdown. For all-ins, expand the pot details to see the EV adjustment.'),
+     hand:label('用左右键逐步回放。点下方「手牌」→「记一手」，可用图形或文字记录。','用左右鍵逐步回放。點下方「手牌」→「記一手」，可用圖形或文字記錄。','Step through the hand using the arrows. In Hands, record your own by tapping seats or describing the action.')
    };
    let body;
    if(preview==='home'){
      body=`<div class="dashboard">${headline(a,stats(a),TS.evSummary(a),'cash')}
        <section class="trends"><h2>${T('盈利走势')}</h2><div id="plotArea" data-example></div></section></div>`
    }else if(preview==='list'){
-     const by=daysInOrder(a.reverse());
-     for(const e of a)by.get(dayOf(e)).push(e);
+     const newest=a.slice().reverse(),by=daysInOrder(newest);
+     for(const e of newest)by.get(dayOf(e)).push(e);
      body=[...by].map(pair=>dayMarkup(pair,true,'all')).join('')
    }else body=exampleReplay();
    return `<section class="tourIntro">
@@ -156,21 +177,23 @@ const LPL = (() => {
       <small>${label('虚构示例，不会存入账本','虛構範例，不會存入帳本','Fictional data · never saved')}</small></div>
       ${btn(label('开始记账','開始記帳','Start logging'),'tour:finish','primary')}</div>
       ${seg('tour',preview,[['home',T('总览')],['list',T('明细')],['hand',T('手牌回放')]])}
-      <p>${tips[preview]}</p>${preview==='home'?guideHelp():''}
+      <p>${tips[preview]}</p>${preview==='home'?transcriptionGuide()+guideHelp():''}
     </section><div id="tourBody">${body}</div>
+    ${preview==='hand'&&HandText.online()?`<section class="tourNote">${transcriptionGuide()}</section>`:''}
     <div class="tourFooter">${status()}${btn(label('导入备份','匯入備份','Import backup'),'import','sub accent')}</div>`
  }
  function first(){
    const install=!installed&&!tryWeb;
-   if(previewSource!==loadedBook){preview=null;step=0}
+   const links=install&&!apple?mobileLinks():'';
+   if(previewSource!==loadedBook){preview=null;step=0;previewGames=null}
    const empty=!db.players.length&&!db.draft&&!db.setup&&!db.pokerHands?.length&&!db.pokerDraft;
    if(empty&&!(install&&apple)&&(preview||!loadedBook)){
      preview=preview||'home';previewSource=loadedBook;
-     return guide()+(!installed&&!apple?mobileLinks():'')
+     return links+guide()
    }
    const title=install&&apple?label('添加到主屏幕','加入主畫面','Add to Home Screen'):T('记下第一场牌局');
    const intro=label('账本只存在这台设备上。记完后，请从右上角设置导出备份。','帳本只存在這台裝置上。記完後，請從右上角設定匯出備份。','Saved on this device. Export backups from Settings at the top right.');
-   return `<section class="welcome">
+   return links+`<section class="welcome">
      <div class="introMark"><img src="./icon-180.png" width="54" height="54" alt=""><div><b>Live Poker Ledger</b>${status()}</div></div>
      <h1>${title}</h1>
      ${install&&apple ? instructions()+`<p class="iosTip">${label('从主屏幕图标联网打开一次。看到「可离线使用」后再开始记账。Safari 试用的记录不会自动转移。','從主畫面圖示連網開啟一次。看到「可離線使用」後再開始記帳。Safari 試用的記錄不會自動轉移。','Open the Home Screen icon online once. Wait for “Offline ready” before logging. Safari trial data does not automatically transfer.')}</p>`+
@@ -179,8 +202,7 @@ const LPL = (() => {
        ${btn(label('导入备份','匯入備份','Import backup'),'import','outline')}
        ${empty?btn(label('查看虚构示例','查看虛構範例','View examples'),'tour:home','sub accent'):''}
        <small>${intro}</small>${guideHelp()}`}
-   </section>
-   ${install&&!apple?mobileLinks():''}`
+   </section>`
  }
  function mobileLinks(){
    return `<section class="mobileLinks"><div><b>${label('手机安装','手機安裝','Get the app')}</b>

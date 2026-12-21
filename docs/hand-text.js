@@ -5,9 +5,21 @@ const HandText=(()=>{
  const L=(cn,tw,en)=>I18n.en?en:I18n.current==='zh-Hant'?tw:cn;
  // The optional parser receives one hand only. No provider-specific data enters the app.
  const endpoint=()=>document.querySelector('meta[name="hand-endpoint"]')?.content;
+ const modelName=()=>endpoint()&&document.querySelector('meta[name="hand-model"]')?.content;
  function chatTitle(){
-   const model=endpoint()&&document.querySelector('meta[name="hand-model"]')?.content;
+   const model=modelName();
    return T('文字对话')+(model?' · '+model:'')
+ }
+ function dictationTip(){
+   return L('想省事，建议用手机键盘的语音输入，也可以直接打字。说个大概就好，我来整理行动线，缺的再问你。',
+     '想省事，建議用手機鍵盤的語音輸入，也可以直接打字。說個大概就好，我來整理行動線，缺的再問你。',
+     'For a quick start, try dictation on your phone’s keyboard or type directly. Tell me what you remember. I’ll put the actions in order and ask about missing details.')
+ }
+ function retentionNote(){
+   const model=esc(modelName()||L('模型','模型','the model'));
+   return L(`测试期间，服务器会保留已发送的手牌对话、桌况和模型回复，用于调整 ${model} 的系统提示词，改善手牌转写与追问。请用代称。`,
+     `測試期間，伺服器會保留已傳送的手牌對話、桌況與模型回覆，用來調整 ${model} 的系統提示詞，改善手牌轉寫與追問。請用代稱。`,
+     `During testing, the server keeps submitted messages, table context and model replies to refine the system prompt for ${model} and improve hand transcription and follow-ups. Use aliases.`)
  }
  let seq=0,job,ctx,watcher;
  const bad=()=>L('请补充位置和行动，例如 LJ open 2.5BB，HJ call。','請補充位置和行動，例如 LJ open 2.5BB，HJ call。','Add positions and actions, e.g. LJ open 2.5BB, HJ call.');
@@ -458,7 +470,7 @@ const HandText=(()=>{
      [L('牌面','牌面','Cards'),L('底牌、公共牌，花色记不清也可以','底牌、公共牌，花色記不清也可以','Hole cards, board, suits if known')],
      [L('行动','行動','Action'),L('每街谁做了什么，大小可用码、BB 或几成池','每街誰做了什麼，大小可用碼、BB 或幾成池','Who did what on each street, in chips, BB or pot fractions')]
    ];
-   return `<strong>${L('想到哪说到哪，缺的我再问。','想到哪說到哪，缺的我再問。','Start anywhere. I’ll ask what’s missing.')}</strong>
+   return `<strong>${dictationTip()}</strong>
      <ul class="htHints">${rows.map(([title,tip])=>`<li><b>${title}</b><span>${tip}</span></li>`).join('')}</ul>`
  }
  function quickAnswers(q,i){
@@ -495,7 +507,7 @@ const HandText=(()=>{
     <div id="htHistory"></div><div id="htResult"></div>
     <div id="htIntro">${endpoint()?hints():`<small>${L('用位置和行动简写就能记。没参与的座位可以跳过。','用位置和行動簡寫就能記。沒參與的座位可以跳過。','Use positions and actions. Skip uninvolved seats.')}</small>
     ${btn(esc(example()),'ht:example','htSample')}`}</div>
-    ${endpoint()?`<small>${L('测试期间，服务器会保留本手对话、桌况和模型回复，用于改进手牌转写和追问。请用代称。','測試期間，伺服器會保留本手對話、桌況與模型回覆，用來改善手牌轉寫與追問。請用代稱。','During testing, the server keeps this conversation, table context and model replies to improve hand transcription and follow-up questions. Use aliases.')}</small>
+    ${endpoint()?`<small>${retentionNote()}</small>
     <small class="accent">${L('整理通常需要几十秒。显示「已接收」后就能切到后台。','整理通常需要幾十秒。顯示「已接收」後就能切到背景。','Usually takes tens of seconds. Switch apps once you see “Received”.')}</small>`:''}
     <div class="htCompose"><textarea rows="3" id="htInput" maxlength="6000" placeholder="${L('描述这手牌或补充细节…','描述這手牌或補充細節…','Describe a hand or add details…')}"></textarea>
     ${btn(L('发送','傳送','Send'),'ht:send','primary','id="htSend"')}</div>
@@ -915,5 +927,5 @@ const HandText=(()=>{
      }
    }
  }
- return {open,leave,handle,pending,resumeButton,forget,watchLater,chatTitle,online:()=>!!endpoint()}
+ return {open,leave,handle,pending,resumeButton,forget,watchLater,chatTitle,dictationTip,retentionNote,online:()=>!!endpoint()}
 })();

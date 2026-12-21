@@ -366,9 +366,9 @@ function evHandChips(hands){
  const more=hands.length>limit?'<span class="evMore" aria-hidden="true">…</span>':'';
  return `<div class="evRow"><span class="evCount">${T('跑马')} ×${hands.length}</span>${shown}${more}</div>`
 }
-// A read-only example has no ledger id. Never emit a link to the real book for it.
+// Preview links use the position in the sample list, never a ledger id.
 function entryLink(e,body,cls,suffix=''){
- return e.id?btn(body,'entry:'+e.id+suffix,cls):`<div class="${cls}">${body}</div>`
+ return btn(body,e.id?'entry:'+e.id+suffix:'tour:entry-'+e.exampleIndex,cls)
 }
 function ledgerEntry(e){
  const game=TS.isGame(e);
@@ -2567,7 +2567,7 @@ function confirmCash(e){
  });
  modal.close();render();toast(T('已确认实领 {0} 元',fmt(cash)))
 }
-function settlementCheck(e){
+function settlementCheck(e,readOnly=false){
  const check=TS.payoutDetail(e);
  if(!check)return '';
  const {face,estimate,gap,difference}=check;
@@ -2583,7 +2583,7 @@ function settlementCheck(e){
     ${difference===null?'':stat(T('实领 − 预估'),signed(difference))}
    </div>
    <p>${T('本场净利')}　${fmt(e.cash)} − ${fmt(e.buy+e.rb)} − ${fmt(TS.adminFee(e))}${TS.miscFee(e)?' − '+fmt(TS.miscFee(e)):''} = ${signed(e.net)}</p>
-   ${e.chips>0&&difference!=null?`<div class="spread exceptionRow"><small>${T('特例只从估算统计中排除，盈亏照常计入。')}</small>${btn(T(e.payoutException?'恢复常规':'标为特例'),'outlier:'+e.id,'smallbtn')}</div>`:''}
+   ${!readOnly&&e.chips>0&&difference!=null?`<div class="spread exceptionRow"><small>${T('特例只从估算统计中排除，盈亏照常计入。')}</small>${btn(T(e.payoutException?'恢复常规':'标为特例'),'outlier:'+e.id,'smallbtn')}</div>`:''}
  </details>`
 }
 const H=Holdem;
@@ -3263,12 +3263,12 @@ function openSessionSeat(evId,seatIdx){
  }
  document.activeElement?.blur()
 }
-function sessionHeader(e){
+function sessionHeader(e,readOnly=false){
  const o=TS.orbits(e.log||[]),end=shift(e.start,e.mins),misc=TS.miscFee(e);
  const day=end.slice(0,10)===e.start.slice(0,10)?'':T('次日')+' ';
  const times=`${e.start.slice(11)} – ${day}${end.slice(11)}`;
  return `<div class="sessionHead">
-  <div class="sessionTime"><span>${esc(e.start.slice(0,10).replaceAll('-','/'))}</span><b>${esc(times)}</b>${TS.canRun(e)?btn(durationText(e.mins,e.stake,true),'duration:'+e.id,'pill durationKey',`title="${T('修改时长')}"`):`<span>${dur(e.mins)}</span>`}</div>
+  <div class="sessionTime"><span>${esc(e.start.slice(0,10).replaceAll('-','/'))}</span><b>${esc(times)}</b>${!readOnly&&TS.canRun(e)?btn(durationText(e.mins,e.stake,true),'duration:'+e.id,'pill durationKey',`title="${T('修改时长')}"`):`<span>${dur(e.mins)}</span>`}</div>
   <div class="sessionHero">
    <small>${T(e.cashEstimated?'预估净利':'本场净利')} · NT$</small>
    <div class="big">${amt(e.net)}</div>
@@ -3285,8 +3285,8 @@ function sessionHeader(e){
    ${e.kind==='cash'?`<span>${T('估计手数')} <b>${fmt(TS.estimatedHands(e))}</b> · ${TS.handRate(e)} ${T('手/时')}</span>`:''}
   </div>
   ${o.laps.length?`<small>${T('BB 已计')} ${+o.hands.toFixed(1)} ${T('手 ·')} ${o.full} ${T('整圈')}${o.hph&&o.mins>=3?' · '+o.hph.toFixed(1)+' '+T('手/时'):''} ${T('· 覆盖')} ${Math.round(o.mins)} ${T('分钟')}</small>`:''}
-  ${gradePicker(e,'detail')}
-  ${settlementCheck(e)}
+  ${readOnly?`<div class="spread"><strong>${T('本场发挥')}</strong>${gradeBadge(gradeOf(e))}</div>`:gradePicker(e,'detail')}
+  ${settlementCheck(e,readOnly)}
  </div>`
 }
 function detail(e,notice=''){
