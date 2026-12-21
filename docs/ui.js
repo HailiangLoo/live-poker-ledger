@@ -451,7 +451,7 @@ function evBreakdown({delta,used,unpriced,sessions},{net,mins}){
  return `<details class="evHelp"><summary class="fold">
    <span>All-in EV <strong class="orange">${signed(ev)}</strong></span>
    <span>${T('EV 时薪')} <strong class="evHourly">${mins?evMoney((net+delta)*60/mins):'—'}</strong></span>
-   <span>EV Diff <strong>${signed(net-ev)}</strong></span></summary>
+   <span>EV Diff <strong class="${color(net-ev)}">${signed(net-ev)}</strong></span></summary>
    <div class="spread evContext"><small>${handCount(used)} · ${T('净利 − EV')}</small><b>${vsEV(ev-net)}</b></div>
    <div class="spread evSum"><small>${T('逐手调整 · NT$')}</small><b class="orange">${evMoney(delta)}</b></div>
    <div class="evList">${items}</div>

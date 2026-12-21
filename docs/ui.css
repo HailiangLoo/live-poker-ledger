@@ -557,9 +557,9 @@ html:lang(en) #odds .odPlo .odName{font-size:clamp(10px,3cqw,13px)}
 .fold b{margin-left:auto;text-align:right;font-weight:600}
 .fold::after,.evItem::after{content:"";width:6px;height:6px;flex:none;border:solid var(--dim);border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin:-3px 3px 0 2px}
 details[open]>.fold::after{transform:rotate(225deg);margin-top:3px}
-.evHelp{margin:0;border-radius:10px;background:var(--ev-tint);border:1px solid var(--ev-border);padding:0 9px}
-.evHelp .fold{font-size:13px;min-height:38px;flex-wrap:wrap;gap:4px 8px;color:var(--orange)}
-.evHelp[open] .fold{border-bottom:1px solid var(--ev-border)}
+.evHelp{margin:0;border-radius:10px;background:#ffb46808;border:1px solid #ffad5624;padding:0 9px}
+.evHelp .fold{font-size:13px;min-height:38px;flex-wrap:wrap;gap:4px 8px;color:var(--light-ink,#c1cdd8)}
+.evHelp[open] .fold{border-bottom:1px solid #ffad5624}
 .evSum{font-size:14px;margin:9px 0 3px}
 .evList{max-height:280px;overflow:auto;margin-bottom:9px}
 .evItem{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:8px;align-items:center;background:transparent;text-align:left;font-size:13px;width:100%;border-radius:0;padding:8px 0}
@@ -824,7 +824,8 @@ html:lang(en) .metrics .stat small,html:lang(en) .entryTime{white-space:normal}
 .evHelp .fold span:nth-child(2){text-align:center}
 .evHelp .fold span:last-child{text-align:right}
 .evHelp .fold strong{font-size:15px;font-weight:650;overflow-wrap:anywhere}
-.evContext b,.evByPot>.spread b,.evGrid td:not(.dim),.evByPot details summary{color:var(--orange)}
+.evHourly{color:var(--light-gold-ink,#ffd18a)}
+.evByPot>.spread b,.evGrid td:not(.dim),.evByPot details summary{color:var(--orange)}
 .evContext{margin-top:8px;font-size:13px}
 .paceRow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .paceRow label{font-size:13px}
