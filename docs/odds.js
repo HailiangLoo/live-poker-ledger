@@ -71,15 +71,16 @@ const Holdem=(P=>{
    let x=0x239dab51;
    return ()=>{x^=x<<13;x^=x>>>17;x^=x<<5;return (x>>>0)/4294967296}
  }
+ const maxSeats=holeCount=>Math.min(10,Math.floor((52-5)/holeCount));
  async function calculate(rows,community,iterations=10000,progress=()=>{},rand=Math.random,sideSeats=[],holeCount=2){
    const omaha=holeCount===4||holeCount===5;
-   if(!omaha&&holeCount!==2||rows.length*holeCount+5>52)throw Error('请检查牌面');
+   if(!omaha&&holeCount!==2||omaha&&rows.some(r=>r.range)||rows.length>maxSeats(holeCount))throw Error('请检查牌面');
    if(rows.length<2||rows.length>10)throw Error('请保留 2 至 10 位玩家');
    const board=community.filter(n=>n!=null);
    if(![0,3,4,5].includes(board.length))throw Error('请补齐翻牌，或清空公共牌算翻前');
    const hands=rows.map(h=>h.range?[]:h.cards.filter(n=>n!=null));
    const known=hands.flat().concat(board),blocked=new Set(known);
-   if(known.some(n=>!Number.isInteger(n)||n<0||n>51)||hands.some(h=>omaha?h.length!==holeCount:h.length>2))throw Error('请检查牌面');
+   if(known.some(n=>!Number.isInteger(n)||n<0||n>51)||hands.some(h=>h.length>holeCount))throw Error('请检查牌面');
    if(known.length!==blocked.size)throw Error('有重复牌，请核对花色');
    const ranges=[];
    rows.forEach((r,i)=>{
@@ -91,7 +92,7 @@ const Holdem=(P=>{
    });
    ranges.sort((a,b)=>a.choices.length-b.choices.length);
    // Short decks with few possible runouts can also be enumerated before the flop.
-   const fixed=omaha?board.length>0||52-blocked.size<=15:hands.every(h=>h.length===2);
+   const fixed=hands.every(h=>h.length===holeCount)&&(!omaha||board.length>0||52-blocked.size<=15);
    if(!omaha&&fixed&&rows.length===2){
      const a=await P.equity(describe(hands[0]),describe(hands[1]),describe(board),progress);
      return {exact:true,count:a.count,results:[a.wins,a.count-a.wins-a.ties].map(w=>({
@@ -157,7 +158,7 @@ const Holdem=(P=>{
          used[card]=attempt;return card
        }
        for(let i=0;i<rows.length;i++)if(!rows[i].range)
-         for(let k=hands[i].length;k<2;k++)values[i][k]=draw();
+         for(let k=hands[i].length;k<holeCount;k++)values[i][k]=draw();
        for(let k=board.length;k<5;k++)shared[k]=draw();
        evaluate()
      }
@@ -188,14 +189,17 @@ const Holdem=(P=>{
    }
    return {...main,pots}
  }
- return {cells,notation,describe,size,rangeParts,preset,calculate,calculatePots}
+ return {cells,notation,describe,size,rangeParts,preset,maxSeats,calculate,calculatePots}
 })(typeof module!=='undefined'?require('./core.js'):TS);
 if(typeof module!=='undefined')module.exports=Holdem;
 
 const Odds=typeof document==='undefined'?null:(()=>{
  const el=document.getElementById('odds'),H=Holdem;
  const get=id=>el.querySelector('#'+id);
- const ranks='23456789TJQKA',blank=()=>({cards:[null,null]});
+ const variants=new Map([[2,'NLH'],[4,'PLO4'],[5,'PLO5']]);
+ let holeCount=2;
+ const spots=new Map();
+ const ranks='23456789TJQKA',blank=()=>({cards:Array(holeCount).fill(null)});
  const pct=x=>(100*x).toFixed(2)+'%';
  const button=(text,key,cls='',attr='')=>`<button type="button" class="${cls}" data-od="${key}" ${attr}>${text}</button>`;
  const suitClass=c=>['spades','hearts','diamonds','clubs'][c&3];
@@ -229,16 +233,29 @@ const Odds=typeof document==='undefined'?null:(()=>{
  function configure(s,onSave){
    iterations=s?.iterations||10000;display=s?.display||'eq';save=onSave
  }
- function open(inputs,onUse){
+ function resetSpot(){
+   board=Array(5).fill(null);rows=[blank(),blank()];player=slot=0
+ }
+ // Each game has its own temporary cards. Nothing here is saved to the ledger.
+ function switchGame(next){
+   spots.set(holeCount,{board,rows,player,slot});
+   holeCount=next;
+   if(spots.has(next))({board,rows,player,slot}=spots.get(next));
+   else resetSpot();
+   el.scrollTop=0
+ }
+ function open(inputs,onUse,count=2){
+   spots.clear();
+   holeCount=inputs?count:2;
    const parse=(s,n)=>{
      const a=TS.cards(s);
      if(a.length>n)throw Error(T('请核对手牌和公共牌张数'));
      return a.concat(Array(n-a.length).fill(null))
    };
    if(inputs){
-     rows=inputs.slice(0,-1).map((s,index)=>({cards:parse(s,2),origin:index}));board=parse(inputs.at(-1),5);
+     rows=inputs.slice(0,-1).map((s,index)=>({cards:parse(s,holeCount),origin:index}));board=parse(inputs.at(-1),5);
      if(new Set(occupied()).size!==occupied().length)throw Error(T('发现重复牌，请先核对花色'))
-   }else{board=Array(5).fill(null);rows=[blank(),blank()]}
+   }else resetSpot();
    apply=onUse;settings=false;result=null;statusText='';
    player=rows.findIndex(r=>!r.range&&r.cards.includes(null));slot=Math.max(0,selected().indexOf(null));
    draw();el.showModal();el.scrollTop=0;document.activeElement?.blur();schedule()
@@ -246,7 +263,7 @@ const Odds=typeof document==='undefined'?null:(()=>{
  el.addEventListener('close',()=>{
    if(el.open)return;
    revision++;clearTimeout(timer);
-   board=rows=result=apply=null;
+   spots.clear();board=rows=result=apply=null;
    el.replaceChildren();
    save?.({iterations,display})
  });
@@ -268,7 +285,8 @@ const Odds=typeof document==='undefined'?null:(()=>{
      `title="${label}" aria-label="${title(i)} ${T('范围')} ${label} · ${pct} · ${caption}"`)
  }
  function hand(r,i){
-   const hint=r.range?(H.size(r.range)/13.26).toFixed(1)+'%':r.cards.every(c=>c==null)?T('随机'):r.cards.includes(null)?T('另 1 张随机'):T('手牌');
+   const n=r.cards.filter(c=>c!=null).length;
+   const hint=r.range?(H.size(r.range)/13.26).toFixed(1)+'%':!n?T('随机'):n===holeCount?T('手牌'):holeCount===2?T('另 1 张随机'):n+'/'+holeCount;
    return `<div class="odHand ${player===i?'picked':''}" data-seat="${i}">
      ${button(`${title(i)}<small>${hint}</small>`,'focus:'+i,'odName')}
      <div class="odSlots">${r.range?rangeSummary(r.range,i):slots(r.cards,i)}</div>
@@ -293,19 +311,22 @@ const Odds=typeof document==='undefined'?null:(()=>{
 
  function draw(){
    const y=el.scrollTop,range=!!rows[player]?.range;
-   el.innerHTML=`<div class="spread odHeader"><h2 id="oddsTitle">${T('算牌')} <small>${T('德州扑克')}</small></h2>
+   const plo=holeCount>2,limit=rows.length>=H.maxSeats(holeCount)?'disabled':'';
+   const games=apply?`<small>${variants.get(holeCount)}</small>`:
+     `<div class="seg odGames" role="group" aria-label="${T('玩法')}">${[...variants].map(([n,label])=>button(label,'game:'+n,n===holeCount?'on':'',`aria-pressed="${n===holeCount}"`)).join('')}</div>`;
+   el.innerHTML=`<div class="spread odHeader"><h2 id="oddsTitle">${T('算牌')}</h2>${games}
    <div class="row">${button(T('重置'),'reset','sub')}${button(T('设置'),'options','sub '+(settings?'accent':''))}${button(T('关闭'),'close','sub')}</div></div>
    ${settings?`<div class="odSettings">
     <div class="spread"><small>${T('主要显示')}</small><div>${[['eq',T('权益')],['win',T('独赢')],['tie',T('平分')]].map(([k,v])=>button(v,'mode:'+k,display===k?'on':'')).join('')}</div></div>
     <div class="spread"><small>${T('模拟次数')}</small><div>${[1000,10000,50000].map(n=>button(n/1000+'K','samples:'+n,n===iterations?'on':'')).join('')}</div></div>
-    <small>${T('权益按平分人数折算。留空的底牌随机发，底牌全知时枚举剩余公共牌。试算不写入账本。')}</small></div>`:''}
+    <small>${T(plo?'空白底牌随机发。底牌齐全时，翻牌后精确枚举，翻前通常用模拟估算。试算不写入账本。':'权益按平分人数折算。留空的底牌随机发，底牌全知时枚举剩余公共牌。试算不写入账本。')}</small></div>`:''}
    <div class="spread odBoard"><small>${T('公共牌')}</small><div class="odSlots">${slots(board,-1)}</div>${button(T('清空'),'empty:-1','sub')}</div>
-   <div class="odRows">${rows.map(hand).join('')}</div>
-   <div class="odAdd">${button(T('＋ 手牌'),'add','',rows.length>=10?'disabled':'')}${button(T('＋ 范围'),'addRange','',rows.length>=10?'disabled':'')}</div>
+   <div class="odRows${plo?' odPlo':''}" style="--holes:${holeCount}">${rows.map(hand).join('')}</div>
+   <div class="odAdd">${button(T(plo?'＋ 添加对手':'＋ 手牌'),'add','',limit)}${plo?'':button(T('＋ 范围'),'addRange','',limit)}</div>
    <div class="spread odStatus"><small id="odStatus" role="status"></small>${button(T('重算'),'run','sub')}</div>
    ${apply?`<div class="odUse">${button(canUse()?T('带回这手牌 · 继续填底池'):T('请补齐各家明牌及当前公共牌'),'apply','primary full',canUse()?'':'disabled')}</div>`:''}
    <div class="spread odPicker"><b>${title(player)}</b>
-   ${player>=0?`<div>${button(T('手牌'),'exact',range?'':'on')}${button(T('范围'),'range',range?'on':'')}</div>`:`<small>${T('翻牌 3 张 · 转牌 · 河牌')}</small>`}
+   ${player<0?`<small>${T('翻牌 3 张 · 转牌 · 河牌')}</small>`:plo?`<small>${T('2 张底牌＋3 张公共牌')}</small>`:`<div>${button(T('手牌'),'exact',range?'':'on')}${button(T('范围'),'range',range?'on':'')}</div>`}
    ${button(range?T('清空范围'):T('清除本张'),'clear','sub')}</div>
    ${range?matrix():keyboard()}`;
    el.scrollTop=y;paint()
@@ -322,14 +343,14 @@ const Odds=typeof document==='undefined'?null:(()=>{
    const id=++revision;
    clearTimeout(timer);result=null;
    const ready=occupied().length||rows.some(r=>r.range?.length);
-   statusText=rows.length<2?T('请再添加一手牌或范围'):!ready?T('点下方选牌，空白底牌按随机计算'):T('计算中…');paint();
+   statusText=rows.length<2?T(holeCount===2?'请再添加一手牌或范围':'请再添加一位对手'):!ready?T('点下方选牌，空白底牌按随机计算'):T('计算中…');paint();
    if(rows.length<2||!ready)return;
    timer=setTimeout(async()=>{
      try{
        const data=await H.calculate(rows,board,iterations,p=>{
          if(id!==revision||!el.open)throw Error(T('已取消'));
          get('odStatus').textContent=`${T('计算中')} `+Math.round(100*p)+'%'
-       });
+       },Math.random,[],holeCount);
        if(id===revision){result=data;paint()}
      }catch(e){if(id===revision){statusText=T(e.message);paint()}}
    },150)
@@ -352,11 +373,15 @@ const Odds=typeof document==='undefined'?null:(()=>{
      case 'mode':display=key;changed=false;break;
      case 'samples':iterations=i;break;
      case 'run':break;
-     case 'reset':board.fill(null);rows=[blank(),blank()];player=slot=0;settings=false;break;
+     case 'game':
+       if(apply||!variants.has(i)||holeCount===i)return;
+       switchGame(i);break;
+     case 'reset':resetSpot();settings=false;break;
      case 'slot':player=i;slot=Number(k);changed=false;break;
      case 'focus':player=i;slot=Math.max(0,selected().indexOf(null));changed=false;break;
      case 'remove':rows.splice(i,1);player=Math.min(rows.length-1,i-1);slot=0;break;
      case 'add':case 'addRange':
+       if(rows.length>=H.maxSeats(holeCount)||cmd==='addRange'&&holeCount!==2)return;
        player=rows.length;slot=0;rows.push(blank());
        if(cmd==='addRange')rows[player].range=[];break;
      case 'empty':
@@ -366,7 +391,7 @@ const Odds=typeof document==='undefined'?null:(()=>{
      case 'clear':if(rows[player]?.range)rows[player].range=[];else selected()[slot]=null;break;
      case 'card':if(occupied().includes(i))return;selected()[slot]=i;advance();break;
      case 'exact':if(!rows[player].range)return;rows[player]={...blank(),origin:rows[player].origin};slot=0;break;
-     case 'range':if(rows[player].range)return;rows[player]={...blank(),range:[],origin:rows[player].origin};break;
+     case 'range':if(holeCount!==2||rows[player].range)return;rows[player]={...blank(),range:[],origin:rows[player].origin};break;
      case 'full':rows[player].range=H.preset(100);break;
      case 'cell':{
        const a=rows[player].range;

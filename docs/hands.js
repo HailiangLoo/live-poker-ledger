@@ -893,6 +893,14 @@ const HandBook=(()=>{
    frames.push({st:frames.at(-1).st,n:frames.at(-1).n,end:true});
    return frames
  }
+ // Preview a supplied hand without taking over an active editor or replay.
+ function previewFrame(h,index){
+   const frames=buildFrames(h).filter(f=>f.end||!f.n||!h.lines[f.st][f.n-1].auto);
+   const f=frames[index]||frames[0],a=!f.end&&h.lines[f.st][f.n-1];
+   const snap=frameSnap(h,f);
+   const caption=f.end?T('回放结束'):a?`${position(h,a.seat)} · ${a.move}${a.amount!=null?' '+fmt(a.amount):''}`:streets[f.st];
+   return {table:tableView(snap,false,{st:f.st,seat:a?.seat,end:!!f.end}),caption,count:frames.length}
+ }
  function initReplay(h,atEnd=false){
    stop();
    const frames=buildFrames(h);
@@ -2323,6 +2331,6 @@ const HandBook=(()=>{
  function entry(cls,history=false){
    return btn(T(db.pokerDraft?(history?'继续草稿':'继续手牌草稿'):(history?'＋ 记一手':'＋ 记手牌')),'hb:start',cls)
  }
- return {entry,playerPage,linked,forSession,sessionRow,startForSession,pickPlayer,syncPlayer,maybeLoadMore,rememberScroll:t=>{listScroll=t},scrollTop:()=>listScroll,inputEvent,handle,back,validate,merge,incoming,counts,reset,showPlayers,setTab,isHistory:()=>history,
+ return {entry,previewFrame,playerPage,linked,forSession,sessionRow,startForSession,pickPlayer,syncPlayer,maybeLoadMore,rememberScroll:t=>{listScroll=t},scrollTop:()=>listScroll,inputEvent,handle,back,validate,merge,incoming,counts,reset,showPlayers,setTab,isHistory:()=>history,
    screen:()=>screen,view:()=>screen==='editor'?editor(hand):screen==='replay'?replayView(hand):screen==='review'?reviewDraft(hand):detailView(hand)}
 })();

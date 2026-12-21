@@ -40,7 +40,7 @@ const Usage=(()=>{
    more edit repeat discard delete save stakes stake skipLevel level levelEdit levelDone tool count recount resize seat act stack pool actorEdit person
    editProfile editSeatFromMove seatDone seatBTN vacate hero board seatCards hole next street chip move editMove moveDone removeMove undo top scroll
    pot potDone date timeDone tab forSession openFromModal openSession pickSession readSession setSession toRunout`);
- const oddsOps=operationSet('choose close apply options mode samples run reset slot focus remove add addRange empty clear card exact range full cell');
+ const oddsOps=operationSet('choose close apply options game mode samples run reset slot focus remove add addRange empty clear card exact range full cell');
  const inputs=operationSet('chips cash ploBuy startChips actualCash entry misc start end tableStart note hph pot cost got handnote personSearch personName tags traits nickname rivalSearch hbDate hbName hbStack hbPotValue poolQuery firstDay lastDay value when memo livefee plan lap seatedAt tGame');
  const nextToken=operationSet('nav.home nav.list nav.table nav.hands nav.players nav.stats summary.main summary.funds summary.sessions curve.net curve.hour curve.gross axis.idx axis.day range.all range.today range.week range.month range.7 range.30 range.custom');
  const selectors=Object.fromEntries(Object.entries(features).map(([k,[,s]])=>[k,/^[.#\[]/.test(s)?s:s.split(' ').map(a=>'[data-do="'+a+'"],[data-do^="'+a+':"]').join(',')]));

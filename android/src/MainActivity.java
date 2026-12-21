@@ -54,7 +54,19 @@ public class MainActivity extends Activity {
         settings.setAllowFileAccessFromFileURLs(false);
         settings.setAllowUniversalAccessFromFileURLs(false);
         view.setWebViewClient(new WebViewClient(){
-            @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r) {return true;}
+            @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r) {
+                // Never let a remote page load in the WebView that holds the ledger bridge.
+                String url=r.getUrl().toString();
+                if(r.isForMainFrame() && r.hasGesture() &&
+                   ("https://github.com/HailiangLoo/live-poker-ledger/blob/main/format/ledger.md".equals(url) ||
+                    "https://github.com/HailiangLoo/live-poker-ledger/issues".equals(url))) {
+                    try { startActivity(new Intent(Intent.ACTION_VIEW,r.getUrl())); }
+                    catch(android.content.ActivityNotFoundException ignored) {
+                        android.widget.Toast.makeText(MainActivity.this,url,android.widget.Toast.LENGTH_LONG).show();
+                    }
+                }
+                return true;
+            }
         });
         view.setWebChromeClient(new WebChromeClient());
         view.addJavascriptInterface(new Bridge(),"Ledger");

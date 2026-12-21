@@ -28,9 +28,20 @@ const LPL = (() => {
    view?.addEventListener('scroll',refit)
  }
  const locale = 'zh-Hant';
- const version='0.9.24';
+ const version='0.9.25';
  const label = (cn,tw,en) => I18n.current==='en' ? en : I18n.current==='zh-Hant' ? tw : cn;
- const url = 'https://github.com/HailiangLoo/live-poker-ledger/releases/latest';
+ const repo='https://github.com/HailiangLoo/live-poker-ledger';
+ const url=repo+'/releases/latest';
+ function guideHelp(){
+   const link=(path,title)=>`<a href="${repo}${path}" ${window.Ledger?'':'target="_blank"'} rel="noopener noreferrer">${title}</a>`;
+   const format=link('/blob/main/format/ledger.md',label('GitHub 格式','GitHub 格式','GitHub format'));
+   const contact=link('/issues',label('联系开发者','聯絡開發者','Contact the developer'));
+   return `<div class="tourHelp"><div>${label(
+     `从其他 App 导出记录后，请 AI 助理按${format}转档再导入。`,
+     `從其他 App 匯出紀錄後，請 AI 助理依${format}轉檔再匯入。`,
+     `Export your old records and ask an AI assistant to convert them to the ${format} before importing.`
+   )}</div><div>${label(`有问题可${contact}，公开留言请勿附账本。`,`有問題可${contact}，公開留言請勿附帳本。`,`Questions? ${contact}. Issues are public. Keep backups private.`)}</div></div>`
+ }
  let state = window.Ledger?'native':'loading', tryWeb = false;
  function status() {
    return `<span class="localStatus ${state}">${({
@@ -75,8 +86,88 @@ const LPL = (() => {
    <li>${label('向下滑，选「添加到主屏幕」','向下滑，選「加入主畫面」','Scroll to “Add to Home Screen”.')}</li>
    <li>${label('如有「作为网页 App 打开」，保持开启。点「添加」。','若有「打開為網頁 App」，保持開啟，再點「加入」。','Leave “Open as Web App” on if shown, then tap “Add”.')}</li></ol>`
  }
+ // Example rows are view inputs only. No ids, drafts or entries in the real book.
+ let preview=null,step=0,previewSource;
+ function exampleGames(){
+   const day=shift(clock(),-1440).slice(0,10);
+   const results=[1200,-800,3100,-2100,2600,1400,-1300,3200,2300,-1700,3500,1800];
+   return results.map((net,i)=>{
+     const stake=i%3===1?2300:6600,{buy,mins,fee:entry}=rules[stake];
+     const n=i===9?1:0,rb=buy*n,fee=entry*(1+n);
+     const start=shift(day+(i%2?'T20:00':'T17:00'),-1440*Math.floor((results.length-1-i)/2));
+     const e={kind:'cash',start,end:shift(start,mins),stake,buy,mins,fee,n,rb,net,cash:buy+rb+fee+net,grade:['B','A','B','C'][i%4]};
+     if(i===3||i===10)e.hands=[{hero:'As Ah',villain:'Ks Kh',board:'',pot:60000,cost:30000,got:i===3?0:60000,eq:.826}];
+     return e
+   })
+ }
+ function exampleReplay(){
+   const seats=Array.from({length:10},(_,i)=>({type:[1,4,8].includes(i)?'unknown':'out',cards:[],stack:null}));
+   seats[0]={type:'me',cards:TS.cards('As Qh'),stack:50000};
+   seats[2]={type:'reg',cards:TS.cards('Ks Kd'),stack:45000};
+   const lines=[
+     [[4,'Fold',null,true],[8,'Fold',null,true],[0,'Raise',1200],[1,'Fold'],[2,'Call',800]],
+     [[2,'Check'],[0,'Bet',1500],[2,'Call',1500]],
+     [[2,'Check'],[0,'Check']],
+     [[2,'Bet',3000],[0,'Call',3000]]
+   ].map(street=>street.map(([seat,move,amount=null,auto=false])=>({seat,move,amount,auto})));
+   const h={stake:2300,level:3,sb:200,bb:400,ante:400,button:0,seats,board:TS.cards('Qs 7d 2c Th 3s'),pots:[null,null,null,null],lines};
+   const {table,caption,count}=HandBook.previewFrame(h,step);
+   const end=step+1===count;
+   return `<div class="notebook tourReplay">${table}<div class="tourControls">
+     ${btn('‹','tour:prev','outline',`aria-label="${label('上一步','上一步','Previous')}" ${!step?'disabled':''}`)}
+     <div aria-live="polite"><b>${esc(caption)}</b><small>${step+1} / ${count}</small></div>
+     ${btn(end?'↻':'›','tour:'+(end?'reset':'next'),'outline',`aria-label="${end?T('重播'):label('下一步','下一步','Next')}"`)}
+   </div></div>`
+ }
+ function tour(action){
+   if(page!=='home'||storageIssue||db.events.length)return;
+   if(action==='finish'){
+     // Only create a fresh blank book. The regular stale-write check protects other tabs.
+     if(!loadedBook)persist();
+     preview=null;step=0
+   }else if(['home','list','hand'].includes(action)){
+     preview=action;step=0;previewSource=loadedBook
+   }else if(preview==='hand'){
+     step=action==='reset'?0:Math.max(0,step+(action==='next'?1:-1));
+     const panel=$('tourBody');
+     if(panel)panel.innerHTML=exampleReplay();
+     return
+   }
+   render();root.scrollTop=0
+ }
+ function guide(){
+   const a=exampleGames();
+   const tips={
+     home:label('离桌后点下方「＋」→「结算一场」，填入实领，就能看到净利和时薪。','離桌後點下方「＋」→「結算一場」，填入實領，就能看到淨利和時薪。','After playing, tap + and settle a session. Enter your payout to see profit and hourly rate.'),
+     list:label('明细按牌日汇总。记过跑马的场次，还能对照实际净利和 EV 净利。','明細按牌日彙總。記過跑馬的場次，還能對照實際淨利和 EV 淨利。','Results are grouped by poker day. Sessions with all-ins show both actual and EV profit.'),
+     hand:label('试试左右键逐步回放。点下方「手牌」→「记一手」，用图形或文字记录。','試試左右鍵逐步回放。點下方「手牌」→「記一手」，用圖形或文字記錄。','Step through a hand using the arrows. In Hands, record your own by tapping seats or describing the action.')
+   };
+   let body;
+   if(preview==='home'){
+     body=`<div class="dashboard">${headline(a,stats(a),TS.evSummary(a),'cash')}
+       <section class="trends"><h2>${T('盈利走势')}</h2><div id="plotArea" data-example></div></section></div>`
+   }else if(preview==='list'){
+     const by=daysInOrder(a.reverse());
+     for(const e of a)by.get(dayOf(e)).push(e);
+     body=[...by].map(pair=>dayMarkup(pair,true,'all')).join('')
+   }else body=exampleReplay();
+   return `<section class="tourIntro">
+      <div class="spread"><div><h2>${label('新手引导','新手導覽','Quick tour')}</h2>
+      <small>${label('虚构示例，不会存入账本','虛構範例，不會存入帳本','Fictional data · never saved')}</small></div>
+      ${btn(label('开始记账','開始記帳','Start logging'),'tour:finish','primary')}</div>
+      ${seg('tour',preview,[['home',T('总览')],['list',T('明细')],['hand',T('手牌回放')]])}
+      <p>${tips[preview]}</p>${preview==='home'?guideHelp():''}
+    </section><div id="tourBody">${body}</div>
+    <div class="tourFooter">${status()}${btn(label('导入备份','匯入備份','Import backup'),'import','sub accent')}</div>`
+ }
  function first(){
    const install=!installed&&!tryWeb;
+   if(previewSource!==loadedBook){preview=null;step=0}
+   const empty=!db.players.length&&!db.draft&&!db.setup&&!db.pokerHands?.length&&!db.pokerDraft;
+   if(empty&&!(install&&apple)&&(preview||!loadedBook)){
+     preview=preview||'home';previewSource=loadedBook;
+     return guide()+(!installed&&!apple?mobileLinks():'')
+   }
    const title=install&&apple?label('添加到主屏幕','加入主畫面','Add to Home Screen'):T('记下第一场牌局');
    const intro=label('账本只存在这台设备上。记完后，请从右上角设置导出备份。','帳本只存在這台裝置上。記完後，請從右上角設定匯出備份。','Saved on this device. Export backups from Settings at the top right.');
    return `<section class="welcome">
@@ -86,12 +177,16 @@ const LPL = (() => {
        btn(label('先在 Safari 试用','先在 Safari 試用','Try in Safari first'),'tryWeb','outline')
       : `${firstActions()}
        ${btn(label('导入备份','匯入備份','Import backup'),'import','outline')}
-       <small>${intro}</small>`}
+       ${empty?btn(label('查看虚构示例','查看虛構範例','View examples'),'tour:home','sub accent'):''}
+       <small>${intro}</small>${guideHelp()}`}
    </section>
-   ${install&&!apple ? `<section class="mobileLinks"><div><b>${label('手机安装','手機安裝','Get the app')}</b>
+   ${install&&!apple?mobileLinks():''}`
+ }
+ function mobileLinks(){
+   return `<section class="mobileLinks"><div><b>${label('手机安装','手機安裝','Get the app')}</b>
     <a href="${url}/download/Live-Poker-Ledger-Android.apk" rel="noreferrer">Android · APK</a>
     <small>${label('iPhone 扫码后，在 Safari 里点分享，选「添加到主屏幕」。','iPhone 掃碼後，在 Safari 點分享，選「加入主畫面」。','Scan with iPhone, open in Safari and choose Share, then Add to Home Screen.')}</small></div>
-    <img src="./install.png" alt="QR" width="108" height="108"></section>`:''}`
+    <img src="./install.png" alt="QR" width="108" height="108"></section>`
  }
  let updateNote='';
  function showUpdate(msg){
@@ -131,7 +226,7 @@ const LPL = (() => {
  function help(){
    return `<div class="versionPanel"><div class="lplStatus"><b>Live Poker Ledger · ${version}</b>${status()}</div>
      ${window.Ledger?'':`<div class="spread"><small>${label('更新请保留原图标和网站数据。','更新請保留原圖示和網站資料。','Keep the original icon and website data.')}</small>${btn(label('检查更新','檢查更新','Check for updates'),'updateWeb','sub')}</div><small id="updateNote" role="status" ${updateNote?'':'hidden'}>${updateNote}</small>`}
-     ${apple&&!installed?`<details><summary>${label('添加到主屏幕','加入主畫面','Add to Home Screen')}</summary>${instructions()}</details>`:''}</div>`
+     ${guideHelp()}${apple&&!installed?`<details><summary>${label('添加到主屏幕','加入主畫面','Add to Home Screen')}</summary>${instructions()}</details>`:''}</div>`
  }
  // Independent undo points for updates and explicit replacements. Neither
  // reading nor deleting one of them can modify the active ledger.
@@ -231,5 +326,5 @@ const LPL = (() => {
    const container=document.querySelector('dialog[open]')||document.body;
    container.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(src),60000)
  }
- return {start,locale,first,help,backupHelp,manageCopy,checkUpdate,exportJSON,savePrevious,managePrevious,hasPrevious:()=>!!previous,openWeb:()=>{tryWeb=true;render();root.scrollTop=0}}
+ return {start,locale,first,tour,exampleGames,help,backupHelp,manageCopy,checkUpdate,exportJSON,savePrevious,managePrevious,hasPrevious:()=>!!previous,openWeb:()=>{tryWeb=true;render();root.scrollTop=0}}
 })();

@@ -328,8 +328,22 @@ html:lang(en) .filterButtons button:not(.monthPage){white-space:normal;font-size
 #odds button{padding:4px 7px;min-height:34px;border-radius:9px;font-size:13px}
 #odds .sub{padding:4px;white-space:nowrap}
 .odHeader{position:sticky;top:0;z-index:3;background:var(--light-surface,#101921);border-bottom:1px solid var(--line);padding:9px 3px}
-.odHeader small{font-weight:400;margin-left:4px}
-.odHeader button:last-child{color:var(--accent)}
+.odHeader h2{white-space:nowrap}
+.odHeader>.row{gap:clamp(1px,1cqw,6px);margin-left:auto}
+.odHeader>.row button:last-child{color:var(--accent)}
+.odGames{padding:2px;gap:1px;flex:none}
+#odds .odGames button{padding-inline:clamp(5px,1.7cqw,11px);min-width:44px;font-size:12px;font-weight:650}
+#odds .odGames .on{color:var(--accent);background:var(--light-mint,#193c36)}
+@container (max-width:326px){
+ .odHeader{flex-wrap:wrap;row-gap:4px}
+ .odGames{order:3;width:100%}
+ .odGames button{flex:1}
+}
+@container (max-width:397px){
+ html:lang(en) .odHeader{flex-wrap:wrap;row-gap:4px}
+ html:lang(en) .odGames{order:3;width:100%}
+ html:lang(en) .odGames button{flex:1}
+}
 .odSettings{display:grid;gap:7px;padding:8px 6px;border-bottom:1px solid var(--line)}
 .odSettings button,.odPicker button{margin-left:3px}
 .odBoard{padding:11px 4px}
@@ -355,6 +369,14 @@ html:lang(en) .filterButtons button:not(.monthPage){white-space:normal;font-size
 .odHand:not(:first-child) strong{color:var(--blue)}
 .odAdd{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding-top:4px}
 #odds .odAdd button{border:1px solid var(--light-outline,#314451);background:var(--light-control,#17232d)}
+.odAdd button:only-child{grid-column:1/-1}
+.odPlo .odHand{grid-template-columns:clamp(40px,13cqw,62px) minmax(0,1fr) clamp(66px,21cqw,100px) 34px;gap:clamp(3px,1.3cqw,7px)}
+.odPlo .odSlots{display:grid;grid-template-columns:repeat(var(--holes),minmax(0,44px));gap:clamp(3px,1cqw,5px)}
+#odds .odPlo .odCard{width:100%;min-height:clamp(38px,12cqw,57px)}
+.odPlo .odResult strong{font-size:clamp(16px,4.9cqw,23px)}
+#odds .odPlo .odResult small{white-space:nowrap;font-size:clamp(10px,3cqw,12px)}
+#odds .odPlo .sub{padding-inline:0}
+html:lang(en) #odds .odPlo .odName{font-size:clamp(10px,3cqw,13px)}
 .odStatus{padding:0 4px}
 .odStatus button{color:var(--accent)}
 #odds .odUse button{min-height:39px}
@@ -637,7 +659,6 @@ html:lang(en) .brand h1{letter-spacing:0}
 }
 html:lang(en) .seatEditor button{font-size:12px}
 html:lang(en) .cardField>span{font-size:12px}
-html:lang(en) .odHeader h2 small{display:none}
 html:lang(en) .ddrow>div{flex-wrap:wrap}
 html:lang(en) .stakeOptions span{font-size:12px}
 html:lang(en) .metrics .stat small,html:lang(en) .entryTime{white-space:normal}
@@ -1796,3 +1817,20 @@ html[data-ios] #decision{top:var(--ios-top,0px);bottom:var(--ios-bottom,0px)}
 :root[data-theme=light] .installSteps li:before{background:var(--light-mint)}
 :root[data-theme=light] .welcome .iosTip{border-color:var(--line)}
 :root[data-theme=light] .localStatus:not(.ready,.native){color:var(--gold)}
+
+.tourIntro{display:grid;gap:10px;background:linear-gradient(125deg,#12312f,#121c25 85%);padding:14px}
+.tourIntro .spread{gap:8px}
+.tourIntro h2{margin-bottom:3px;font-size:17px}
+.tourIntro small{font-size:12px;line-height:1.4;color:var(--dim)}
+.tourIntro .primary{flex:none;min-height:44px;font-size:14px;padding:9px 14px}
+.tourIntro .seg button{flex:1;padding-inline:4px}
+.tourIntro p{font-size:13px;line-height:1.6;color:var(--text);margin:0}
+:root[data-theme=light] .tourIntro{background:linear-gradient(130deg,#e1f8ef,#fff)}
+#tourBody .ledgerEntry,#tourBody .evItem{text-align:left;color:var(--text)}
+.tourControls{display:grid;grid-template-columns:64px 1fr 64px;align-items:center;text-align:center;gap:8px;margin-top:22px}
+.tourControls small{display:block;margin-top:2px}
+.tourControls button{font-size:24px;min-height:46px;padding:3px;color:var(--accent)}
+.tourFooter{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:10px 3px}
+@media(max-width:359px){.tourIntro{padding:11px}.tourIntro .primary{padding-inline:10px}.tourIntro .seg button{font-size:12px}}
+.tourHelp{border-top:1px solid var(--line);padding-top:8px;display:grid;gap:3px;font-size:12.5px;color:var(--dim);line-height:1.65}
+.tourHelp a{color:var(--accent);text-decoration:underline;text-underline-offset:3px;white-space:nowrap;padding:4px 2px}

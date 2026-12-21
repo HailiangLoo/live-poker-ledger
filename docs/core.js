@@ -1,11 +1,12 @@
 'use strict';
 const TS=(()=>{
-  const rules={2300:{mins:120,buy:2000,fee:300,halfFee:200,chips:50000},6600:{mins:150,buy:6000,fee:600,halfFee:300,chips:100000},11000:{mins:180,buy:10000,fee:1000,halfFee:500,chips:150000}};
+  const rules={2300:{mins:120,buy:2000,fee:300,halfFee:200,level3Fee:200,chips:50000},6600:{mins:150,buy:6000,fee:600,halfFee:300,level3Fee:300,chips:100000},11000:{mins:180,buy:10000,fee:1000,halfFee:500,chips:150000}};
   const sum=(a,fn)=>a.reduce((t,x)=>t+fn(x),0);
   const clock=(ms=Date.now())=>new Date(ms+8*3600000).toISOString().slice(0,16);
   const ms=t=>Date.parse(t+'+08:00');
   const shift=(t,min)=>clock(ms(t)+min*60000);
-  const fee=(s,remain)=>s===6600&&remain>=0&&remain<=50?400:rules[s].fee;
+  const isLevel3=(s,remain)=>s===6600&&Number.isFinite(remain)&&remain>=0&&remain<=50;
+  const fee=(s,remain)=>isLevel3(s,remain)?rules[s].level3Fee:rules[s].fee;
   const isGame=e=>e.kind==='cash'||e.kind==='mtt'||e.kind==='plo';
   const canRun=e=>e.kind==='cash'||e.kind==='plo';
   // Omaha buy-ins are quoted per session, even when the amount matches a Hold’em tier.
@@ -408,6 +409,6 @@ const TS=(()=>{
     close();
     return runs.sort((a,b)=>b.amount-a.amount)
   }
-  return {isGame,canRun,priceRule,playerEV,splitPots,validLayers,validPots,potTotals,defaultHph,validHph,handRate,estimatedHands,setPace,evSummary,adminFee,miscFee,kindOf,pokerDay,addDays,period,totals,cashQuote,payoutDetail,handResult,adjustment,series,turns,drops,rules,sum,clock,ms,shift,fee,estimateCash,payoutCheck,calc,settlementDiff,settlementAmounts,tableAt,meanCount,dealAt,opening,seatPosition,lateEntry,inPlay,orbits,equity,cards,rank};
+  return {isGame,canRun,priceRule,playerEV,splitPots,validLayers,validPots,potTotals,defaultHph,validHph,handRate,estimatedHands,setPace,evSummary,adminFee,miscFee,kindOf,pokerDay,addDays,period,totals,cashQuote,payoutDetail,handResult,adjustment,series,turns,drops,rules,sum,clock,ms,shift,isLevel3,fee,estimateCash,payoutCheck,calc,settlementDiff,settlementAmounts,tableAt,meanCount,dealAt,opening,seatPosition,lateEntry,inPlay,orbits,equity,cards,rank};
 })();
 if(typeof module!=='undefined')module.exports=TS;
