@@ -598,7 +598,7 @@ const HandBook=(()=>{
    const seatRoles=[{key:'unknown',name:T(classes.unknown)},{key:'reg',name:T(classes.reg)},{key:'fun',name:T(classes.fun)},...customRoles().map(r=>({key:r.id,name:r.name}))];
    sheet([title(i),self?T('本人'):player(s),position(hand,i)].filter(Boolean).join(' · '),`<div class="two hbHoleFields">
     ${input('hbStack',T('总码量'),s.stack)}
-    <div><small>${T('底牌 · 可选')}</small>${btn(faces(s.cards,2),'hb:seatCards','hbCardPair',`id="hbSeatCards" aria-label="${T('底牌 · 可选')}"`)}</div>
+    <div><small>${optionalLabel('底牌')}</small>${btn(faces(s.cards,2),'hb:seatCards','hbCardPair',`id="hbSeatCards" aria-label="${T('底牌 · 可选')}"`)}</div>
    </div>
    ${self?'':`<div class="hbSeatField"><div class="spread hbSeatHead"><label for="hbName">${T('玩家')}</label><div class="row">${linkedPerson?btn(T('编辑档案 ›'),'hb:editProfile:'+linkedPerson.id,'sub small accent'):''}${player(s)?btn(T('清空'),'hb:person:','sub small'):''}</div></div>
     <input id="hbName" type="search" maxlength="32" value="${esc(player(s))}" placeholder="${T('搜索玩家或输入新昵称')}"></div>
@@ -1303,7 +1303,7 @@ const HandBook=(()=>{
      <small>${T('剩余码量')} <b id="hbMoveStack">${amount(chipsLeft(hand,st,a.seat,index))}</b></small>
     </div>
     <div id="hbMoveAmount" ${wantsAmount(a.move)?'':'hidden'}>
-    ${input('hbAmount',`<span id="hbAmountLabel">${amountLabel(a.move)}</span>`,a.amount,'number',`placeholder="${T('可留空')}"`)}
+    ${input('hbAmount',`<span id="hbAmountLabel">${amountLabel(a.move)}</span>`,a.amount,'number',`placeholder="${T('选填')}"`)}
      <div class="hbChipKeys">${[...denominations].reverse().map(n=>btn(chip(n)+'+'+(n>=1000?n/1000+'k':n),'hb:chip:'+n,'')).join('')}
      ${btn(T('清空'),'hb:chip:0','sub')}</div></div>
     ${btn(T(editing?'保存修改':'记录')+' '+a.move,'hb:moveDone:'+a.seat+':'+a.move,'primary', 'id="hbMoveDone"')}

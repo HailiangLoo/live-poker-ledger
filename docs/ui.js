@@ -43,6 +43,8 @@ const icons={
 const icon=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[k]}"/></svg>`;
 const btn=(text,action,cls='',extra='')=>`<button type="button" class="${cls}" data-do="${esc(action)}" ${extra}>${text}</button>`;
 const input=(id,title,v='',type='number',extra='')=>`<label>${title}<input id="${id}" type="${type}" value="${esc(v)}" ${type==='number'?'min="0" step="1" inputmode="numeric"':''} ${extra}></label>`;
+const optionalTag=()=>`<span class="optionalTag">${T('选填')}</span>`;
+const optionalLabel=title=>`<span class="optionalLabel">${T(title)} ${optionalTag()}</span>`;
 const stat=(k,v)=>`<div class="stat"><small>${k}</small><b>${v}</b></div>`;
 const seg=(action,value,items,cls='seg')=>`<div class="${cls}">${items.map(([k,label])=>btn(esc(label),action+':'+k,String(k)===String(value)?'on':'')).join('')}</div>`;
 function toast(msg){if(modal.open){$('err').textContent=msg;$('err').scrollIntoView({block:'center'});return}clearTimeout(timer);$('toast').textContent=msg;$('toast').style.display='block';timer=setTimeout(()=>$('toast').style.display='none',2700)}
@@ -318,7 +320,7 @@ function gradeBadge(grade){
 function gradePicker(e,place){
  const grade=gradeOf(e);
  return `<div class="gradePicker" data-place="${place}" data-initial="${grade}" data-value="${grade}" data-id="${esc(e?.id)}" role="group" aria-label="${T('本场发挥')}">
-   <div class="spread"><strong>${T('本场发挥')} <span class="gradeName" data-grade="${grade[0]||''}" aria-live="polite">${grade}</span></strong><small role="status">${T(grade?'再点字母可清除':place==='detail'?'点选即保存':'按决策质量自评 · 选填')}</small></div>
+   <div class="spread"><strong>${T('本场发挥')} <span class="gradeName" data-grade="${grade[0]||''}" aria-live="polite">${grade}</span>${place==='detail'?'':optionalTag()}</strong><small role="status">${T(grade?'再点字母可清除':place==='detail'?'点选即保存':'按决策质量自评')}</small></div>
    <div class="gradeChoices">
     ${grades.map(g=>btn(g,'grade:'+g,'',`data-grade="${g}" aria-label="${g}" aria-pressed="${g===grade[0]}"`)).join('')}
     <i aria-hidden="true"></i>
@@ -350,7 +352,7 @@ function chooseGrade(g){
    el.disabled=!next&&modifiers.includes(el.dataset.grade)
  }
  picker.querySelector('[role="status"]').textContent=place==='detail'?
-   T(next?'已保存 · 再点字母可清除':'已清除自评'):T(next?'再点字母可清除':'按决策质量自评 · 选填')
+   T(next?'已保存 · 再点字母可清除':'已清除自评'):T(next?'再点字母可清除':'按决策质量自评')
 }
 // Round only for display, after summing. Normalize -0 before choosing the sign and color.
 const roundEV=value=>Math.round(value)||0;
@@ -729,6 +731,7 @@ function normalizeBook(book){
    if(x.role!=null){
      if(typeof x.role!=='string'||!roleIds.has(x.role))delete x.role;
    }
+   if(x.preflopRanges!==undefined&&!PlayerRanges.validRanges(x.preflopRanges))throw Error(T('请检查玩家起手牌范围'));
    if(!x.handNotes)x.handNotes=x.examples?[{day:'',body:x.examples}]:[];
    if(!Array.isArray(x.handNotes)||x.handNotes.some(m=>!m||typeof m.body!=='string'||typeof m.day!=='string'||(m.day&&!/^\d{4}-\d\d-\d\d$/.test(m.day))))throw Error(T('请检查玩家手牌记录'));
    return x
@@ -829,7 +832,7 @@ function mergeProfiles(incoming,records,includeSetup,matches){
 function playerList(){
  const frag=nicknameKey(searchText),counts=playerSessionCounts();
  if(personFilter!=='all'&&!Object.hasOwn(classes,personFilter)&&!roleById(personFilter))personFilter='all';
- const matches=db.players.filter(p=>(personFilter==='all'||roleKeyOf(p)===personFilter||p.type===personFilter)&&nicknameKey([p.name,roleNameOf(p),...fields.map(k=>p[k]),displayTags(p.tags),...(p.handNotes||[]).map(m=>m.body)].join(' ')).includes(frag));
+ const matches=db.players.filter(p=>(personFilter==='all'||roleKeyOf(p)===personFilter||p.type===personFilter)&&nicknameKey([p.name,roleNameOf(p),...fields.map(k=>p[k]),displayTags(p.tags),...(p.handNotes||[]).map(m=>m.body),...(p.preflopRanges||[]).map(r=>[r.name,r.tag,r.size].join(' '))].join(' ')).includes(frag));
  return matches.sort((a,b)=>a.name.localeCompare(b.name,'zh')).map(p=>{
    const n=counts.get(p.id)||0;
    return btn(`<div class="row">${avatar(p)}<div class="grow"><b>${esc(p.name)}</b><small>${esc(roleNameOf(p))}　${T('·　同桌')} ${sessionCount(n)}</small></div><span>›</span></div>
@@ -982,6 +985,188 @@ function profileValues(value,id){
  const custom=roleById(picked);
  return custom?{name,type:custom.base,role:custom.id,tone}:{name,type:picked,role:null,tone}
 }
+// One draft per player editor. A zero is an estimate, not a sighting.
+// Store the hand notation rather than the grid index so reordering the UI is safe.
+const PlayerRanges=(()=>{
+ const labels=new Set(Holdem.cells.map(c=>c.label)),limit=999999;
+ const presets=['Limp','Open','ISO','3-bet','Squeeze','4-bet'];
+ let items=[],active=-1,tool='select',draftRange=null,initial;
+ function validRanges(list){
+   return Array.isArray(list)&&list.every(r=>r&&typeof r.name==='string'&&r.name.trim()&&r.name.length<=40&&
+     typeof r.tag==='string'&&r.tag.length<=24&&typeof r.size==='string'&&r.size.length<=32&&
+     r.hands&&typeof r.hands==='object'&&!Array.isArray(r.hands)&&
+     Object.entries(r.hands).every(([k,n])=>labels.has(k)&&Number.isInteger(n)&&n>=0&&n<=limit)&&
+     (r.excluded===undefined||Array.isArray(r.excluded)&&new Set(r.excluded).size===r.excluded.length&&
+       r.excluded.every(k=>labels.has(k)&&!Object.hasOwn(r.hands,k))))
+ }
+ function stats(r){
+   const keys=Holdem.cells.filter(c=>Object.hasOwn(r.hands,c.label)).map(c=>c.i);
+   const combos=Holdem.size(keys),seen=sum(Object.values(r.hands),n=>n);
+   return {pct:(combos/13.26).toFixed(1)+'%',combos,seen}
+ }
+ const gridLines=Array.from({length:12},(_,i)=>`M${i+1} 0v13M0 ${i+1}h13`).join('');
+ function summary(r,i){
+   const {pct,seen}=stats(r);
+   const map=Holdem.cells.map(({label:k,i:j})=>{
+     const color=r.hands[k]?'var(--accent)':r.hands[k]===0?'var(--blue)':r.excluded?.includes(k)?'var(--red)':'';
+     return color?`<rect x="${j%13}" y="${Math.floor(j/13)}" width="1" height="1" fill="${color}"/>`:''
+   }).join('');
+   return btn(`<svg viewBox="0 0 13 13" aria-hidden="true"><path d="M0 0L13 13" stroke="var(--dim)" opacity=".35" stroke-width=".7"/>${map}<path d="${gridLines}" stroke="var(--panel)" stroke-width=".22" opacity=".65"/></svg><strong>${esc(r.name)}</strong>
+   ${r.tag||r.size?`<small>${esc([r.tag,r.size].filter(Boolean).join(' · '))}</small>`:''}
+   <small>${pct} · ${T('出现 {0} 次',fmt(seen))}</small>`,'pr:open:'+i,'rangeRow')
+ }
+ function draw(){
+   $('profileRanges').innerHTML=`<div class="spread"><h3>${T('起手牌范围')}</h3>${btn(T('＋ 范围'),'pr:new','outline smallbtn accent')}</div>`+
+     (items.length?`<div class="prTiles">${items.map(summary).join('')}</div>`:'')
+ }
+ function panel(r){
+   return `<div id="rangeEditor">
+   <div class="spread prHead">${btn(T('取消'),'pr:cancel','sub smallbtn')}<h2 id="auxTitle">${T('起手牌范围')}</h2>${btn(T('套用'),'pr:done','primary smallbtn')}</div>
+   <div class="prName">${input('prName',T('范围名称'),r.name,'text',`maxlength="40" placeholder="${T('例如：前位 Limp')}"`)}
+   ${active<0?'':btn(T('移除'),'pr:remove','sub neg small')}</div>
+   <div class="two">${input('prTag',T('范围标签'),r.tag,'text','maxlength="24" placeholder="Limp / ISO"')}
+   ${input('prSize',T('下注尺寸'),r.size,'text','maxlength="32" placeholder="3 BB / 1,800"')}</div>
+   <div class="prTags">${presets.map((t,i)=>btn(t,'pr:tag:'+i,'outline')).join('')}</div>
+   <div class="seg prTools">${[['select','圈选范围'],['exclude','排除'],['add','出现 +1'],['minus','次数 −1']].map(([k,t])=>btn(T(t),'pr:tool:'+k,'')).join('')}</div>
+   <div class="spread prTotals"><b id="prTotals"></b><small id="prSeen"></small></div>
+   <div id="prGrid" class="odGrid matrix">${Holdem.cells.map(c=>btn(c.label,'pr:cell:'+c.i,c.pair?'pair':c.suited?'suited':'off')).join('')}</div>
+   <div class="prLegend"><i></i>${T('推测')}<i></i>${T('已出现')}<i></i>${T('排除')}</div>
+   <small id="prHint" role="status"></small>
+   </div>`
+ }
+ function paint(i){
+   const label=Holdem.cells[i].label,n=draftRange.hands[label],b=$('prGrid').children[i];
+   const out=draftRange.excluded.includes(label);
+   b.classList.toggle('excluded',out);
+   b.classList.toggle('chosen',n!=null);
+   b.classList.toggle('seen',n>0);
+   b.setAttribute('aria-pressed',String(tool==='exclude'?out:n!=null));
+   b.setAttribute('aria-label',label+(out?' · '+T('排除'):n==null?'':' · '+(n?T('出现 {0} 次',n):T('推测'))));
+   b.innerHTML=label+(n?`<small>×${n>99?'99+':n}</small>`:'')
+ }
+ function update(i){
+   const r=draftRange,{pct,combos,seen}=stats(r);
+   $('prTotals').textContent=pct+' · '+fmt(combos)+' '+T('组合');
+   $('prSeen').textContent=T('出现 {0} 次',fmt(seen));
+   if(i==null)return;
+   const label=Holdem.cells[i].label,n=r.hands[label];
+   $('prHint').textContent=label+' · '+(r.excluded.includes(label)?T('排除'):n==null?T('已移出范围'):n?T('出现 {0} 次',fmt(n)):T('推测'));
+   paint(i)
+ }
+ function selectTool(key){
+   tool=key;
+   for(const b of $('rangeEditor').querySelectorAll('.prTools button')){
+     const chosen=b.dataset.do==='pr:tool:'+key;
+     b.classList.toggle('on',chosen);b.setAttribute('aria-pressed',String(chosen))
+   }
+   $('prGrid').classList.toggle('painting',key==='select'||key==='exclude');
+   Holdem.cells.forEach(c=>paint(c.i));
+   $('prHint').textContent=T(key==='select'?'点按或滑动圈选，不计次数':key==='exclude'?'滑动排除，再涂一次清除。保留已出现的牌。':key==='add'?'每点一次记录一次出现':'点牌扣回一次，归零后保留推测')
+ }
+ function syncTag(){
+   for(const b of $('rangeEditor').querySelectorAll('.prTags button'))
+     b.setAttribute('aria-pressed',String(b.textContent.toLowerCase()===$('prTag').value.trim().toLowerCase()))
+ }
+ function brush(i,erase){
+   const label=Holdem.cells[i].label,r=draftRange;
+   if(r.hands[label]>0){
+     $('prHint').textContent=label+' · '+T('已出现，保留次数');return
+   }
+   if(erase){
+     if(tool==='select')delete r.hands[label];
+     else r.excluded=r.excluded.filter(k=>k!==label)
+   }else if(tool==='select'){
+     r.excluded=r.excluded.filter(k=>k!==label);r.hands[label]=0
+   }else{
+     delete r.hands[label];if(!r.excluded.includes(label))r.excluded.push(label)
+   }
+   update(i)
+ }
+ function marked(i){
+   const k=Holdem.cells[i].label;
+   return tool==='exclude'?draftRange.excluded.includes(k):draftRange.hands[k]===0
+ }
+ // A drag only paints estimates. Counts change exclusively on a discrete click.
+ function bindBrush(grid){
+   let stroke=null,dragged=false;
+   const index=b=>b?.closest('#prGrid button')?.dataset.do.split(':')[2];
+   grid.onpointerdown=e=>{
+     const i=index(e.target);dragged=false;
+     if(i==null||!e.isPrimary||e.button||!grid.classList.contains('painting'))return;
+     stroke={id:e.pointerId,i:+i,erase:marked(+i)}
+   };
+   grid.onpointermove=e=>{
+     if(!stroke||stroke.id!==e.pointerId)return;
+     if(!e.buttons){stroke=null;return}
+     const to=index(document.elementFromPoint(e.clientX,e.clientY));
+     if(to==null||+to===stroke.i)return;
+     if(!dragged){dragged=true;grid.setPointerCapture(e.pointerId);brush(stroke.i,stroke.erase)}
+     const x=stroke.i%13,y=Math.floor(stroke.i/13),dx=to%13-x,dy=Math.floor(to/13)-y,steps=Math.max(Math.abs(dx),Math.abs(dy));
+     for(let j=1;j<=steps;j++)brush(Math.round(y+dy*j/steps)*13+Math.round(x+dx*j/steps),stroke.erase);
+     stroke.i=+to
+   };
+   grid.onpointerup=grid.onpointercancel=()=>{stroke=null};
+   // Moving implicit touch capture from a cell to the grid fires 'lost' on the cell.
+   grid.onlostpointercapture=e=>{if(e.target===grid)stroke=null};
+   grid.addEventListener('click',e=>{if(dragged&&e.detail){e.stopPropagation();dragged=false}},true)
+ }
+ function open(i){
+   active=i;
+   const r=draftRange=i<0?{name:'',tag:'',size:'',hands:{}}:clone(items[i]);
+   r.excluded??=[];initial=JSON.stringify(r);
+   aux.innerHTML=panel(r);
+   const editor=$('rangeEditor');
+   aux.addEventListener('close',()=>{if(draftRange===r)draftRange=null;editor.remove()},{once:true});
+   for(const [id,k] of [['prName','name'],['prTag','tag'],['prSize','size']]){
+     $(id).oninput=()=>{r[k]=$(id).value;$(id).setCustomValidity('');if(k==='tag')syncTag()}
+   }
+   syncTag();selectTool('select');update();bindBrush($('prGrid'));
+   aux.showModal();aux.scrollTop=0
+ }
+ function close(){
+   draftRange=null;aux.close()
+ }
+ async function cancel(){
+   if(!draftRange||JSON.stringify(draftRange)===initial||await ask(T('放弃修改？'),T('未保存的更改会丢失。'),T('放弃修改'),true))close()
+ }
+ async function handle(cmd,key){
+   const r=draftRange,i=Number(key);
+   if(cmd==='new'||cmd==='open')return open(cmd==='new'?-1:i);
+   if(!r)return;
+   if(cmd==='cancel')return cancel();
+   if(cmd==='done'){
+     if(!r.name.trim()){$('prName').focus();$('prName').setCustomValidity(T('请填写范围名称'));$('prName').reportValidity();return}
+     if(initial!==JSON.stringify(r)){
+       for(const k of ['name','tag','size'])r[k]=r[k].trim();
+       if(!r.excluded.length)delete r.excluded;
+       if(active<0)items.push(r);else items[active]=r;
+       editorDirty=true;draw()
+     }
+     close();return
+   }
+   if(cmd==='tool')return selectTool(key);
+   if(cmd==='tag'){
+     $('prTag').value=r.tag===presets[i]?'':presets[i];
+     $('prTag').dispatchEvent(new Event('input',{bubbles:true}));return
+   }
+   if(cmd==='remove'){
+     if(active<0||!await ask(T('移除范围？'),T('保存玩家后生效。'),T('移除'),true))return;
+     items.splice(active,1);editorDirty=true;draw();close();return
+   }
+   if(cmd!=='cell')return;
+   const label=Holdem.cells[i].label,n=r.hands[label];
+   if(tool==='select'||tool==='exclude')return brush(i,marked(i));
+   if(tool==='add'){
+     if(n===limit)return;
+     r.excluded=r.excluded.filter(k=>k!==label);r.hands[label]=(n||0)+1
+   }else{
+     if(!n){$('prHint').textContent=label+' · '+T('出现 {0} 次',0);return}
+     r.hands[label]=n-1
+   }
+   update(i)
+ }
+ return {validRanges,handle,cancel,editing:()=>!!draftRange,read:()=>items,mount:p=>{items=clone(p.preflopRanges||[]);draw()}}
+})();
 function editPerson(p,seat=null){
  Usage.begin('profile');
  const data=p||newProfile();
@@ -998,6 +1183,7 @@ function editPerson(p,seat=null){
  ${profileOptions(data)}
  <div><div id="tagSection">${tagSectionMarkup()}</div>
  <input id="tags" aria-label="${T('已选和自定义标签')}" value="${esc(displayTags(data.tags))}" placeholder="${T('也可以自填，用逗号分隔')}"></div>
+ <div id="profileRanges"></div>
  <label>${T('随手记')}<textarea rows="7" id="traits" placeholder="${T('想到什么就写在这里…')}">${esc(draftText)}</textarea></label>
  <div class="spread"><h3>${T('手牌记录')}</h3><div class="row">${btn(T('＋ 添加笔记'),'addMemo','sub smallbtn')+
  (p&&page==='players'?btn(T(db.pokerDraft?'继续草稿':'＋ 记一手'),'hb:profile:'+p.id,'outline smallbtn accent'):'')}</div></div>
@@ -1006,6 +1192,7 @@ function editPerson(p,seat=null){
  ${stored.length?`<h3 class="orange">${T('关联的跑马 ·')} ${handCount(stored.length)}</h3>`+stored.map(({h,e})=>`<small>${date(e.start)} · ${e.kind==='plo'?ploName(e):e.stake}</small>`+handRows({...e,hands:[h]})).join(''):''}
  ${p?btn(T('删除玩家'),'personDelete:'+p.id,'sub neg'):''}</div>`;
  if(!modal.open)modal.showModal();
+ PlayerRanges.mount(data);
  modal.scrollTop=0;document.activeElement?.blur();updateTags()
 }
 async function closeSheet(){
@@ -1018,7 +1205,7 @@ async function closeSheet(){
    Usage.finish('equity','left');
    if(edit)return returnFromRun(edit)
  }
- if(modal.querySelector('#playerEditor')&&editorDirty&&!await ask(T('放弃玩家修改？'),T('尚未保存的标签、笔记和牌例将丢失。'),T('放弃修改'),true))return;
+ if(modal.querySelector('#playerEditor')&&editorDirty&&!await ask(T('放弃玩家修改？'),T('尚未保存的玩家资料和范围将丢失。'),T('放弃修改'),true))return;
  const ret=modal.querySelector('#playerEditor')?personReturn:null;
  if(ret)personReturn=null;
  if(modal.querySelector('#value,#tGame,#nickname,#livefee,#plan,#lap,#seatedAt')){
@@ -1032,6 +1219,7 @@ async function closeSheet(){
  modal.close()
 }
 modal.addEventListener('cancel',ev=>{ev.preventDefault();closeSheet()});
+aux.addEventListener('cancel',ev=>{if(PlayerRanges.editing()){ev.preventDefault();PlayerRanges.cancel()}});
 // Native <dialog> delivers backdrop taps to the dialog itself. Require both
 // endpoints outside so a scroll or a tap on padding never dismisses a sheet.
 for(const layer of [modal,aux,$('odds'),decision]){
@@ -1051,6 +1239,7 @@ for(const layer of [modal,aux,$('odds'),decision]){
    e.preventDefault();e.stopPropagation();
    if(layer===decision)$('decline').click();
    else if(layer===modal)closeSheet();
+   else if(layer===aux&&PlayerRanges.editing())PlayerRanges.cancel();
    else layer.close()
  })
 }
@@ -1090,10 +1279,12 @@ modal.addEventListener('input',ev=>{
 function savePerson(id){
  const p=id?personById(id):newProfile();
  const {name,type,role,tone}=profileValues($('personName').value,p.id);
+ const ranges=PlayerRanges.read();
  change(()=>{
    Object.assign(p,{name,type,tone});
    if(role)p.role=role;else delete p.role;
    p.tags=tagNames($('tags').value).map(canonicalTag).join('，');p.traits=$('traits').value.trim();
+   if(ranges.length)p.preflopRanges=ranges;else delete p.preflopRanges;
    p.actions='';p.examples='';
    p.handNotes=[...modal.querySelectorAll('.handMemo')].map(el=>({day:el.querySelector('input').value,body:el.querySelector('textarea').value.trim()})).filter(m=>m.body);
    if(!id)db.players.push(p);
@@ -1430,7 +1621,7 @@ function quickSheet(){
  sheet(T('正在进行的一场'),`<div class="stack quickSetup">
  <h3>${T('级别')}</h3>${seg('quickStake',lastStake(),stakes)}
  <div class="quickTiming">
- <div class="spread"><h3>${T('剩余时间')} <small>· ${T('选填')}</small></h3>${btn(T('清空'),'clearLeft','sub small','id="clearLeft" hidden')}</div>
+ <div class="spread"><h3>${optionalLabel('剩余时间')}</h3>${btn(T('清空'),'clearLeft','sub small','id="clearLeft" hidden')}</div>
  <div class="minuteKeys"></div>
  <div class="leftSteps">${btn('−5','stepLeft:-5')+btn('−1','stepLeft:-1')}
  <div class="leftClock"><input id="leftHours" inputmode="numeric" maxlength="1" placeholder="0" aria-label="${T('剩余小时')}">${T('时')}
@@ -1559,7 +1750,7 @@ function trackingPanel(d,orbit){
  ${btn(T('＋ 记跑马'),'hand','outline smallbtn runAction')}</div>${handRows(d,isQuick(d)&&page==='table'?'live':'form')}</div>`;
  return `<div class="tracking liveTracking"><div class="stack">
  <details class="orbitPanel" id="orbitPanel"${orbitDraftId===d.id?' open':''}>
- <summary class="fold"><span>${T('到大盲记圈数')}</span><b>${orbit.hands?T('已记')+' '+handCount(+orbit.hands.toFixed(1)):orbit.taps?T('已记起点'):T('选填 · 估算手数')}</b></summary>
+ <summary class="fold"><span>${T('到大盲记圈数')}</span><b>${orbit.hands?T('已记')+' '+handCount(+orbit.hands.toFixed(1)):orbit.taps?T('已记起点'):optionalLabel('估算手数')}</b></summary>
  <small>${T('每次轮到你下大盲时点一次，按每圈人数估算本场手数。')}</small>
  ${counter(d,orbit)}
  </details>
@@ -1576,7 +1767,7 @@ function syncAdjust(field){
    el.disabled=!valid(cash)||!valid(cash+Number(el.dataset.do.split(':')[2]))
 }
 function level3FeeLabel(r){
- return (r.halfFee===r.level3Fee?T('半服务费')+' / ':'')+'Level 3 · '+r.level3Fee
+ return (r.halfFee===r.level3Fee?T('半服')+' / ':'')+'Level 3 · '+r.level3Fee
 }
 function form(){
  const d=working,r=rules[d.stake],plo=d.kind==='plo';
@@ -1598,7 +1789,7 @@ function form(){
  ${clockField('tableStart',T('牌局开场时间 · 台北'),d.arrival.tableStart)}
  <span id="arrivalLabel" aria-live="polite"></span>
  ${btn('','onTime','outline smallbtn accent','id="arrivalToggle"')}</div>`:''}
- <div class="two cashFields">${input('chips',T('结算码量 · 可空'),d.chips)}${input('cash','<span id="cashTitle"></span>',d.cash,'number',`placeholder="${T('留空按 0 元')}"`)}</div>
+ <div class="two cashFields">${input('chips',optionalLabel('结算码量'),d.chips)}${input('cash','<span id="cashTitle"></span>',d.cash,'number',`placeholder="${T('留空按 0 元')}"`)}</div>
  <div class="payoutKeys">${btn('','cashAction','small accent','id="cashAction" hidden')}${adjustButtons('cash',d.cash)}</div>
  <div id="quote" hidden></div>
  <small id="diff"></small>
@@ -2694,7 +2885,7 @@ function handSheet(saved,edit=null,prefill=null){
  <div class="two"><div id="matchedCost" hidden></div>${input('cost',T('本人净投入'),prefill?.cost??h?.cost??'')}${input('got','<span id="gotLabel"></span>',prefill?.got??h?.got??'')}</div>
  <div id="playerResults"></div>
  <div id="runQuote" role="status" hidden></div>
- ${input('handnote',T('位置与备注 · 可选'),prefill?.note??h?.note??'','text')}
+ ${input('handnote',optionalLabel('位置与备注'),prefill?.note??h?.note??'','text')}
  <small>${T('请扣除未跟注退回的码量。未知底牌可记在牌局备注。')}</small></div>
  ${btn(T(edit?'保存修改':'计算权益并记录'),'equity','primary',`id="compute" data-session="${saved?.id||''}" disabled`)}`);
  drawRun();runout.initial=runValues();previewEquity()
@@ -3151,7 +3342,7 @@ function sessionTableBox(e){
    }).join('<i class="sessArrow" aria-hidden="true">→</i>');
    return `<div class="sessSeatGroup">${btn(I18n.seat(i+1),'sessSeat:'+e.id+':'+i,'sessSeatNo')}${items}</div>`
  }).filter(Boolean).join('');
- if(blankTable)return `<details class="emptySeats"><summary class="fold">${T(isQuick(e)?'同桌阵容':'补记同桌')}<b>${T('选填')}</b></summary>${oval}</details>`;
+ if(blankTable)return `<details class="emptySeats"><summary class="fold">${T(isQuick(e)?'同桌阵容':'补记同桌')}<b>${optionalTag()}</b></summary>${oval}</details>`;
  return `<div class="sessTableBox">
   <div class="spread"><h3>${T('同桌阵容')}${unique.size?' · '+unique.size+' '+T('人'):''}</h3>${rotated?`<small class="dim">${T('按先后顺序记录')}</small>`:''}</div>
   ${oval}${groups?`<div class="sessPeople">${groups}</div>`:''}
@@ -3661,7 +3852,7 @@ window.notifyLedger=msg=>{
 };
 function back(){
  if(decision.open){$('decline').click();return true}
- if(aux.open){aux.close();return true}
+ if(aux.open){if(PlayerRanges.editing())PlayerRanges.cancel();else aux.close();return true}
  if($('odds').open){$('odds').close();return true}
  if(modal.open){closeSheet();return true}
  if(page==='notebook'){HandBook.back();return true}
@@ -3742,6 +3933,7 @@ async function act(action){
 
  case 'players':HandBook.showPlayers();break;
  case 'personType':personFilter=v;render();break;
+ case 'pr':return PlayerRanges.handle(v,action.split(':')[2]);
  case 'person':editPerson(personById(v));break;
  case 'tag':{
    const raw=tagPresets()[i];if(!raw)break;
@@ -4006,7 +4198,7 @@ async function act(action){
     btn(T('免服'),'liveFee:0','outline smallbtn')
   ].filter(Boolean).join('');
   const left=d.quick==='later'?'':`<small>${t>=0?`${T('预计剩余')} `+t+` ${T('分钟')}`:T('已过预计结束时间，请核对费用')}${TS.isLevel3(d.stake,t)?' · Level 3':''}</small>`;
-  sheet(T('重购一组'),`<h3>${T('本金')} ${fmt(d.buy)} · ${fmt(r.chips)} ${T('码')}</h3>${left}${input('livefee',T('实付行政费'),d.quick==='later'?r.fee:TS.fee(d.stake,t))}<div class="liveFeeKeys">${feeBtns}</div>${input('before',T('重购前剩余码量 · 可空'))}${btn(T('确认重购'),'saveBuy','primary')}`);
+  sheet(T('重购一组'),`<h3>${T('本金')} ${fmt(d.buy)} · ${fmt(r.chips)} ${T('码')}</h3>${left}${input('livefee',T('实付行政费'),d.quick==='later'?r.fee:TS.fee(d.stake,t))}<div class="liveFeeKeys">${feeBtns}</div>${input('before',optionalLabel('重购前剩余码量'))}${btn(T('确认重购'),'saveBuy','primary')}`);
   const syncKeys=()=>{const val=$('livefee').value;for(const b of modal.querySelectorAll('.liveFeeKeys button'))b.setAttribute('aria-pressed',String(val!==''&&val===b.dataset.do.split(':')[1]))};
   $('livefee').oninput=syncKeys;syncKeys();
   break
