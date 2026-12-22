@@ -992,7 +992,7 @@ const PlayerRanges=(()=>{
  const labels=new Set(Holdem.cells.map(c=>c.label)),limit=999999;
  const presets=['Limp','Open','ISO','3-bet','Squeeze','4-bet'];
  const undo=[];
- let priorExclusions=new Set();
+ let priorExclusions=new Set(),sliding=null;
  let items=[],active=-1,tool='select',draftRange=null,initial;
  function validRanges(list){
    return Array.isArray(list)&&list.every(r=>r&&typeof r.name==='string'&&r.name.trim()&&r.name.length<=40&&
@@ -1031,6 +1031,7 @@ const PlayerRanges=(()=>{
    ${input('prSize',T('下注尺寸'),r.size,'text','maxlength="32" placeholder="3 BB / 1,800"')}</div>
    <div class="prTags">${presets.map((t,i)=>btn(t,'pr:tag:'+i,'outline')).join('')}</div>
    <div class="seg prTools">${[['select','圈选范围'],['exclude','排除'],['add','出现 +1'],['minus','次数 −1']].map(([k,t])=>btn(T(t),'pr:tool:'+k,'')).join('')}</div>
+   <label id="prSlider"><span id="prDirection"></span><input type="range" id="prSlide" min="0" max="100" step="0.5" value="0"></label>
    <div class="spread prTotals"><b id="prTotals"></b><small id="prSeen"></small>${btn('↶ '+T('撤回'),'pr:undo','sub smallbtn','id="prUndo" disabled')}</div>
    <div id="prGrid" class="odGrid matrix">${Holdem.cells.map(c=>btn(c.label,'pr:cell:'+c.i,c.pair?'pair':c.suited?'suited':'off')).join('')}</div>
    <div class="prLegend"><i></i>${T('推测')}<i></i>${T('已出现')}<i></i>${T('排除')}</div>
@@ -1048,22 +1049,31 @@ const PlayerRanges=(()=>{
    b.innerHTML=label+(n?`<small>×${n>99?'99+':n}</small>`:'')
  }
  function update(i){
-   const r=draftRange,{pct,combos,seen}=stats(r);
-   $('prTotals').textContent=pct+' · '+fmt(combos)+' '+T('组合');
+   const r=draftRange,{combos,seen}=stats(r);
+   const count=tool==='exclude'?Holdem.size(Holdem.cells.filter(c=>r.excluded.includes(c.label)).map(c=>c.i)):combos;
+   const pct=(count/13.26).toFixed(1);
+   const total=pct+'% · '+fmt(count)+' '+T('组合');
+   $('prTotals').textContent=total;
    $('prSeen').textContent=T('出现 {0} 次',fmt(seen));
+   if(!sliding)$('prSlide').value=pct;
+   $('prSlide').setAttribute('aria-valuetext',total);
    if(i==null)return;
    const label=Holdem.cells[i].label,n=r.hands[label];
    $('prHint').textContent=label+' · '+(r.excluded.includes(label)?T('排除'):n==null?T('已移出范围'):n?T('出现 {0} 次',fmt(n)):T('推测'));
    paint(i)
  }
  function selectTool(key){
-   tool=key;
+   tool=key;sliding=null;
+   $('prSlider').hidden=key!=='select'&&key!=='exclude';
+   $('rangeEditor').dataset.tool=key;
+   $('prDirection').textContent=key==='exclude'?T('由弱到强'):T('由强到弱');
    for(const b of $('rangeEditor').querySelectorAll('.prTools button')){
      const chosen=b.dataset.do==='pr:tool:'+key;
      b.classList.toggle('on',chosen);b.setAttribute('aria-pressed',String(chosen))
    }
    $('prGrid').classList.toggle('painting',key==='select'||key==='exclude');
    Holdem.cells.forEach(c=>paint(c.i));
+   update();
    $('prHint').textContent=T(key==='select'?'点按或滑动圈选，不计次数':key==='exclude'?'滑动排除，再涂一次清除。保留已出现的牌。':key==='add'?'每点一次记录一次出现':'点牌扣回一次，归零后保留推测')
  }
  function syncTag(){
@@ -1073,6 +1083,40 @@ const PlayerRanges=(()=>{
  function rememberRange(){
    if(undo.length>=60)undo.shift();
    undo.push({hands:{...draftRange.hands},excluded:[...draftRange.excluded],prior:new Set(priorExclusions)});$('prUndo').disabled=false
+ }
+ function bindSlider(slider){
+   // Rebuild from the start of this gesture, so dragging back restores
+   // opposite marks temporarily covered by the thumb. One drag, one undo.
+   slider.oninput=()=>{
+     if(tool!=='select'&&tool!=='exclude')return;
+     const r=draftRange,exclude=tool==='exclude';
+     if(!sliding){
+       rememberRange();
+       sliding=undo.at(-1)
+     }
+     const base=sliding;
+     const seen=new Set(Holdem.cells.filter(c=>base.hands[c.label]>0).map(c=>c.i));
+     const picked=new Set(Holdem.preset(+slider.value,{exclude,seen}).map(i=>Holdem.cells[i].label));
+     const hands=exclude?{...base.hands}:{};
+     const excluded=exclude?[...picked]:base.excluded.filter(k=>!picked.has(k));
+     for(const k of picked){
+       if(exclude)delete hands[k];
+       else hands[k]=base.hands[k]||0
+     }
+     const changed=Holdem.cells.filter(({label:k})=>r.hands[k]!==hands[k]||r.excluded.includes(k)!==excluded.includes(k));
+     r.hands=hands;r.excluded=excluded;
+     for(const c of changed)paint(c.i);
+     update();
+     $('prHint').textContent=T('按组合占比填入，保留已出现的牌')
+   };
+   slider.onchange=slider.onblur=slider.onpointercancel=()=>{
+     if(!sliding)return;
+     sliding=null;
+     // Keep keyboard increments even when the nearest whole hand is unchanged.
+     const input=+slider.value;
+     update();
+     if(Math.abs(input-slider.value)<=0.5)slider.value=input
+   }
  }
  function brush(i,erase){
    const label=Holdem.cells[i].label,r=draftRange;
@@ -1132,7 +1176,7 @@ const PlayerRanges=(()=>{
    for(const [id,k] of [['prName','name'],['prTag','tag'],['prSize','size']]){
      $(id).oninput=()=>{r[k]=$(id).value;$(id).setCustomValidity('');if(k==='tag')syncTag()}
    }
-   syncTag();selectTool('select');update();bindBrush($('prGrid'));
+   syncTag();selectTool('select');bindSlider($('prSlide'));bindBrush($('prGrid'));
    aux.showModal();aux.scrollTop=0
  }
  function close(){
@@ -1147,7 +1191,7 @@ const PlayerRanges=(()=>{
    if(!r)return;
    if(cmd==='cancel')return cancel();
    if(cmd==='undo'){
-     if(undo.length){const {prior,...previous}=undo.pop();priorExclusions=prior;Object.assign(r,previous);selectTool(tool);update();$('prUndo').disabled=!undo.length}
+     if(undo.length){const {prior,...previous}=undo.pop();priorExclusions=prior;Object.assign(r,previous);selectTool(tool);$('prUndo').disabled=!undo.length}
      return
    }
    if(cmd==='done'){

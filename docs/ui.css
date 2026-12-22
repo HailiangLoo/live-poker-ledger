@@ -411,7 +411,13 @@ html:lang(en) #odds .odPlo .odName{font-size:clamp(10px,3cqw,13px)}
 #rangeEditor .prTools button.on[data-do$="add"]{background:var(--light-mint,#183f39);color:var(--accent)}
 #rangeEditor .prTools button.on[data-do$="exclude"]{background:var(--light-loss-bg,#552833);color:var(--red)}
 .prTotals{font-size:13px}
-.prTotals b{color:var(--accent)}
+#rangeEditor{--pr-color:var(--accent)}
+#rangeEditor[data-tool=select]{--pr-color:var(--blue)}
+#rangeEditor[data-tool=exclude]{--pr-color:var(--red)}
+#rangeEditor #prSlider{display:flex;align-items:center;gap:12px;color:var(--pr-color);font-weight:600;white-space:nowrap;margin-bottom:-7px}
+#rangeEditor #prSlide{flex:1;min-height:38px;cursor:pointer;accent-color:var(--pr-color);background:transparent;border:0;padding:0;margin:0;touch-action:pan-y}
+#prSlide:focus:not(:focus-visible){outline:none}
+.prTotals b{color:var(--pr-color)}
 #prGrid.painting{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #rangeEditor .matrix button{display:grid;align-content:center;justify-items:center;white-space:nowrap;line-height:1.05;min-height:23px;aspect-ratio:auto;height:clamp(23px, min(7.2cqw,4.1dvh),38px);font-size:clamp(9px,3cqw,13px);font-weight:600;border:0}
 #rangeEditor .matrix .chosen:not(.seen),.prLegend i:first-child{background:var(--blue);color:var(--light-on-accent,#081e39)}

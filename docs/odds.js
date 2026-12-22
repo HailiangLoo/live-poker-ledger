@@ -16,6 +16,7 @@ const Holdem=(P=>{
    return {i,label,combos,score,pair,suited}
  });
  const ordered=[...cells].sort((a,b)=>b.score-a.score);
+ const weakestFirst=ordered.slice().reverse();
  const size=range=>range.reduce((n,i)=>n+cells[i].combos.length,0);
  // Group the pair diagonal and each fixed high card separately. Never bridge gaps.
  function rangeParts(range){
@@ -40,9 +41,12 @@ const Holdem=(P=>{
    }
    return parts
  }
- function preset(percent){
-   const out=[];let remaining=percent*1326/100;
-   for(const c of ordered){
+ function preset(percent,{exclude=false,seen=null}={}){
+   // A sighting is always in range, never eligible for exclusion.
+   const out=seen&&!exclude?[...seen]:[];
+   let remaining=percent*1326/100-size(out);
+   for(const c of exclude?weakestFirst:ordered){
+     if(seen?.has(c.i))continue;
      if(remaining<c.combos.length/2)break;
      out.push(c.i);remaining-=c.combos.length
    }
