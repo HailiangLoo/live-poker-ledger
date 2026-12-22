@@ -29,13 +29,26 @@ function validate(book) {
   const people=new Set(),names=new Set(),hands=new Set();
   for(const [i,p] of book.players.entries()){
     const w=`players[${i}]`;
-    fields(p,w,'id name type tone tags traits actions examples','handNotes');
+    fields(p,w,'id name type tone tags traits actions examples','handNotes preflopRanges');
     check(id(p.id),w+'.id','識別碼格式錯誤');
     unique(people,p.id,w+'.id');
     check(typeof p.name==='string'&&p.name.trim(),w+'.name','需填寫暱稱');
     unique(names,p.name.trim().toLowerCase(),w+'.name');
     check(['reg','fun','unknown'].includes(p.type)&&natural(p.tone)&&p.tone<=16,w,'分類或顏色錯誤');
     for(const k of ['traits','actions','tags','examples'])check(typeof p[k]==='string',w+'.'+k,'應為字串');
+    if(Object.hasOwn(p,'preflopRanges')){
+      const labels=new Set(),rank='AKQJT98765432';
+      for(const a of rank)for(const b of rank)labels.add(a===b?a+b:rank.indexOf(a)<rank.indexOf(b)?a+b+'s':b+a+'o');
+      const at=w+'.preflopRanges';
+      check(Array.isArray(p.preflopRanges),at,'應為陣列');
+      for (const r of p.preflopRanges){
+        fields(r,at,'name tag size hands','excluded');
+        check(typeof r.name==='string'&&r.name.trim()&&r.name.length<=40&&typeof r.tag==='string'&&r.tag.length<=24&&typeof r.size==='string'&&r.size.length<=32,at,'請核對範圍名稱、標籤與尺寸');
+        check(isObject(r.hands)&&Object.entries(r.hands).every(([k,n])=>labels.has(k)&&natural(n)&&n<=999999),at,'請核對牌型與次數');
+        if(Object.hasOwn(r,'excluded'))check(Array.isArray(r.excluded)&&new Set(r.excluded).size===r.excluded.length&&
+          r.excluded.every(k=>labels.has(k)&&!Object.hasOwn(r.hands,k)),at,'排除的牌型不可重複或在範圍內');
+      }
+    }
     if(Object.hasOwn(p,'handNotes')){
       check(Array.isArray(p.handNotes),w+'.handNotes','應為陣列');
       for(const m of p.handNotes) {

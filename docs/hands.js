@@ -488,8 +488,9 @@ const HandBook=(()=>{
       const eqTag=eqVal!=null?`<b class="hbSeatEq${eqVal>=.5?' isLead':''}">${fmtEq(eqVal)}</b>`:'';
       const body=`${cards}<small>${i+1}${tag?' '+tag:''}</small><span>${esc(txt)}</span>${s.stack!=null?`<em>${amount(remaining[i])}</em>`:''}${eqTag}${i===h.button?buttonChip(i,true):''}`;
       const cls='seat '+(choosing?'unknown':s.type)+(p?' linked':'')+((editing&&actor===i||frame?.seat===i)?' selected':'')+(folded?' folded':'');
-      const tagMove=last?`<strong class="hbMove" data-move="${last.move}">${last.move}${last.amount!=null?' '+fmt(last.amount):''}</strong>`:'';
-      const style=`style="${p?'--player:'+tones[p.tone]+';':''}left:${seatsPos[i][0]}%;top:${seatsPos[i][1]}%"`;
+      const moveLabel=last?.amount>=1000000?({'All-in':'AI',Raise:'R',Bet:'B',Call:'C',Limp:'L'}[last.move]||last.move):last?.move;
+      const tagMove=last?`<strong class="hbMove" data-move="${last.move}">${moveLabel}${last.amount!=null?' '+fmt(last.amount):''}</strong>`:'';
+      const style=`data-slot="${i}" style="${p?'--player:'+tones[p.tone]+';':''}left:${seatsPos[i][0]}%;top:${seatsPos[i][1]}%"`;
       return editing?btn(body+tagMove,'hb:seat:'+i,cls,`${style} aria-label="${esc([title(i),txt,tag,remaining[i]!=null?T('剩余码量')+' '+amount(remaining[i]):''].filter(x=>x!=null).join(' '))}"`):`<div class="${cls}" ${style}>${body}${tagMove}</div>`
     }).join('')}
    </div>`
@@ -780,9 +781,9 @@ const HandBook=(()=>{
  function caption(h){
    const text=shortLines(h);
    if(!text)return h.seats.some(s=>s.cards.length)?`<div class="hbShort">${btn('▶ '+T('回放'),'hb:replay','hbLaunch smallbtn')}</div>`:'';
-   return `<div class="hbShort"><div class="spread"><strong>${T('行动简写')}</strong>
+   return `<div class="hbShort"><div class="spread">${btn(T('行动简写')+' ⌄','hb:toggleText','sub small','aria-controls="hbText" aria-expanded="false"')}
      <div class="row">${btn(T('行动线图'),'hb:diagram','sub accent small')}${btn(T('复制'),'hb:copy','sub small')}${btn('▶ '+T('回放'),'hb:replay','hbLaunch smallbtn')}</div></div>
-     <div class="hbText" id="hbText" dir="ltr">${esc(text)}</div></div>`
+     <div class="hbText" id="hbText" dir="ltr" hidden>${esc(text)}</div></div>`
  }
  // The image is a projection of the actual replay. Never include player names,
  // ledger identifiers, timestamps or private notes in a shareable file.
@@ -874,7 +875,7 @@ const HandBook=(()=>{
    try{await navigator.clipboard.writeText(text)}
    catch{
      if(!$('hbText'))sheet(T('行动简写'),`<div class="hbText" id="hbText" dir="ltr">${esc(text)}</div>`);
-     const el=$('hbText');
+     const el=$('hbText');el.hidden=false;
      const r=document.createRange(),s=window.getSelection();
      r.selectNodeContents(el);s.removeAllRanges();s.addRange(r);
      if(!document.execCommand('copy'))return toast(T('已选中简写，可长按复制'));
@@ -1001,7 +1002,7 @@ const HandBook=(()=>{
      }).join('')}
     ${sel?`<div class="hbMoves">${options.buttons.map(m=>btn(m,'hb:move:'+m,'',`data-move="${m}"${options.short&&m==='Raise'?' disabled':''}`)).join('')}</div>`:''}
     <div class="spread hbAdvance">${btn('↶ '+T('撤回'),'hb:undo','sub small',h.lines[street].length?'':'disabled')}
-    ${btn(st+' · '+T('起始底池')+' '+amount(potState(h,street).opening)+' ›','hb:pot','sub small')}
+    ${btn(T('起始底池')+' '+amount(potState(h,street).opening)+' ›','hb:pot','sub small')}
     ${street===3?btn(T('看行动线')+' ›','hb:scroll','sub accent small'):btn(streets[street+1]+' ›','hb:next','sub accent small')}</div>
    </div>`
  }
@@ -2124,7 +2125,12 @@ const HandBook=(()=>{
       break
     }
     case 'png':return saveDiagram();
-    case 'copy':stop();if(screen==='detail')render();await copyText();break;
+    case 'toggleText':{
+       const el=$('hbText');el.hidden=!el.hidden;
+       const toggle=document.querySelector('[data-do="hb:toggleText"]');
+       toggle.setAttribute('aria-expanded',String(!el.hidden));toggle.textContent=T('行动简写')+(el.hidden?' ⌄':' ⌃');break
+     }
+     case 'copy':stop();if(screen==='detail')render();await copyText();break;
     case 'steps':replay.steps=!replay.steps;render();break;
     case 'correct':stop();replay=null;enter('editor');break;
     case 'replay':beginReplay();break;

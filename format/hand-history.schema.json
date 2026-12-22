@@ -113,6 +113,52 @@
             },
             "additionalProperties": false
           }
+        },
+        "preflopRanges": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "tag",
+              "size",
+              "hands"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "\\S",
+                "maxLength": 40
+              },
+              "tag": {
+                "type": "string",
+                "maxLength": 24
+              },
+              "size": {
+                "type": "string",
+                "maxLength": 32
+              },
+              "hands": {
+                "type": "object",
+                "propertyNames": {
+                  "$ref": "#/$defs/holding"
+                },
+                "additionalProperties": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 999999
+                }
+              },
+              "excluded": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "$ref": "#/$defs/holding"
+                }
+              }
+            }
+          }
         }
       },
       "additionalProperties": false
@@ -379,6 +425,10 @@
         }
       },
       "additionalProperties": false
+    },
+    "holding": {
+      "type": "string",
+      "pattern": "^(?:AA|A[KQJT98765432][so]|KK|K[QJT98765432][so]|QQ|Q[JT98765432][so]|JJ|J[T98765432][so]|TT|T[98765432][so]|99|9[8765432][so]|88|8[765432][so]|77|7[65432][so]|66|6[5432][so]|55|5[432][so]|44|4[32][so]|33|3[2][so]|22)$"
     }
   }
 }

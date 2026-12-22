@@ -4,11 +4,11 @@
 
 ## 短寫優先順序
 
-- 最長詞優先。CC 3B、CC3bet、cold call 3-bet、冷跟三注、冷跟 3B 都是面對已存在的 3-bet 做一次 Call。保留開注者與 3-bettor。不可把它拆成兩次 C、一次新 Raise，或跟 3BB。缺前序時問誰開、誰再加、尺寸各多少。CC 4B 同理。已經開注再跟 3B 的人只是 Call。
+- 最長詞優先。CC 3B、CC3bet、cold call 3-bet、冷跟三注、冷跟 3B 都是面對已存在的 3-bet 做一次 Call。保留開注者與 3-bettor。不可把它拆成兩次 C、一次新 Raise，或跟 3BB。缺前序時只問誰開、誰再加注；只缺尺寸留空，由介面補填。CC 4B 同理。已經開注再跟 3B 的人只是 Call。
 - C / call / core / 跟 / 跟注 / 平跟 表示 Call。口述的 co 或扣在明確的動作位且面對下注時也可能是 call。CO / cutoff 是位置。C open 或 C 3B 若 C 是行動者而且上下文明確，可指 CO。CO C 是 CO 跟注。無下注可跟時不可硬記 Call，核對是否表示 Check。
 - F / fo / fold / muck / 蓋 / 盖 / 棄 / 弃 / 丟 / 不跟 表示 Fold。F 後面是三張牌或冒號加牌面時指 Flop。「他 3000 就蓋了」是面對 3000 直接棄牌，這個動作投入為零。即使稍後才補述，也要排回面對該注的位置。「跟了 3000 再蓋」則須保留跟注。攤牌時 muck 是沒亮底牌，不能補一個棄牌。X / chk / check / 過 / 过 / 讓牌 / 敲桌 是 Check。下注前的 B 是 Bet，面對下注的 R 是 Raise，L 是 Limp，AI 是 All-in。
 - CC 翻前可指 cold call。翻後 OOP 說 CC 或 c/c 可能是 check-call，要確認有對手下注夾在其中。兩個不同位置各說 C 是兩個跟注。XX / x-x / check through / 雙過 / 双过 / 都過 代表仍可行動者各過一次，按順序展開。兩個人以上時確認「雙過」是否包含所有人。
-- 3B/3bet/3-bet/三注/再加、4B/四注、5B 指下注層級。盲注是翻前第一層，open 是第二層。翻後 Bet、Raise 後才是 3B。3BB 是大小，open 3b 這種已明示動作的尺寸才可按 3BB 解讀。3BP/4BP 指底池類型，不能憑它補出加注者。B33、B50、B75 常指底池比例，與 B 3300 不同，無單位須核對。
+- 3B/3bet/3-bet/三注/再加注、4B/四注、5B 指下注層級。盲注是翻前第一層，open 是第二層。翻後 Bet、Raise 後才是 3B。3BB 是大小，open 3b 這種已明示動作的尺寸才可按 3BB 解讀。3BP/4BP 指底池類型，不能憑它補出加注者。B33、B50、B75 常指底池比例，與 B 3300 不同，無單位須核對。
 - PF / pre / 翻前，F / flop / 翻牌，T / turn / 轉牌 / 转牌，R / river / 河牌。R 夾在位置和尺寸之間是 Raise。Th 是紅心十。As、Ks、Tc、10♣、黑桃 A 按牌面辨識，花色 c 不表示跟注。BTN、BB、CO 不拆字。用空格、逗號、斜線、箭頭、換行、分號分段時先保留複合詞、盲注和分數。
 
 ## 玩家、位置和底池
@@ -23,11 +23,11 @@
 - OR / RFI / open raise / open / 開池 / 开池 / 開到 / 起到，尚未有人入池時主動加注。minraise / min-click / 最小加注，click back / 小幅再加。steal / 偷盲、resteal / 反偷、defend / 護盲 說明意圖，護盲可能跟也可能再加。
 - limp / open limp / 跛入 / 溜入，第一個跟大盲。overlimp / 跟著溜入，complete / 小盲補齊，limp behind / 後面跟入。L/C、L/F、L/R 分別是先跛入、有人加注後跟、棄、反加。iso / isolation raise / 隔離加注 是對跛入者加注，保留先前跛入。
 - flat / flat call / 平跟 / 跟平，cold call / 冷跟，overcall / 已有人跟再跟，smooth call / 跟住，snap call / 秒跟，tank call / 長考跟，call off / 跟到全下。時間和心理觀察進 note。只在籌碼確實用完時記 All-in。
-- 3B、4B、5B、re-raise / 再加，cold 4B / 冷四注、cold 5B / 冷五注 是未自願參與前面行動者直接再加。SQ / SQZ / squeeze / 擠壓 / 挤压 需要開注、至少一位平跟者、再加注者。保留平跟者與其後面回應。backraise / 先平跟再反加 要保留同一人之前的 Call。4B jam 是一次全下再加，不是兩次下注。
+- 3B、4B、5B、re-raise / 再加注，cold 4B / 冷四注、cold 5B / 冷五注 是未自願參與前面行動者直接再加。SQ / SQZ / squeeze / 擠壓 / 挤压 需要開注、至少一位平跟者、再加注者。保留平跟者與其後面回應。backraise / 先平跟再反加 要保留同一人之前的 Call。4B jam 是一次全下再加，不是兩次下注。
 
 ## 翻後串聯
 
-- X/C、XC、check-call、過牌跟注，X/F、XF、check-fold、過牌棄牌，X/R、XR、C/R、check-raise、過牌加注、過加。依次還原本人 Check → 對方 Bet → 本人 Call / Fold / Raise。x/jam / 過牌推 是 Check → 對手下注 → All-in。對手的下注已在別處提到就合併。沒有下注者或尺寸就追問，不可讓一人連動。
+- X/C、XC、check-call、過牌跟注，X/F、XF、check-fold、過牌棄牌，X/R、XR、C/R、check-raise、過牌加注、過加。依次還原本人 Check → 對方 Bet → 本人 Call / Fold / Raise。x/jam / 過牌推 是 Check → 對手下注 → All-in。對手的下注已在別處提到就合併。不知道誰下注才追問，只缺尺寸留空，不可讓一人連動。
 - B/C、B/F、B/3B、R/F、R/C 分別為先下注或加注，面對別人的加注再跟、棄或反加。斜線也可表示計畫或多街順序。「想 B/F」「如果他打我就 F」只是計畫，不能當作已發生。call down / 跟到底 要逐街確認對方有下注。
 - lead / 領打 / 领先打，donk / donk bet / 反主動下注，通常指先前跟注者在新一街先於前一街主動者下注。c-bet / CB / 續打 / 持續下注 指前一街主動者延續攻勢。delayed c-bet / 延遲持續下注 表示翻牌未續打。check back / xb / 過回 是後位在前面過牌後也過。stab / 偷打一槍、probe / 試探下注、float / 飄跟、block bet / 阻擋注 只有實際下注或跟注才記動作。
 - barrel / 開槍、double barrel / 二槍、triple barrel / 三槍、連開三條 表示多街下注，需要各街牌面、回應與尺寸。overbet / OB / 超池，pot / 滿池，underbet / 小注，thin value / 薄價值，bluff / 詐唬，semi-bluff / 半詐唬，trap / 埋伏，slow play / 慢打。目的和事後評論保存在 note。

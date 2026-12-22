@@ -99,8 +99,24 @@ def readable(rows):
             for street,line in zip(("翻前","翻牌","转牌","河牌"),h["lines"]):
                 if line:print(street,clean(" · ".join(label(a["seat"])+" "+str(a["move"])+" "+str(a["amount"] or "") for a in line)))
 
+def stats(db):
+    # Count submitted hands once even across retries and follow-up answers.
+    # A 200 means the server produced a reply, not that the phone saved it.
+    return db.execute("""WITH totals AS (
+        SELECT hand,
+            count(DISTINCT CASE WHEN json_extract(CAST(body AS TEXT),'$.event')='input' THEN turn END) AS turns,
+            max(CASE WHEN json_extract(CAST(body AS TEXT),'$.event')='result'
+                AND json_extract(CAST(body AS TEXT),'$.status')=200 THEN 1 ELSE 0 END) AS replied
+        FROM history GROUP BY hand)
+        SELECT count(*),coalesce(sum(turns),0),coalesce(sum(replied),0)
+        FROM totals WHERE turns>0""").fetchone()
+
 def local(args):
-    db=sqlite3.connect((ROOT/"history.db").as_uri()+"?mode=rw",uri=True,timeout=2)
+    mode="rw" if args[:1]==["delete"] else "ro"
+    db=sqlite3.connect((ROOT/"history.db").as_uri()+"?mode="+mode,uri=True,timeout=2)
+    if args==["stats"]:
+        print("转写 {} 手，共 {} 轮，其中 {} 手至少生成过一次回复".format(*stats(db)))
+        return
     if args==["list"]:
         for k,t,n,questions,status in db.execute("""SELECT hand,max(at),
                 sum(json_extract(CAST(body AS TEXT),'$.event')='input'),
@@ -110,7 +126,7 @@ def local(args):
             print(stamp(t),k[:16],n,"轮",questions,"个问题",status or "进行中")
         return
     if len(args)!=2 or args[0] not in ("show","json","delete") or not re.fullmatch("[0-9a-f]{16,64}",args[1]):
-        sys.exit("list | show 记录编号 | json 记录编号 | delete 记录编号")
+        sys.exit("stats | list | show 记录编号 | json 记录编号 | delete 记录编号")
     keys=db.execute("SELECT DISTINCT hand FROM history WHERE hand LIKE ?",(args[1]+"%",)).fetchall()
     if len(keys)!=1:sys.exit("没有唯一匹配的记录")
     if args[0]=="delete":

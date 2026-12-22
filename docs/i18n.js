@@ -6,6 +6,10 @@ const I18n=(()=>{
  // Simplified source label -> [Traditional Chinese, English].
  const labels={
   "未通过账本校验，旧账已保留。请检查刚才的修改。": ["帳本檢查未通過，已保留原帳本。請檢查剛才的修改。","Validation failed. The original ledger is intact. Check your last edit."],
+  "无法保留升级前副本，已暂停写入。请检查存储空间。": ["無法保留升級前副本，已暫停寫入。請檢查儲存空間。","Save paused. Check free space for a pre-update copy."],
+  "升级前副本": ["升級前副本","Pre-update copy"],
+  "删除升级前副本？": ["刪除升級前副本？","Delete the pre-update copy?"],
+  "有 {0} 笔同编号内容不同，保留本机版本。": ["有 {0} 筆同編號內容不同，保留本機版本。","{0} matching IDs have different contents. Local versions will be kept."],
   "替换前副本": ["替換前副本","Pre-restore copy"],
   "保留上次整本恢复前的原文件。请下载后从完整备份恢复。": ["保留上次整本還原前的原始檔。請先下載，再從完整備份還原。","Download the file from before your last restore, then use Restore."],
   "删除替换前副本？": ["刪除替換前副本？","Delete the pre-restore copy?"],

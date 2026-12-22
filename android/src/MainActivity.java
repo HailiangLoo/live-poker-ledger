@@ -18,11 +18,13 @@ import javax.net.ssl.HttpsURLConnection;
 public class MainActivity extends Activity {
     private WebView view;
     private FrameLayout frame;
-    private AtomicFile book,usage,handPending,beforeRestore;
+    private AtomicFile book,usage,handPending,beforeRestore,beforeUpgrade;
     // Activity instances may outlive one another. Compare and commit under one process lock.
     private static final Object LEDGER_LOCK=new Object();
     private String opened;
-    private static final int OPEN=71, SAVE=72, SAVE_USAGE=73, SAVE_HAND=74, SAVE_PREVIOUS=75, LIMIT=12000000;
+    private byte[] unreadable;
+    private int buildNumber;
+    private static final int OPEN=71, SAVE=72, SAVE_USAGE=73, SAVE_HAND=74, SAVE_PREVIOUS=75, SAVE_UPGRADE=76, LIMIT=12000000;
     private byte[] handPng;
     private static final String HAND_ENDPOINT="https://ledger-hand.tailb8f99e.ts.net/hand";
     private static final String HOME="file:///android_asset/index.html";
@@ -31,6 +33,9 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         book=new AtomicFile(new File(getFilesDir(),"ts-ledger.json"));
         beforeRestore=new AtomicFile(new File(getFilesDir(),"ts-ledger.before-restore.json"));
+        beforeUpgrade=new AtomicFile(new File(getFilesDir(),"ts-ledger.before-upgrade"));
+        try{buildNumber=getPackageManager().getPackageInfo(getPackageName(),0).versionCode;}
+        catch(android.content.pm.PackageManager.NameNotFoundException e){throw new IllegalStateException(e);}
         usage=new AtomicFile(new File(getFilesDir(),"usage.json"));
         handPending=new AtomicFile(new File(getFilesDir(),"hand-pending.json"));
         view=new WebView(this);
@@ -107,16 +112,31 @@ public class MainActivity extends Activity {
         }
     }
 
+    private byte[] original(AtomicFile file){
+        try{return file.readFully();}catch(IOException e){return null;}
+    }
+    // One atomic record couples the target build to the exact pre-upgrade bytes.
+    // A header alone records a new install or an explicitly discarded snapshot.
+    private boolean snapshot(byte[] data){
+        byte[] old=original(beforeUpgrade);
+        if(old!=null){
+            if(old.length<4)return false;
+            if(java.nio.ByteBuffer.wrap(old).getInt()>=buildNumber)return true;
+        }else if(beforeUpgrade.getBaseFile().exists()||new File(beforeUpgrade.getBaseFile()+".bak").exists())return false;
+        return writeBytes(beforeUpgrade,java.nio.ByteBuffer.allocate(4+data.length).putInt(buildNumber).put(data).array());
+    }
     private boolean writeData(AtomicFile file,String s){
+        byte[] bytes=s.getBytes(StandardCharsets.UTF_8);
+        return bytes.length<=LIMIT && writeBytes(file,bytes);
+    }
+    private boolean writeBytes(AtomicFile file,byte[] bytes){
             synchronized(file) {
                 FileOutputStream stream=null;
                 try{
-                    byte[] bytes=s.getBytes(StandardCharsets.UTF_8);
-                    if(bytes.length>LIMIT)return false;
                     stream=file.startWrite();
                     stream.write(bytes);
                     file.finishWrite(stream);
-                    return s.equals(readData(file));
+                    return java.util.Arrays.equals(bytes,file.readFully());
                 }catch(IOException e){if(stream!=null)file.failWrite(stream);return false;}
             }
     }
@@ -127,7 +147,14 @@ public class MainActivity extends Activity {
             runOnUiThread(()->setAppearance(light));
         }
         @JavascriptInterface public String openBook(){
-            synchronized(LEDGER_LOCK){opened=readData(book);return opened;}
+            synchronized(LEDGER_LOCK){
+                opened=readData(book);
+                unreadable="!".equals(opened)?original(book):null;
+                return opened;
+            }
+        }
+        @JavascriptInterface public boolean canRecoverRaw(){
+            synchronized(LEDGER_LOCK){return unreadable!=null;}
         }
         // Read-only queries (including exports) must not clear stale-write protection.
         @JavascriptInterface public String load(){
@@ -135,16 +162,37 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public String saveChecked(String next,boolean replace){
             synchronized(LEDGER_LOCK){
-                if(opened==null||"!".equals(opened)||next==null||next.isEmpty())return "failed";
+                if(opened==null||next==null||next.isEmpty()||next.getBytes(StandardCharsets.UTF_8).length>LIMIT)return "failed";
+                if("!".equals(opened)&&(!replace||unreadable==null))return "failed";
                 if(!opened.equals(readData(book)))return "stale";
-                if(replace&&!opened.isEmpty()&&!writeData(beforeRestore,opened))return "backup";
+                if(unreadable!=null&&!java.util.Arrays.equals(unreadable,original(book)))return "stale";
+                byte[] prior=unreadable!=null?unreadable:opened.getBytes(StandardCharsets.UTF_8);
+                if(!snapshot(prior))return "upgrade";
+                if(replace&&!opened.isEmpty()&&!writeBytes(beforeRestore,prior))return "backup";
                 if(!writeData(book,next))return "failed";
-                opened=next;
+                opened=next;unreadable=null;
                 return "ok";
             }
         }
         @JavascriptInterface public boolean hasPrevious(){
             synchronized(LEDGER_LOCK){return beforeRestore.getBaseFile().exists()||new File(beforeRestore.getBaseFile()+".bak").exists();}
+        }
+        @JavascriptInterface public boolean hasUpgrade(){
+            synchronized(LEDGER_LOCK){
+                byte[] data=original(beforeUpgrade);
+                return data!=null&&data.length>4;
+            }
+        }
+        @JavascriptInterface public boolean deleteUpgrade(){
+            synchronized(LEDGER_LOCK){
+                byte[] data=original(beforeUpgrade);
+                return data!=null&&data.length>=4&&opened!=null&&opened.equals(readData(book))
+                    &&writeBytes(beforeUpgrade,java.util.Arrays.copyOf(data,4));
+            }
+        }
+        @JavascriptInterface public void exportUpgrade(String filename){
+            runOnUiThread(()->pick(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json")
+                    .putExtra(Intent.EXTRA_TITLE,filename),SAVE_UPGRADE));
         }
         @JavascriptInterface public void exportPrevious(String filename){
             runOnUiThread(()->pick(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json")
@@ -219,7 +267,8 @@ public class MainActivity extends Activity {
             c.setDoOutput(true);
             try(OutputStream out=c.getOutputStream()){out.write(body.getBytes(StandardCharsets.UTF_8));}
             status=c.getResponseCode();
-            if(status==200||status==202)try(InputStream in=c.getInputStream();ByteArrayOutputStream buf=new ByteArrayOutputStream()){
+            if(status==200||status==202||status==503)try(InputStream in=status==503?c.getErrorStream():c.getInputStream();ByteArrayOutputStream buf=new ByteArrayOutputStream()){
+                if(in==null)throw new IOException();
                 byte[] chunk=new byte[4096];int n;
                 while((n=in.read(chunk))!=-1){
                     if(buf.size()+n>524288)throw new IOException();
@@ -260,15 +309,19 @@ public class MainActivity extends Activity {
                     try(OutputStream out=getContentResolver().openOutputStream(data.getData(),"wt")){
                         out.write(png);
                     }
-                }else if(code==SAVE||code==SAVE_USAGE||code==SAVE_PREVIOUS){
-                    String s;
+                }else if(code==SAVE||code==SAVE_USAGE||code==SAVE_PREVIOUS||code==SAVE_UPGRADE){
+                    byte[] dataBytes;
                     synchronized(LEDGER_LOCK){
-                        s=readData(code==SAVE?book:code==SAVE_PREVIOUS?beforeRestore:usage);
+                        dataBytes=original(code==SAVE?book:code==SAVE_PREVIOUS?beforeRestore:code==SAVE_UPGRADE?beforeUpgrade:usage);
+                        if(dataBytes==null)throw new IOException();
+                        if(code==SAVE_UPGRADE){
+                            if(dataBytes.length<=4)throw new IOException();
+                            dataBytes=java.util.Arrays.copyOfRange(dataBytes,4,dataBytes.length);
+                        }
+                        if(code==SAVE&&dataBytes.length==0&&(unreadable==null||unreadable.length!=0))throw new IOException();
                     }
-                    // Never substitute an empty ledger if the source disappeared during the picker.
-                    if(s.equals("!")||s.isEmpty())throw new IOException();
                     try(OutputStream out=getContentResolver().openOutputStream(data.getData(),"wt")){
-                        out.write(s.getBytes(StandardCharsets.UTF_8));
+                        out.write(dataBytes);
                     }
                     message(code==SAVE_USAGE?"已导出使用分析":"已导出本机备份");
                 }

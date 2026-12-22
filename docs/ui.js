@@ -15,8 +15,8 @@ const readStored=()=>native?native.load():localStorage.getItem(key);
 const maxBookBytes=12000000;
 try{
  const s=native?.openBook?native.openBook():readStored();
- if(s==='!'||(!native&&s===''))throw Error();
  loadedBook=s;
+ if(s==='!'||(!native&&s===''))throw Error();
  db=s?JSON.parse(s):blank()
 }catch{storageIssue=true;db=blank()}
 const LEDGER_BATCH=200;
@@ -89,7 +89,7 @@ function persist(replace=false){
    else{localStorage.setItem(key,s);if(readStored()!==s)result='failed'}
  }catch{result='failed'}
  saveFailed=result!=='ok';
- if(saveFailed)throw Error(result==='stale'?staleMessage():result==='backup'?copyError():T('保存失败，请检查存储空间并先导出备份'));
+ if(saveFailed)throw Error(result==='stale'?staleMessage():result==='upgrade'?T('无法保留升级前副本，已暂停写入。请检查存储空间。'):result==='backup'?copyError():T('保存失败，请检查存储空间并先导出备份'));
  loadedBook=s;
  storageIssue=false
 }
@@ -627,6 +627,7 @@ const roleOptions=()=>[...Object.entries(classes).map(([k,l])=>({key:k,name:T(l)
 const tagPresets=()=>Array.isArray(db.tagPresets)?db.tagPresets:defaultBasicTags;
 const tagLabel=t=>defaultBasicTags.includes(t)?T(t):t;
 const fields=['tags','traits','actions','examples'];
+const isSeatLabel=name=>/^(?:UTG(?:\+[1-4])?|LJ|HJ|CO|BTN|BU|SB|BB|Hero|Villain(?:\s*\d+)?|V\d+|我|本人|自己|[对對]手\s*\d*|玩家\s*\d*|大[盲忙芒]|小[盲忙]|按[鈕钮]|[庄莊][家位]|[枪槍]口(?:加[一二三四])?|荷官|前位|後位|后位|老外|大叔|[鱼魚]|reg|[娱娛][乐樂]玩家|常客)$/i.test(name.trim());
 const playerNameKey=name=>name.trim().toLowerCase();
 const personById=id=>db.players.find(p=>p.id===id);
 // Keep imports and existing ids exact. Script-insensitive matching is for user input only.
@@ -699,7 +700,7 @@ function syncOrphanHandPlayers(book){
      const s=h.seats[i];
      if(!s||!TS.inPlay(s)||s.type==='me'||s.playerId||typeof s.name!=='string')continue;
      const raw=s.name.trim();
-     if(!raw)continue;
+     if(!raw||isSeatLabel(raw))continue;
      const key=playerNameKey(raw);
      let p=byName.get(key);
      if(p===null)continue; // Same name with distinct profile IDs is ambiguous.
@@ -990,6 +991,8 @@ function profileValues(value,id){
 const PlayerRanges=(()=>{
  const labels=new Set(Holdem.cells.map(c=>c.label)),limit=999999;
  const presets=['Limp','Open','ISO','3-bet','Squeeze','4-bet'];
+ const undo=[];
+ let priorExclusions=new Set();
  let items=[],active=-1,tool='select',draftRange=null,initial;
  function validRanges(list){
    return Array.isArray(list)&&list.every(r=>r&&typeof r.name==='string'&&r.name.trim()&&r.name.length<=40&&
@@ -1028,7 +1031,7 @@ const PlayerRanges=(()=>{
    ${input('prSize',T('下注尺寸'),r.size,'text','maxlength="32" placeholder="3 BB / 1,800"')}</div>
    <div class="prTags">${presets.map((t,i)=>btn(t,'pr:tag:'+i,'outline')).join('')}</div>
    <div class="seg prTools">${[['select','圈选范围'],['exclude','排除'],['add','出现 +1'],['minus','次数 −1']].map(([k,t])=>btn(T(t),'pr:tool:'+k,'')).join('')}</div>
-   <div class="spread prTotals"><b id="prTotals"></b><small id="prSeen"></small></div>
+   <div class="spread prTotals"><b id="prTotals"></b><small id="prSeen"></small>${btn('↶ '+T('撤回'),'pr:undo','sub smallbtn','id="prUndo" disabled')}</div>
    <div id="prGrid" class="odGrid matrix">${Holdem.cells.map(c=>btn(c.label,'pr:cell:'+c.i,c.pair?'pair':c.suited?'suited':'off')).join('')}</div>
    <div class="prLegend"><i></i>${T('推测')}<i></i>${T('已出现')}<i></i>${T('排除')}</div>
    <small id="prHint" role="status"></small>
@@ -1067,6 +1070,10 @@ const PlayerRanges=(()=>{
    for(const b of $('rangeEditor').querySelectorAll('.prTags button'))
      b.setAttribute('aria-pressed',String(b.textContent.toLowerCase()===$('prTag').value.trim().toLowerCase()))
  }
+ function rememberRange(){
+   if(undo.length>=60)undo.shift();
+   undo.push({hands:{...draftRange.hands},excluded:[...draftRange.excluded],prior:new Set(priorExclusions)});$('prUndo').disabled=false
+ }
  function brush(i,erase){
    const label=Holdem.cells[i].label,r=draftRange;
    if(r.hands[label]>0){
@@ -1093,14 +1100,19 @@ const PlayerRanges=(()=>{
    grid.onpointerdown=e=>{
      const i=index(e.target);dragged=false;
      if(i==null||!e.isPrimary||e.button||!grid.classList.contains('painting'))return;
-     stroke={id:e.pointerId,i:+i,erase:marked(+i)}
+     stroke={id:e.pointerId,i:+i,erase:marked(+i),x:e.clientX,y:e.clientY,top:aux.scrollTop,touch:e.pointerType==="touch"}
    };
    grid.onpointermove=e=>{
      if(!stroke||stroke.id!==e.pointerId)return;
      if(!e.buttons){stroke=null;return}
+     if(stroke.scroll){aux.scrollTop=stroke.top+stroke.y-e.clientY;return}
      const to=index(document.elementFromPoint(e.clientX,e.clientY));
      if(to==null||+to===stroke.i)return;
-     if(!dragged){dragged=true;grid.setPointerCapture(e.pointerId);brush(stroke.i,stroke.erase)}
+     if(!dragged&&stroke.touch&&Math.abs(e.clientY-stroke.y)>Math.abs(e.clientX-stroke.x)*1.3&&aux.scrollHeight>aux.clientHeight){
+        dragged=true;stroke.scroll=true;grid.setPointerCapture(e.pointerId)
+      }
+      if(stroke.scroll){aux.scrollTop=stroke.top+stroke.y-e.clientY;return}
+      if(!dragged){dragged=true;rememberRange();grid.setPointerCapture(e.pointerId);brush(stroke.i,stroke.erase)}
      const x=stroke.i%13,y=Math.floor(stroke.i/13),dx=to%13-x,dy=Math.floor(to/13)-y,steps=Math.max(Math.abs(dx),Math.abs(dy));
      for(let j=1;j<=steps;j++)brush(Math.round(y+dy*j/steps)*13+Math.round(x+dx*j/steps),stroke.erase);
      stroke.i=+to
@@ -1113,7 +1125,7 @@ const PlayerRanges=(()=>{
  function open(i){
    active=i;
    const r=draftRange=i<0?{name:'',tag:'',size:'',hands:{}}:clone(items[i]);
-   r.excluded??=[];initial=JSON.stringify(r);
+   undo.length=0;priorExclusions.clear();r.excluded??=[];initial=JSON.stringify(r);
    aux.innerHTML=panel(r);
    const editor=$('rangeEditor');
    aux.addEventListener('close',()=>{if(draftRange===r)draftRange=null;editor.remove()},{once:true});
@@ -1134,6 +1146,10 @@ const PlayerRanges=(()=>{
    if(cmd==='new'||cmd==='open')return open(cmd==='new'?-1:i);
    if(!r)return;
    if(cmd==='cancel')return cancel();
+   if(cmd==='undo'){
+     if(undo.length){const {prior,...previous}=undo.pop();priorExclusions=prior;Object.assign(r,previous);selectTool(tool);update();$('prUndo').disabled=!undo.length}
+     return
+   }
    if(cmd==='done'){
      if(!r.name.trim()){$('prName').focus();$('prName').setCustomValidity(T('请填写范围名称'));$('prName').reportValidity();return}
      if(initial!==JSON.stringify(r)){
@@ -1155,13 +1171,16 @@ const PlayerRanges=(()=>{
    }
    if(cmd!=='cell')return;
    const label=Holdem.cells[i].label,n=r.hands[label];
-   if(tool==='select'||tool==='exclude')return brush(i,marked(i));
+   if(tool==='select'||tool==='exclude'){if(!n)rememberRange();return brush(i,marked(i))}
+   if(tool==='add'?n!==limit:!!n)rememberRange();
    if(tool==='add'){
      if(n===limit)return;
+     if(r.excluded.includes(label))priorExclusions.add(label);
      r.excluded=r.excluded.filter(k=>k!==label);r.hands[label]=(n||0)+1
    }else{
      if(!n){$('prHint').textContent=label+' · '+T('出现 {0} 次',0);return}
-     r.hands[label]=n-1
+     if(n===1&&priorExclusions.delete(label)){delete r.hands[label];r.excluded.push(label)}
+     else r.hands[label]=n-1
    }
    update(i)
  }
@@ -3390,6 +3409,9 @@ function openSessionSeat(evId,seatIdx){
  </div>`;
  const box=aux.firstElementChild;
  const saveRoster=(mutBase,mutLists,newPlayer=null,keepOpen=false)=>{
+   // A failed change() restores a clone. A retry must bind to the current ledger.
+   const e=quick&&draft()?.id===evId?draft():db.events.find(x=>x.id===evId&&x.kind==='cash');
+   if(!e)throw Error(staleMessage());
    const top=modal.scrollTop;
    const liveLog=isLiveTrackedLog(e);
    const nextBase=clone(sessionBaseSeats(e));
@@ -3643,6 +3665,10 @@ function estimateHistory(){
 }
 const hasRecovery=()=>typeof LPL!=='undefined';
 function previousControls(){
+ const upgrade=native?.hasUpgrade?.()?`<details><summary>${T('升级前副本')}</summary><div class="spread">${btn(T('下载副本'),'upgradeBackup','sub accent')+btn(T('删除副本'),'upgradeDelete','sub neg')}</div></details>`:'';
+ return upgrade+restoreControls()
+}
+function restoreControls(){
  const exists=native?native.hasPrevious?.():hasRecovery()?LPL.hasPrevious():!!localStorage.getItem(key+'.previous');
  if(!exists)return '';
  return `<details><summary>${T('替换前副本')}</summary><small>${T('保留上次整本恢复前的原文件。请下载后从完整备份恢复。')}</small>
@@ -3669,7 +3695,7 @@ async function replaceLedger(incoming,expected){
  if(!fitsLedger(next))throw Error(T('账本超过 12 MB，未保存。请先导出备份。'));
  checkBook(JSON.parse(next));
  if(loadedBook!==expected||readStored()!==expected)throw Error(staleMessage());
- if(storageIssue&&(!expected||expected==='!'))throw Error(copyError());
+ if(storageIssue&&(!expected||expected==='!')&&!(expected==='!'&&native?.canRecoverRaw?.()))throw Error(copyError());
  if(expected&&!native){
    try{
      if(hasRecovery())await LPL.savePrevious(expected);
@@ -3695,7 +3721,7 @@ function exportFile(download=false){
  // Read the saved file directly. Export must work even when a write fails.
  let stored;
  try{stored=readStored()}catch{stored=null}
- if((!stored||stored==='!')&&(native||saveFailed||storageIssue||loadedBook!=null))
+ if((!stored||stored==='!')&&(native||saveFailed||storageIssue||loadedBook!=null)&&!(storageIssue&&stored==='!'&&native?.canRecoverRaw?.()))
    throw Error(T('无法读取已保存的账本，未导出空文件。'));
  // Use the actual Taipei export time, even before the 08:00 poker-day boundary.
  const [day,hour,minute]=clock().split(/[T:]/);
@@ -3794,6 +3820,12 @@ function checkBook(book,restore=false){
     (book.odds!=null&&!Odds.validState(book.odds))||(restore&&!Object.hasOwn(book,'draft')))throw Error(T('未知账本格式'));
  return normalizeBook(book)
 }
+function changedDuplicates(local,other){
+ const index=new Map((local||[]).map(x=>[x.id,x]));
+ const canonical=x=>JSON.stringify(x,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?
+   Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
+ return (other||[]).filter(x=>index.has(x.id)&&canonical(index.get(x.id))!==canonical(x)).length
+}
 window.receiveLedger=async function(s){
  const replace=replaceBook;replaceBook=false;
  try{
@@ -3822,7 +3854,8 @@ window.receiveLedger=async function(s){
   if(incoming.pokerDraft&&!db.pokerDraft&&!db.pokerHands?.some(h=>h.id===incoming.pokerDraft.id))hands.push(incoming.pokerDraft);
   const matches=nameConflicts(incoming.players);
   const review=importReview(fresh,hands,canDraft?incoming.draft:draft(),true)+conflictChoices(matches);
-  const extra=(moreHands?T('新增独立手牌 {0} 手。',moreHands):'')+
+  const conflicts=changedDuplicates(db.events,incoming.events)+changedDuplicates(db.pokerHands,incoming.pokerHands)+changedDuplicates(db.players,incoming.players);
+  const extra=(conflicts?T('有 {0} 笔同编号内容不同，保留本机版本。',conflicts):'')+(moreHands?T('新增独立手牌 {0} 手。',moreHands):'')+
    (incoming.pokerDraft?T(!db.pokerDraft&&!db.pokerHands?.some(h=>h.id===incoming.pokerDraft.id)?'同时恢复手牌草稿。':'保留本机记录，跳过传入的手牌草稿。'):'');
   if(!await ask(T('合并导入'),`${T('将新增')} ${fresh.length} ${T('笔，跳过')} ${incoming.events.length-fresh.length} ${T('笔同标识记录')}${labels.length?`${T('，补齐其中')} `+labels.length+` ${T('笔缺少的股份对象或费用备注')}`:''}${T('，同编号玩家保留本机档案。')}${canDraft?T('另恢复一张进行中的牌桌。'):canSetup?T('另恢复开桌前的座位。'):incoming.draft||incoming.setup?T('保留本机牌桌安排。'):''}${extra}${T('保留本机已有记录，继续吗？')}`,T('合并导入'),false,review))return;
   flushLiveNote();
@@ -3920,6 +3953,13 @@ async function act(action){
  case 'language':
    if(I18n.choices.some(([key])=>key===v)){
      change(()=>db.language=v);I18n.set(v);render();settings()
+   }
+   break;
+ case 'upgradeBackup':native.exportUpgrade('Poker-Ledger-before-upgrade-'+clock().replace(':','-')+'.json');break;
+ case 'upgradeDelete':
+   if(await ask(T('删除升级前副本？'),T('只删除这份副本，保留当前账本。'),T('删除副本'),true)){
+     if(!native.deleteUpgrade())throw Error(staleMessage());
+     $('restoreCopy').innerHTML=previousControls()
    }
    break;
  case 'previous':case 'previousDelete':await previousAction(k==='previousDelete');break;
@@ -4071,7 +4111,7 @@ async function act(action){
  }
  case 'stake':if(working.stake!==i){
   if(working.rebuys.length&&!await ask(T('切换级别？'),T('重购费用和本金会按新级别重新计算。'),T('切换级别')))return;
-  delete sessionOrigin.previousFee;
+  delete sessionOrigin.previousFee;delete sessionOrigin.beforeWaiver;
   const w=working,keepStart=w.quick==='timed'||(ms(w.end)-ms(w.start))/60000!==rules[w.stake].mins;
   working={...w,stake:i,buy:rules[i].buy,entry:rules[i].fee,start:keepStart?w.start:shift(w.end,-rules[i].mins),rebuys:w.rebuys.map(x=>({...x,buy:rules[i].buy,fee:rules[i].fee}))};
   suggestCash();render()
@@ -4102,8 +4142,8 @@ async function act(action){
  }
  case 'waiveFee':{
    const r=rules[working.stake];
-   if(working.entry>0&&working.entry!==r?.halfFee)sessionOrigin.previousFee=working.entry;
-   $('entry').value=working.entry===0?(sessionOrigin.previousFee??r?.fee??200):0;
+   if(working.entry>0)sessionOrigin.beforeWaiver=working.entry;
+   $('entry').value=working.entry===0?(sessionOrigin.beforeWaiver??r?.fee??200):0;
    preview();break
  }
  case 'cashAction':

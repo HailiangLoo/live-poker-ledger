@@ -90,6 +90,8 @@ def turn(p,conversation):
             r=event["result"]
             if r["status"]=="SUCCESS":return r
             detail=str([r.get(k) for k in ("status","error","message","errors","subtype")])
+            if re.search(r"\b429\b|rate.?limit|quota.exceeded|resource.exhausted",detail,re.I):
+                raise BlockingIOError()
             if re.search(r"unavailable|timed? ?out|deadline.exceeded|ECONN|ENETUNREACH|EAI_AGAIN|network|connection (?:reset|refused)|\b50[234]\b|no such host|temporary failure",detail,re.I):
                 raise ConnectionError()
             raise ValueError("provider")
@@ -104,7 +106,9 @@ if __name__ == "__main__":
         with tempfile.TemporaryDirectory(dir="/tmp") as temp:
             transcribe(request, Path(temp))
     except Exception as exc:
-        if isinstance(exc,(ConnectionError,TimeoutError)):
+        if isinstance(exc,BlockingIOError):
+            print('{"limited":true}',flush=True)
+        elif isinstance(exc,(ConnectionError,TimeoutError)):
             print('{"retry":true}',flush=True)
         # Keep only the failure class. No provider replies or request details.
         known = ("profile", "provider", "oversize", "request", "unexpected tool", "invalid hand field")
