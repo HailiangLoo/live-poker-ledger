@@ -572,9 +572,9 @@ details[open]>.fold::after{transform:rotate(225deg);margin-top:3px}
 .payCheck p,.handMath p{color:var(--dim);font-size:12px;margin:5px 0}
 .payCheck .stat b,.handMath .stat b{font-size:14px}
 .evSession{border-top:1px solid var(--line);padding-top:12px;font-size:14px}
-.evSession,.evSession span,.settleEV h3{color:var(--orange)}
-.evSession span{font-size:13px}
-.evSession .orange{font-size:16px;margin-left:4px}
+.evSession>.spread>b,.settleEV h3{color:var(--orange)}
+.evSession small b{font-size:16px;margin-left:4px;color:var(--text)}
+.handMath .fold b{color:var(--dim)}
 .showdown{min-width:0;border:1px solid var(--light-rule,#2b3945);border-radius:14px;background:var(--light-subtle,#0c141b);padding:11px 12px 1px}
 .showHead{font-size:13px;flex-wrap:wrap}
 .evHandHead{gap:6px}
@@ -705,10 +705,8 @@ html:lang(en) .metrics .stat small,html:lang(en) .entryTime{white-space:normal}
 .showSeats{margin:5px 0 6px}
 .showSeat small{margin:0 0 3px}
 .showSeat .seatEquity{display:block;margin-top:3px;font-size:13px;line-height:1.3;color:var(--light-ink,#bed2ec)}
-.showSeat:first-child .seatEquity{color:var(--orange)}
 .showBoard{padding:6px}
 .showResult{margin:9px 0}
-.showResult .stat:nth-child(2) b,.handMath .stat:last-child b{color:var(--orange)}
 .showHead .blue{font-size:14px}
 .sessionActions{gap:8px}
 .sessionActions button{font-size:13px;padding:6px 2px;min-height:44px}
@@ -729,7 +727,7 @@ html:lang(en) .metrics .stat small,html:lang(en) .entryTime{white-space:normal}
 .dayTotal.hasEV .dayMain,.dayTotal.hasEV .dayEV{display:contents}
 .dayTotal.hasEV .dayLabel{grid-column:1;text-align:right}
 .dayTotal.hasEV .dayMain>span:last-child,.dayTotal.hasEV .dayEV strong{grid-column:2;text-align:right}
-.dayTotal.hasEV .dayEV .dayLabel{color:var(--orange);font-size:12px;line-height:1.5}
+.dayTotal.hasEV .dayEV .dayLabel{color:var(--dim);font-size:12px;line-height:1.5}
 .dayTotal.hasEV .dayEst{grid-column:1/-1;justify-self:end}
 .ledgerEntry{padding:10px 13px;gap:8px;line-height:1.4}
 .ledgerEntry .grow{min-width:0}
@@ -801,7 +799,6 @@ html:lang(en) .metrics .stat small,html:lang(en) .entryTime{white-space:normal}
 .ledgerEntry .entryEV{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:3px 7px}
 .ledgerEntry .entryEV small{margin:0;line-height:1.25;text-wrap:balance}
 .ledgerEntry .entryEV b,.entryEV .evNet,.dayTotal .dayEV strong{font-variant-numeric:tabular-nums;white-space:nowrap}
-.entryEV .evNet,.ledgerEntry .entryEV .evLabel,.dayHead .dayTotal .dayEV{color:var(--orange)}
 .entryEV .evNet,.dayTotal .dayEV strong{font-size:14px;font-weight:650}
 .dayHead .dayTotal .dayEV{font-size:12px;line-height:1.5}
 .ledgerEntry .right:has(.entryEV){max-width:50%}
@@ -825,7 +822,7 @@ html:lang(en) .metrics .stat small,html:lang(en) .entryTime{white-space:normal}
 .evHelp .fold span:last-child{text-align:right}
 .evHelp .fold strong{font-size:15px;font-weight:650;overflow-wrap:anywhere}
 .evHourly{color:var(--light-gold-ink,#ffd18a)}
-.evByPot>.spread b,.evGrid td:not(.dim),.evByPot details summary{color:var(--orange)}
+.evByPot>.spread b{color:var(--orange)}
 .evContext{margin-top:8px;font-size:13px}
 .paceRow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .paceRow label{font-size:13px}
@@ -1252,7 +1249,7 @@ button.durationKey{display:inline-flex;gap:7px;align-items:center;min-height:34p
 .minuteStep input::-webkit-inner-spin-button,.minuteStep input::-webkit-outer-spin-button{appearance:none;margin:0}
 .minuteStep span[aria-hidden]{position:absolute;right:9px;align-self:center;pointer-events:none}
 .durationStart b{white-space:nowrap;font-size:15px}
-.evHandHead .editEV{display:flex;align-items:center;justify-content:center;gap:4px;flex:none;white-space:nowrap;font-size:12px;color:var(--orange);padding:4px 5px;min-height:42px;margin:-7px 0 -6px}
+.evHandHead .editEV{display:flex;align-items:center;justify-content:center;gap:4px;flex:none;white-space:nowrap;font-size:12px;color:var(--accent);padding:4px 5px;min-height:42px;margin:-7px 0 -6px}
 .editEV svg{width:14px;height:14px}
 .evHandHead .showHead span{white-space:normal}
 .evHandHead .showHead b{white-space:nowrap}
@@ -1286,7 +1283,7 @@ button.durationKey{display:inline-flex;gap:7px;align-items:center;min-height:34p
 .evGrid th:first-child{text-align:left;max-width:68px;overflow:hidden;text-overflow:ellipsis;position:sticky;left:0;background:var(--light-surface,#101b23)}
 .evGrid tbody tr:first-child th{color:var(--accent)}
 .evGrid small{display:block;color:var(--light-muted,#9eb3c2);margin-top:2px;font-weight:450;font-size:11px}
-.evByPot details summary{cursor:pointer;padding-top:5px}
+.evByPot details summary{cursor:pointer;color:var(--blue);padding-top:5px}
 @media(max-width:360px){
  .evGrid table,.evGrid th{font-size:11px}
  .evGrid th,.evGrid td{padding-inline:2px}
@@ -1295,7 +1292,7 @@ button.durationKey{display:inline-flex;gap:7px;align-items:center;min-height:34p
 }
 #runQuote{border-radius:11px;padding:8px 10px;background:var(--light-subtle,#0d171e);font-size:13px}
 #runQuote small{font-size:12px}
-#runQuote small b:not(.orange){color:var(--light-link,#b4cff8)}
+#runQuote small b{color:var(--light-link,#b4cff8)}
 @media(max-width:365px){
  .evHandHead .editEV,.evHandHead .removeEV{font-size:11px;gap:2px;padding-inline:3px}
  .evHandHead .showHead{font-size:11px}
