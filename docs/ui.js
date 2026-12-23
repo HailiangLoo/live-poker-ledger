@@ -129,7 +129,8 @@ const money=x=>x==null?'—':amt(x);
 const hourly=x=>x==null?'—':`<span class="${color(x)}">${x>0?'+':''}${x.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}</span>`;
 // Each group represents the same single scope. Date selection is independent.
 const gameKinds=()=>[['cash',T('限时桌')],['plo',T('奥马哈')],['mtt',T('锦标赛')],['games',T('全部牌局')]];
-const stakeKinds=['1200','2300','6600','11000'].map(k=>[k,k]);
+const stakeValues=Object.keys(rules).map(Number);
+const stakeKinds=Object.keys(rules).map(k=>[k,k]);
 const moneyKinds=()=>[['expense',T('开销')],['bonus',T('收入')],...(scope==='transfer'||db.events.some(e=>TS.kindOf(e)==='transfer')?[['transfer',T('个人存取')]]:[])];
 const category=()=>[...gameKinds(),...stakeKinds];
 const defaultScope=()=>page==='list'?'all':'cash';
@@ -1611,7 +1612,7 @@ function render(){
    requestAnimationFrame(()=>HandBook.maybeLoadMore())
  }
 }
-const stakes=[[2300,'2,300'],[6600,'6,600'],[11000,'11,000']];
+const stakes=stakeValues.map(n=>[n,fmt(n)]);
 function lastStake(){
  const last=db.events.reduce((prev,e)=>e.kind==='cash'&&rules[e.stake]&&(!prev||e.start>prev.start)?e:prev,null);
  return last?.stake||2300
@@ -3759,7 +3760,7 @@ function settings(){
  ${storageIssue?`<small class="neg">${T('账本无法解析。原文件仅供修复，请勿覆盖已有备份。')}</small>`:saveFailed?`<small class="gold">${T('只导出上次保存成功的内容，未写入的修改不包含在内。')}</small>`:''}
  ${btn(T(storageIssue?'另存原文件（待修复）':saveFailed?'导出上次保存的账本':'导出完整备份 · JSON'),'export','primary')}${LPL.backupHelp()}<small id="fileStatus" role="status" hidden></small>${storageIssue?'':btn(T('合并导入历史或备份'),'import','outline')}${btn(T('从完整备份恢复整本'),'restore','outline')}<div id="restoreCopy">${previousControls()}</div><small>${T('合并时保留本机同编号记录。同名玩家可分开保存。整本恢复会替换本机数据，请先导出备份。')}</small>${btn(T('玩家库'),'players','outline')}
 
- <details><summary>${T('结算口径')}</summary>${estimateHistory()}<p class="dim">${T('现金兑出已含名次奖励。扣除各组本金、实付行政费和场内杂费后得到净利。按各级别本金与起始码量换算，扣买入的 1% 作为前三名奖池，再四舍五入到整百。2,300 扣 23 元，6,600 扣 66 元，11,000 扣 110 元。预估未含前三名奖金，实际领到的金额可直接修改。6,600 第三级（最后 50 分钟）入座及重购行政费默认 300。限时桌沿用 PBT 分类。跑马支持 2～10 人。按各池锁定时已知的牌枚举，只有本人能争的池计入 EV。橙线按每码本金估算，实际结算不变。')}</p></details>`)
+ <details><summary>${T('结算口径')}</summary>${estimateHistory()}<p class="dim">${T('现金兑出已含名次奖励。扣除各组本金、实付行政费和场内杂费后得到净利。按各级别本金与起始码量换算，扣买入的 1% 作为前三名奖池，再四舍五入到整百。1,200 扣 12 元，2,300 扣 23 元，6,600 扣 66 元，11,000 扣 110 元。预估未含前三名奖金，实际领到的金额可直接修改。6,600 第三级（最后 50 分钟）入座及重购行政费默认 300。限时桌沿用 PBT 分类。跑马支持 2～10 人。按各池锁定时已知的牌枚举，只有本人能争的池计入 EV。橙线按每码本金估算，实际结算不变。')}</p></details>`)
 }
 function exportFile(download=false){
  // Read the saved file directly. Export must work even when a write fails.
@@ -3842,13 +3843,13 @@ function validGame(e){
  [e.buy,e.cash,e.fee,e.mins,e.rb,e.n].every(valid)&&e.cash-e.buy-e.fee-e.rb===e.net&&e.n<=500&&
  [e.start,e.end].every(validStamp)&&[e.game,e.note,e.shareWith].every(v=>v==null||typeof v==='string')&&
  (!TS.isGame(e)||e.mins>0)&&
- (e.kind!=='cash'||[1200,2300,6600,11000].includes(e.stake))&&
+ (e.kind!=='cash'||stakeValues.includes(e.stake))&&
  (!e.hands||Array.isArray(e.hands)&&e.hands.every(h=>validHand(h,e.kind==='plo'?e.holeCount:2)))&&
  (!e.seatRoster||validSeatRoster(e.seatRoster))&&
  (!e.log||validLog(e.log))&&validArrival(e)&&(!e.flags||Array.isArray(e.flags))&&(!e.rebuys||Array.isArray(e.rebuys)&&e.rebuys.every(r=>r&&valid(r.fee)&&valid(r.buy)&&(!r.at||validTime(r.at))))
 }
 function validDraft(d){
- if(!d||typeof d.id!=='string'||!/^[a-z0-9-]+$/.test(d.id)||![2300,6600,11000].includes(d.stake)||
+ if(!d||typeof d.id!=='string'||!/^[a-z0-9-]+$/.test(d.id)||!stakeValues.includes(d.stake)||
     (d.hph!=null&&!TS.validHph(d.hph))||!validLog(d.log)||!validArrival(d)||
     !validStamp(d.start)||!validStamp(d.end)||(d.note!=null&&typeof d.note!=='string')||
     !Array.isArray(d.hands)||!d.hands.every(h=>validHand(h))||!Array.isArray(d.rebuys)||

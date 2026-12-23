@@ -1,12 +1,7 @@
 'use strict';
 // A hand is a review note, separate from timed sessions, bankroll movements and EV.
 const HandBook=(()=>{
- // Presets in level order, [small blind, big blind]. BBA equals one BB.
- const presets={
-   2300:[[100,200],[200,300],[200,400]],
-   6600:[[200,400],[300,600],[400,800]],
-   11000:[[200,400],[400,800],[600,1200]]
- };
+ const presets=Object.fromEntries(Object.entries(TS.rules).map(([stake,r])=>[stake,r.levels]));
  let setupStep='',selectedStake=null;
  const nextSetup=h=>h.pendingCount?'count':h.pendingSeats?'seats':'';
  const setupPrompt=()=>T(setupStep==='count'?'在桌人数':setupStep==='seats'?(hand?.pendingSeats?.mode==='fill'?'请点选在座位置':'请点选空位'):setupStep==='stake'?'选择本手级别':'盲注级别');
@@ -292,7 +287,7 @@ const HandBook=(()=>{
      if(h.ante!=null)return 'Ante '+fmt(h.ante);
      return ''
    }
-   return h.ante!=null?'BBA '+fmt(h.ante):''
+   return h.ante===0?T('无前注'):h.ante!=null?'BBA '+fmt(h.ante):''
  }
  function levelText(h){
    return [h.stake?fmt(h.stake):'',h.level?'Lv.'+h.level:'',bbOnly(h)?T('独立 BB')+' '+amount(h.bb):h.sb!=null||h.bb!=null?amount(h.sb)+' / '+amount(h.bb):'',anteText(h)].filter(Boolean).join(' · ')
@@ -317,11 +312,11 @@ const HandBook=(()=>{
        <div class="spread"><h3>${title}</h3><div class="row">
        ${stakes?'':btn(T('切换级别'),'hb:stakes','sub small')}
        ${btn(T('自定义')+' ›','hb:levelEdit','sub accent small')}</div></div>
-       ${stakes?`<div class="three">${[2300,6600,11000].map(n=>btn(fmt(n),'hb:stake:'+n,'hbStakeKey',`aria-pressed="${n===h.stake}"`)).join('')}</div>`:
-       `<div class="${choices.length===2?'two':'three'}">${choices.map(([sb,bb],k)=>
-        btn(`<b>${fmt(sb)} / ${fmt(bb)}</b><span>BBA ${fmt(bb)}</span>`,'hb:level:'+k,'',
-          `aria-pressed="${h.stake===selectedStake&&h.sb===sb&&h.bb===bb&&h.ante===bb&&h.anteMode!=='each'}"`)).join('')}</div>`}
-       <div class="spread"><small>${!stakes&&selectedStake===6600?T('每级 40 分钟'):''}</small>
+       ${stakes?`<div class="four">${stakeValues.map(n=>btn(fmt(n),'hb:stake:'+n,'hbStakeKey',`aria-pressed="${n===h.stake}"`)).join('')}</div>`:
+       `<div class="${choices.length===2?'two':'three'}">${choices.map(([sb,bb,ante],k)=>
+        btn(`<b>${fmt(sb)} / ${fmt(bb)}</b><span>${ante?'BBA '+fmt(ante):T('无前注')}</span>`,'hb:level:'+k,'',
+          `aria-pressed="${h.stake===selectedStake&&h.sb===sb&&h.bb===bb&&h.ante===ante&&h.anteMode!=='each'}"`)).join('')}</div>`}
+       <div class="spread"><small>${!stakes&&rules[selectedStake]?.levelMins?T('每级 {0} 分钟',rules[selectedStake].levelMins):''}</small>
        ${btn(T(h.bb!=null||handBy(h.id)?'取消':'暂不填'),'hb:skipLevel','sub small')}</div>
      </div>`
    }
@@ -825,7 +820,7 @@ const HandBook=(()=>{
    write([preview?T('预览'):'',uncertain?T('含推算'):'',unit].filter(Boolean).join('   /   '),696,36,25,uncertain?gold:dim,'right',430);
    write([h.stake?fmt(h.stake):'',h.level?'Lv.'+h.level:'',activeCount(h.seats)+(I18n.en?' players':' 人')].filter(Boolean).join('  ·  '),24,84,25,white,'left',390);
    write('★  '+T('我')+'  '+pos(hero),694,84,25,mint,'right',270);
-   const ante=h.anteMode==='each'?'Ante  '+money(totalAnte(h)):'BBA  '+money(h.ante);
+   const ante=totalAnte(h)===0?T('无前注'):h.anteMode==='each'?'Ante  '+money(totalAnte(h)):'BBA  '+money(h.ante);
    const posts=[deal?.sb!=null?'SB  '+money(h.sb):'','BB  '+money(h.bb),ante].filter(Boolean);
    write(posts.join('     '),24,130,25,dim,'left',664);
    known.forEach((i,j)=>{
@@ -2254,8 +2249,7 @@ const HandBook=(()=>{
      update(h=>{h.seats=Array.from({length:10},empty);h.pendingCount=true;delete h.pendingSeats;h.button=null;h.pendingHero=true},false);
      setupStep='count';actor=null;tool=tableTool();render();root.scrollTo(0,0);break;
     case 'level':{
-     const [sb,bb]=presets[selectedStake][i];
-     commitLevel(selectedStake,i+1,sb,bb,bb);
+     commitLevel(selectedStake,i+1,...presets[selectedStake][i]);
      break
     }
     case 'levelEdit':openLevel();break;

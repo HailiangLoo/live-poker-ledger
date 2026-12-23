@@ -1,6 +1,12 @@
 'use strict';
 const TS=(()=>{
-  const rules={2300:{mins:120,buy:2000,fee:300,halfFee:200,level3Fee:200,chips:50000},6600:{mins:150,buy:6000,fee:600,halfFee:300,level3Fee:300,chips:100000},11000:{mins:180,buy:10000,fee:1000,halfFee:500,chips:150000}};
+  // Blinds are [SB, BB, ante]. Identical blinds can have different antes by buy-in.
+  const rules={
+    1200:{mins:90,buy:1000,fee:200,chips:40000,levelMins:30,levels:[[100,200,0],[200,300,0],[300,400,0]]},
+    2300:{mins:120,buy:2000,fee:300,halfFee:200,level3Fee:200,chips:50000,levels:[[100,200,200],[200,300,300],[200,400,400]]},
+    6600:{mins:150,buy:6000,fee:600,halfFee:300,level3Fee:300,chips:100000,levelMins:40,levels:[[200,400,400],[300,600,600],[400,800,800]]},
+    11000:{mins:180,buy:10000,fee:1000,halfFee:500,chips:150000,levels:[[200,400,400],[400,800,800],[600,1200,1200]]}
+  };
   const sum=(a,fn)=>a.reduce((t,x)=>t+fn(x),0);
   const clock=(ms=Date.now())=>new Date(ms+8*3600000).toISOString().slice(0,16);
   const ms=t=>Date.parse(t+'+08:00');
