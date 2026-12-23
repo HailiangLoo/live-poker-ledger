@@ -2132,9 +2132,10 @@ function preview(){
  if(halfKey)halfKey.setAttribute('aria-pressed',String(!!(r&&d.entry===r.halfFee)));
  root.querySelector('.waiveKey').setAttribute('aria-pressed',String(d.entry===0));
  }
- const admin=c.fee-d.misc;
- $('pnl').innerHTML=valid(c.cash)&&Number.isFinite(c.net)?amt(c.net):'—';
- $('formula').textContent=`${valid(c.cash)?fmt(c.cash):T('实领')} ${T('− 本金')} ${fmt(d.buy+c.rb)} ${admin===0&&d.entry===0?'· '+T('免服'):T('− 行政费')+' '+fmt(admin)}${d.misc?` ${T('− 杂费')} `+fmt(d.misc):''}`;
+ // A blank payout only becomes zero on save. An explicit or estimated zero is known.
+ const showNet=valid(d.cash)&&Number.isFinite(c.net),admin=c.fee-d.misc;
+ $('pnl').innerHTML=showNet?amt(c.net):'—';
+ $('formula').textContent=showNet?`${fmt(c.cash)} ${T('− 本金')} ${fmt(d.buy+c.rb)} ${admin===0&&d.entry===0?'· '+T('免服'):T('− 行政费')+' '+fmt(admin)}${d.misc?` ${T('− 杂费')} `+fmt(d.misc):''}`:'';
  if($('costExplanation')){
    const base=sessionOrigin.baseline,unchanged=TS.settlementAmounts(d,base);
    const manual=['fee','n','rb'].some(k=>unchanged[k]!==base[k])||!TS.settlementDiff(d).length;
@@ -2142,7 +2143,7 @@ function preview(){
    button.hidden=manual;
    button.textContent=T(sessionOrigin.reconcile?'保留账本总额':'按明细重算');
    $('costExplanation').textContent=T(manual||sessionOrigin.reconcile?'将按当前明细计算，保存前请确认。':'沿用账本总额。只改备注或时间不会重算费用。');
-   if(!manual&&!sessionOrigin.reconcile)$('formula').textContent=`${fmt(c.cash)} ${T('− 本金')} ${fmt(d.buy+c.rb)} − ${T('总费用')} ${fmt(c.fee)}`
+   if(showNet&&!manual&&!sessionOrigin.reconcile)$('formula').textContent=`${fmt(c.cash)} ${T('− 本金')} ${fmt(d.buy+c.rb)} − ${T('总费用')} ${fmt(c.fee)}`
  }
  previewCash(d);
  let msg=[];

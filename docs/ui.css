@@ -1239,7 +1239,7 @@ html[lang=en] .hbCount{font-size:11px;padding-inline:2px}
 .quickForm #quote{margin:0}
 .quickForm .quoteSteps{padding:5px 0}
 .quickForm #diff{font-size:12px}
-.quickForm #diff:empty,.saveDock #warn:empty{display:none}
+.quickForm #diff:empty,.saveDock #warn:empty,.saveDock #formula:empty{display:none}
 .quickForm .gradePicker{padding:8px 0;border-block:1px solid var(--line)}
 .quickExtras .fold{font-size:13px;color:var(--dim);padding:5px 2px}
 .quickExtras .fold #extraInfo{margin-left:auto;color:var(--blue)}
