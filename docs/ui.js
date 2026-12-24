@@ -652,7 +652,12 @@ function newPlayerButtons(session=false){
    idx===0?'primary smallbtn':'outline smallbtn'+(idx===1?' accent':''),
    session?`data-ss-new="${esc(r.key)}"`:'')).join('')
 }
-const avatar=p=>`<span class="avatar" style="--ink:${tones[p.tone]}">${esc(Array.from(p.name)[0])}</span>`;
+function avatarMark(name){
+ const label=(name||'').trim();
+ const text=label.startsWith('小')?label.slice(1).trimStart()||label:label;
+ return Array.from(text)[0]||'♤'
+}
+const avatar=p=>`<span class="avatar" style="--ink:${tones[p.tone]}">${esc(avatarMark(p.name))}</span>`;
 let personFilter='all',searchText='';
 
 // Enrich only matching source IDs. Never replace local values, hands, or notes.
@@ -1243,7 +1248,7 @@ function editPerson(p,seat=null){
  <div class="editHead spread">${btn(T('返回'),'close','sub')}<h2>${p?T('编辑玩家'):T('添加玩家')}</h2>${btn(T('保存'),'personSave:'+(p?.id||''),'primary smallbtn')}</div>
  <div id="err" role="alert"></div>
  ${seat!=null?`<div class="spread seatEditor"><small>${seat+1} ${T('号座位 ·')} ${esc(seatName(seated()[seat]))}</small>${btn(T('管理座位 ›'),'manage:'+seat,'sub small accent')}</div>`:''}
- <div class="row">${avatar({...data,name:data.name||'♤'})}${input('personName',T('昵称'),data.name,'text',`maxlength="32" placeholder="${T('牌桌上用的名字')}"`)}</div>
+ <div class="row">${avatar(data)}${input('personName',T('昵称'),data.name,'text',`maxlength="32" placeholder="${T('牌桌上用的名字')}"`)}</div>
  ${profileOptions(data)}
  <div><div id="tagSection">${tagSectionMarkup()}</div>
  <input id="tags" aria-label="${T('已选和自定义标签')}" value="${esc(displayTags(data.tags))}" placeholder="${T('也可以自填，用逗号分隔')}"></div>
@@ -1338,7 +1343,7 @@ modal.addEventListener('input',ev=>{
  if(ev.target.id==='tags')updateTags();
  const a=modal.querySelector('.avatar');
  if(ev.target.name==='tone')a.style.setProperty('--ink',tones[ev.target.value]);
- if(ev.target.id==='personName')a.textContent=Array.from(ev.target.value.trim())[0]||'♤'
+ if(ev.target.id==='personName')a.textContent=avatarMark(ev.target.value)
 });
 function savePerson(id){
  const p=id?personById(id):newProfile();
