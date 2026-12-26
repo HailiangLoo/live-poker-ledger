@@ -4,7 +4,7 @@
 const HandText=(()=>{
  const L=(cn,tw,en)=>I18n.en?en:I18n.current==='zh-Hant'?tw:cn;
  // The optional parser receives one hand only. No provider-specific data enters the app.
- const endpoint=()=>document.querySelector('meta[name="hand-endpoint"]')?.content;
+ const endpoint=()=>ctx?.seed?.venueId?null:document.querySelector('meta[name="hand-endpoint"]')?.content;
  const modelName=()=>endpoint()&&document.querySelector('meta[name="hand-model"]')?.content;
  function chatTitle(){
    const model=modelName();
@@ -228,8 +228,8 @@ const HandText=(()=>{
    const hero=cleanPos(claims.at(-1)?.[1]);
    const d={hero,count:explicitCount(src),stake:+(pre.match(/^(?:\s*|\s*(?:級別|级别)\s*)(1200|2300|6600|11000)(?!\d|\s*\/)/)?.[1]||0),
      sb:+(blinds?.[1]||0),bb:+(blinds?.[2]||0),ante:blinds?.[3]==null?-1:+blinds[3],players:[],actions:[],board:'',questions:[],assumptions:[],note:notes.join(' ').trim()};
-   const lv=src.match(/(?:\bL(?:v\.?|evel)?\s*|第\s*)([123一二三])(?:\s*[级級])?/i)?.[1];
-   const pair=ctx.presets[d.stake||ctx.seed.stake]?.[(+lv||' 一二三'.indexOf(lv))-1];
+   const lv=src.match(/(?:\bL(?:v\.?|evel)?\s*|第\s*)([1-9]\d?|[一二三])(?:\s*[级級])?/i)?.[1];
+   const pair=ctx.presets[ctx.seed.stake||d.stake]?.[(+lv||' 一二三'.indexOf(lv))-1];
    if(!blinds&&pair)[d.sb,d.bb,d.ante]=pair;
    if(blinds&&d.sb===0)d.onlyBB=true;
    const each=src.match(/(?:每人\s*(?:前注|ante)|(?:ante\s+)?each)\s*(\d+)/i);

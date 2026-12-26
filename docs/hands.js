@@ -3,6 +3,8 @@
 const HandBook=(()=>{
  const presets=Object.fromEntries(Object.entries(TS.rules).map(([stake,r])=>[stake,r.levels]));
  let setupStep='',selectedStake=null;
+ const presetMap=h=>h?.venueId?(h.structure?{[h.stake]:h.structure.levels}:{}):presets;
+ const termsOf=e=>e?.venueId?{venueId:e.venueId,...(e.structure?{structure:clone(e.structure)}:{})}:{};
  const nextSetup=h=>h.pendingCount?'count':h.pendingSeats?'seats':'';
  const setupPrompt=()=>T(setupStep==='count'?'在桌人数':setupStep==='seats'?(hand?.pendingSeats?.mode==='fill'?'请点选在座位置':'请点选空位'):setupStep==='stake'?'选择本手级别':'盲注级别');
  const streets=['Preflop','Flop','Turn','River'];
@@ -131,24 +133,31 @@ const HandBook=(()=>{
        const inWin=Number.isFinite(t)&&Number.isFinite(s0)&&t>=s0&&t<=(Number.isFinite(s1)&&s1>=s0?s1:s0);
        if(!inWin){h.at=sessionMid(ev);synced=true}
      }
-     if(h.stake==null&&ev.stake)h.stake=ev.stake
+     if(h.stake==null&&ev.stake)h.stake=ev.stake;
+     delete h.structure;delete h.venueId;
+     if(ev.venueId)Object.assign(h,h.stake===ev.stake?termsOf(ev):{venueId:ev.venueId})
    });
    modal.close();
    toast(synced?T('已关联牌局，时间同步为 {0}',hand.at.slice(5).replace('T',' ')):T('已关联牌局'))
  }
+ // A different venue's table is only implied when recording directly from that table.
+ function handTable(){
+   const d=draft();
+   return d&&(page==='table'||Venues.venue(d)===Venues.active())?d:null
+ }
  function fresh(source,session=null){
-   const live=draft();
+   const live=handTable();
    if(!session&&!source&&isQuick(live))session=live;
    if(session){
-     const stake=presets[session.stake]?session.stake:null;
+     const stake=presetMap(session)[session.stake]?session.stake:null;
      const roster=sessionBaseSeats(session);
      if(sessionSnapshots(session).length&&activeCount(roster)>=2&&meIndex(roster)>=0){
-       const h=fresh({seats:roster,stake});
+       const h=fresh({seats:roster,stake,...termsOf(session)});
        h.sessionId=session.id;h.at=session===live?clock():sessionMid(session);
        if(session===live)h.button=dealMarker(session.log)?.button??null;
        return h
      }
-     return {id:uid(),at:session===live?clock():sessionMid(session),sessionId:session.id,level:null,stake,sb:null,bb:null,ante:null,button:null,
+     return {id:uid(),at:session===live?clock():sessionMid(session),sessionId:session.id,...termsOf(session),level:null,stake,sb:null,bb:null,ante:null,button:null,
        seats:Array.from({length:10},empty),board:[],pots:[null,null,null,null],lines:[[],[],[],[]],note:'',
        pendingCount:true,pendingHero:true}
    }
@@ -162,11 +171,11 @@ const HandBook=(()=>{
      const lineup=activeCount(seats)>=2&&meIndex(seats)>=0?seats:fillPlan(8).seats.map(s=>({...s,cards:[],stack:null}));
      const button=source?null:dealMarker(live.log)?.button??null;
      const anteFields=source?.anteMode==='each'?{anteMode:'each',...(source.anteEach!=null?{anteEach:source.anteEach}:{})}:{};
-     return {id:uid(),at:clock(),...(!source&&live?{sessionId:live.id}:{}),level:source?.level??null,stake:source?source.stake:live?.stake??null,
+     return {id:uid(),at:clock(),...(!source&&live?{sessionId:live.id}:{}),...termsOf(source||live),level:source?.level??null,stake:source?source.stake:live?.stake??null,
        sb:source?.sb??null,bb:source?.bb??null,ante:source?.ante??null,...anteFields,button,seats:lineup,
        board:[],pots:[null,null,null,null],lines:[[],[],[],[]],note:''}
    }
-   return {id:uid(),at:clock(),level:null,stake:null,sb:null,bb:null,ante:null,button:null,
+   return {id:uid(),at:clock(),level:null,stake:null,...Venues.stamp(),sb:null,bb:null,ante:null,button:null,
      seats:Array.from({length:10},empty),board:[],pots:[null,null,null,null],lines:[[],[],[],[]],note:'',
      pendingCount:true,pendingHero:true}
  }
@@ -194,7 +203,7 @@ const HandBook=(()=>{
    selectedStake=hand.stake;
    const known=[hand.sb,hand.bb,hand.level,hand.ante].some(n=>n!=null);
    const existing=handBy(hand.id)||hand.lines.some(row=>row.length);
-   setupStep=existing?'':!known?(presets[selectedStake]?'blinds':'stake'):nextSetup(hand);
+   setupStep=existing?'':!known?(presetMap(hand)[selectedStake]?'blinds':'stake'):nextSetup(hand);
    street=Math.max(0,stages.indexOf(hand.board.length),...hand.lines.map((a,i)=>a.length?i:0));
    actor=null;tool=tableTool();
    if(review){initReplay(hand);enter('review')}
@@ -290,7 +299,7 @@ const HandBook=(()=>{
    return h.ante===0?T('无前注'):h.ante!=null?'BBA '+fmt(h.ante):''
  }
  function levelText(h){
-   return [h.stake?fmt(h.stake):'',h.level?'Lv.'+h.level:'',bbOnly(h)?T('独立 BB')+' '+amount(h.bb):h.sb!=null||h.bb!=null?amount(h.sb)+' / '+amount(h.bb):'',anteText(h)].filter(Boolean).join(' · ')
+   return [h.venueId?Venues.name(h.venueId):'',h.stake?Venues.describe(h):'',h.level?'Lv.'+h.level:'',bbOnly(h)?T('独立 BB')+' '+amount(h.bb):h.sb!=null||h.bb!=null?amount(h.sb)+' / '+amount(h.bb):'',anteText(h)].filter(Boolean).join(' · ')
  }
  const countsRow=h=>seg('hb:resize',h.pendingCount?null:activeCount(h.seats),numbers.map(n=>[n,n]),'seatNumbers');
  function setupGuide(h){
@@ -306,17 +315,18 @@ const HandBook=(()=>{
        ${btn(T('重选人数')+' ›','hb:recount','sub small')}</div>`
    }
    if(setupStep){
-     const stakes=setupStep==='stake',choices=presets[selectedStake];
-     const title=stakes?T('选择本手级别'):fmt(selectedStake)+' · '+T('盲注级别');
+     const stakes=setupStep==='stake',choices=presetMap(h)[selectedStake];
+     const title=(h.venueId?Venues.name(h.venueId)+' · ':'')+(stakes?T('选择本手级别'):fmt(selectedStake)+' · '+T('盲注级别'));
      return `<div class="hbLevels">
-       <div class="spread"><h3>${title}</h3><div class="row">
+       <div class="spread"><h3>${esc(title)}</h3><div class="row">
        ${stakes?'':btn(T('切换级别'),'hb:stakes','sub small')}
        ${btn(T('自定义')+' ›','hb:levelEdit','sub accent small')}</div></div>
-       ${stakes?`<div class="four">${stakeValues.map(n=>btn(fmt(n),'hb:stake:'+n,'hbStakeKey',`aria-pressed="${n===h.stake}"`)).join('')}</div>`:
+       ${stakes?`<div class="${Venues.compact(Venues.venue(h))?'four':'two'}">${Venues.choices(Venues.venue(h)).map(([n,l])=>btn(esc(l),'hb:stake:'+n,'hbStakeKey',`aria-pressed="${n===Venues.key(h)}"`)).join('')}</div>`:
+       !choices.length?btn(T('自定义')+' SB / BB ›','hb:levelEdit','outline full'):
        `<div class="${choices.length===2?'two':'three'}">${choices.map(([sb,bb,ante],k)=>
         btn(`<b>${fmt(sb)} / ${fmt(bb)}</b><span>${ante?'BBA '+fmt(ante):T('无前注')}</span>`,'hb:level:'+k,'',
           `aria-pressed="${h.stake===selectedStake&&h.sb===sb&&h.bb===bb&&h.ante===ante&&h.anteMode!=='each'}"`)).join('')}</div>`}
-       <div class="spread"><small>${!stakes&&rules[selectedStake]?.levelMins?T('每级 {0} 分钟',rules[selectedStake].levelMins):''}</small>
+       <div class="spread"><small>${!stakes&&Venues.rule(h.venueId?h:selectedStake)?.levelMins?T('每级 {0} 分钟',Venues.rule(h.venueId?h:selectedStake).levelMins):''}</small>
        ${btn(T(h.bb!=null||handBy(h.id)?'取消':'暂不填'),'hb:skipLevel','sub small')}</div>
      </div>`
    }
@@ -351,6 +361,7 @@ const HandBook=(()=>{
  }
  function commitLevel(stake,level,sb,bb,ante,anteMode='bba'){
    update(h=>{
+     if(stake!==h.stake)delete h.structure;
      Object.assign(h,{stake,level,sb,bb});
      if(anteMode==='each'&&ante!=null){
        h.anteMode='each';h.anteEach=ante;
@@ -1447,7 +1458,7 @@ const HandBook=(()=>{
    </div>`
  }
  function stakeBadge(h){
-   if(h.stake)return `<span class="hbStakeTag">${fmt(h.stake)}</span>`;
+   if(h.stake)return `<span class="hbStakeTag">${esc(Venues.summary(h))}</span>`;
    if(bbOnly(h))return `<span class="hbStakeTag">BB ${fmt(h.bb)}</span>`;
    if(h.sb!=null||h.bb!=null)return `<span class="hbStakeTag">${amount(h.sb)}/${amount(h.bb)}</span>`;
    return `<span class="hbStakeTag isEmpty">${T('未填级别')}</span>`
@@ -1739,17 +1750,27 @@ const HandBook=(()=>{
    origin='session:'+ev.id;
    if(db.pokerDraft)start();else chooseInput(ev)
  }
+ function textTerms(seed){
+   if(seed.structure||seed.stake!=null||seed.sessionId||seed.kind)return {};
+   const id=Venues.venue(seed);
+   const k=id===Venues.active()?lastStake():Venues.current(2300,id);
+   return k!=null&&(seed.venueId||typeof k==='string')?Venues.terms(k):{}
+ }
  function chooseInput(ev=null,repeat=false,profile=null){
    const suffix=repeat?':repeat':ev?':'+ev.id:profile?':profile:'+profile:'';
-   sheet(T('记一手'),`<div class="addMenu handModes">
+   const context=repeat?hand:ev||handTable()||Venues.stamp();
+   const online=HandText.online()&&!context.venueId&&!textTerms(context).venueId;
+   const target=Venues.multi()?' · '+Venues.name(Venues.venue(context)):'';
+   sheet(T('记一手')+target,`<div class="addMenu handModes">
     ${addItem('table',T('图形记录'),T('点座位、选牌、记行动'),'hb:visual'+suffix,'fromStart')}
-    ${addItem('list',HandText.online()?esc(HandText.chatTitle()):T('文字记录'),HandText.online()?T('说说这手牌，记不清的再一起补'):T('本机简写，跳过没参与的座位'),'hb:chat'+suffix,'inProgress')}
+    ${addItem('list',online?esc(HandText.chatTitle()):T('文字记录'),online?T('说说这手牌，记不清的再一起补'):T('本机简写，跳过没参与的座位'),'hb:chat'+suffix,'inProgress')}
     </div>`)
  }
  function textInput(seed,recovery=null){
    const profile=profileTarget?.handId===seed.id?profileTarget.playerId:recovery?.profile;
    if(profile)profileTarget={handId:seed.id,playerId:profile};
-   return HandText.open({seed,profile,presets,validRecord,diagram,position,unnamed,empty,shortLines,skipped,roundState,potState,legalMoveError,streetStack,levelText,
+   if(!recovery)Object.assign(seed,textTerms(seed));
+   return HandText.open({seed,profile,presets:presetMap(seed),validRecord,diagram,position,unnamed,empty,shortLines,skipped,roundState,potState,legalMoveError,streetStack,levelText,
      commit(h){
        if(db.pokerDraft||!validRecord(h))throw Error(T('请核对独立手牌记录'));
        if(h.sessionId&&!sessionBy(h.sessionId)&&draft()?.id!==h.sessionId)throw Error(T('未找到原牌局'));
@@ -1763,6 +1784,7 @@ const HandBook=(()=>{
  function options(){
    const players=new Map(),lv=new Set(),pos=new Set();
    for(const h of ordered()){
+     if(!Venues.inFilter(h))continue;
      for(const s of h.seats){
        const key=seatKey(s);
        if(key&&key!=='me')players.set(key,player(s)||T('匿名'))
@@ -1785,6 +1807,7 @@ const HandBook=(()=>{
  function matching(f){
    const needle=nicknameKey(query),[from,to]=period(f.date||'all');
    return ordered().filter(h=>{
+     if(!Venues.inFilter(h))return false;
      if(from&&(handDate(h)<from||handDate(h)>to))return false;
      if(f.level&&f.level!==levelText(h))return false;
      if(f.position&&position(h,meIndex(h.seats))!==f.position)return false;
@@ -1890,7 +1913,7 @@ const HandBook=(()=>{
        if((heroVoluntary||heroCards.length===2)&&(heroCost>0||wonMe>0))heroNet=Math.round(wonMe-heroCost)
      }
    }
-   const rule=rules[h.stake];
+   const rule=TS.priceRule(h);
    const toNT=chips=>rule&&chips!=null?Math.round(chips*rule.buy/rule.chips):null;
    return {total,heroParticipated,heroCost,heroNet,heroNT:toNT(heroNet),potNT:toNT(total),winners,voluntary,hasActions}
  }
@@ -2241,15 +2264,21 @@ const HandBook=(()=>{
     case 'save':save();break;
     case 'stakes':selectedStake=hand.stake;setupStep='stake';render();root.scrollTo(0,0);break;
     case 'stake':
+     if(!Venues.choices(Venues.venue(hand)).some(([k])=>k===Venues.token(v)))break;
+     if(v.startsWith('t-')){
+       if(hand.structure?.id!==v)update(h=>Object.assign(h,Venues.terms(v)),false);
+       selectedStake=hand.stake;setupStep='blinds';render();root.scrollTo(0,0);break
+     }
      if(!presets[i])break;
-     if(hand.bb==null&&hand.sb==null&&hand.level==null&&!handBy(hand.id))update(h=>h.stake=i,false);
+     if(hand.venueId===Venues.builtin)update(h=>{delete h.structure;delete h.venueId;h.stake=i},false);
+     else if(hand.bb==null&&hand.sb==null&&hand.level==null&&!handBy(hand.id))update(h=>h.stake=i,false);
      selectedStake=i;setupStep='blinds';render();root.scrollTo(0,0);break;
     case 'skipLevel':setupStep=nextSetup(hand);selectedStake=hand.stake;tool=tableTool();render();root.scrollTo(0,0);break;
     case 'recount':
      update(h=>{h.seats=Array.from({length:10},empty);h.pendingCount=true;delete h.pendingSeats;h.button=null;h.pendingHero=true},false);
      setupStep='count';actor=null;tool=tableTool();render();root.scrollTo(0,0);break;
     case 'level':{
-     commitLevel(selectedStake,i+1,...presets[selectedStake][i]);
+     commitLevel(selectedStake,i+1,...presetMap(hand)[selectedStake][i]);
      break
     }
     case 'levelEdit':openLevel();break;

@@ -1836,6 +1836,63 @@ html:lang(en) .headerSeg button{padding:3px 7px;font-size:12px}
  #prUndo{padding-inline:4px}
 }
 
+/* Preserve the action buttons and truncate long venue names first. */
+.shell>header .venueBrand{min-width:0;gap:6px;max-width:54%;font-weight:700;font-size:16px;color:var(--text);padding:0;min-height:40px;border:0}
+.shell>header .venueBrand span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.venueBrand b{flex:none}.venueBrand i{flex:none;width:7px;height:7px;border:solid var(--accent);border-width:0 1.8px 1.8px 0;transform:rotate(45deg);margin:-3px 3px 0 1px}
+.shell>header.hasMid .venueBrand{flex:0 1 auto;max-width:38%;font-size:15px}
+.shell>header.hasMid .headerMid{min-width:max-content}
+.shell.form>header .venueBrand{max-width:38%;font-size:14px}
+@media(max-width:379px){
+ .shell>header.hasMid .venueBrand{font-size:14px;gap:4px}
+ .shell>header.hasMid .venueBrand b{width:24px;height:24px;font-size:16px}
+}
+@media(max-width:355px){
+ .shell>header.hasMid .venueBrand b,.shell.form>header .venueBrand b{display:none}
+}
+html:lang(en) .shell>header.hasMid .venueBrand b{display:none}
+.vBody,.vBody>*{min-width:0}.sheetHead h2,.vBody .vCopies button,.hbLevels button.hbStakeKey{overflow-wrap:anywhere;white-space:normal}
+.vBody .vCopies{grid-template-columns:repeat(auto-fit,minmax(68px,1fr))}
+.vBody .vCopies:has(:nth-child(5)){grid-template-columns:repeat(2,minmax(0,1fr))}
+.vBody .vCopies button{padding:6px 3px;font-size:13px}
+.venueSetup,.venueRow,.venueTier,.venueSelect,.vFoot,.vRename{display:flex;align-items:center;gap:8px;justify-content:space-between;min-width:0}
+.venueSetup{padding:12px;text-align:left}.venueSetup span,.venueTier small,.vPreview{color:var(--dim);font-size:13px}
+.venueSetup span,.venuePicker,.venueBadge,.venueSelect>span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.venueSetup span{max-width:52%}
+.venuePicker,.venueBadge{display:inline-block;color:var(--accent);background:var(--light-mint,#143730);border:1px solid var(--light-outline,#387c6a);border-radius:9px;max-width:45vw;padding:6px 9px;line-height:1.3;font-weight:650;font-size:14px}
+.venuePicker{margin-right:6px;min-height:36px}
+.venueBadge{max-width:100%;border:0;font-size:12px;padding:3px 7px;justify-self:start}
+.ledgerEntry .venueBadge{margin-bottom:3px}
+.venueRows{display:grid;gap:7px}
+.venueRow,.venueTier{background:var(--light-control,#1b2833);border:1px solid var(--line);border-radius:14px;position:relative;text-align:left}
+.venueSelect,.venueTier{padding:11px 12px;min-height:55px;font-size:16px;font-weight:650;text-align:left;overflow-wrap:anywhere}
+.venueSelect{flex:1;background:none;justify-content:start}
+.venueSelect::before{content:"";flex:0 0 16px;height:16px;border:1.5px solid var(--dim);border-radius:50%}
+.venueSelect.on::before{border:5px solid var(--accent);box-sizing:border-box}
+.venueSelect.on,.vCopies button.on{color:var(--accent);background:var(--light-mint,#143730)}
+.venueSelect small{white-space:nowrap;margin-left:auto;font-weight:400}
+.venueRow .smallbtn{white-space:nowrap;margin-right:5px}
+.venueTier small{display:block;margin-top:4px;font-weight:400}
+.vRename{align-items:flex-end}.vRename label{flex:1;min-width:0}.vRename button{white-space:nowrap}
+.vBody .two,.vCopies,.vBlinds{gap:7px}
+.vCopies{margin-top:5px}.vCopies button{min-width:0;padding-inline:0;font-size:14px}
+.vBody input,.vBody select{font-size:16px;min-width:0;min-height:44px;padding:8px 10px}
+.vBody label{min-width:0}.vBody select{display:block;width:100%;margin-top:7px;background:var(--panel);border:1px solid var(--line);border-radius:10px;color:var(--ink)}
+.vExtras{border-top:1px solid var(--line);padding-top:8px}
+.vExtras>summary{font-size:14px;font-weight:600;cursor:pointer;padding:4px 0}
+.vExtras[open]>:not(summary){display:block;margin-top:7px}
+.vExtras[open]>.two,.vBlinds,.vExtras[open]>.vBlinds{display:grid;align-items:center}
+.vBlinds{grid-template-columns:repeat(3,minmax(0,1fr)) 32px;margin:5px 0}
+.vBlinds button{padding:0;font-size:20px}
+#vPreview{color:var(--accent);line-height:1.5}
+.vFoot{position:sticky;bottom:0;background:var(--panel);padding-block:7px;z-index:1}
+.vFoot .primary{flex:1}
+.venueStakes,.quickSetup .venueStakes{flex-wrap:wrap}
+.quickForm>.seg.venueStakes button,.quickSetup .seg.venueStakes button{flex:1 0 40%;white-space:normal;overflow-wrap:anywhere;max-width:100%;font-size:14px}
+.hasVenues .filterSet:has([data-do^="scope:t-"]) .filterButtons{display:flex;flex-wrap:wrap;gap:5px}
+.hasVenues .filterSet:has([data-do^="scope:t-"]) .filterButtons button{flex:1 1 auto;max-width:100%;padding-inline:9px;overflow-wrap:anywhere}
+.hasVenues .filterSet:has([data-do^="scope:t-"]) .filterButtons button{flex-basis:42%}
+
 /* Leave the top cutout and home indicator clear in standalone mode. */
 html{-webkit-text-size-adjust:100%}
 #appFrame{height:100%}

@@ -22,6 +22,8 @@ const TS=(()=>{
       if(![buy,entry,startChips].every(Number.isSafeInteger)||buy<=0||entry<0||startChips<=0)return null;
       return {buy,chips:startChips,fee:entry}
     }
+    // Historical custom entries keep the terms at buy-in, even after a template edit.
+    if(source?.venueId)return source.structure??null;
     return rules[typeof source==='object'?source?.stake:source]
   }
   // Keep the full chip value until the final NT$100 rounding step.
@@ -29,9 +31,9 @@ const TS=(()=>{
     const r=priceRule(stake);
     if(!r||!Number.isSafeInteger(chips)||chips<0)return null;
     const face=chips*r.buy/r.chips;
-    // One percent of the listed buy-in funds the top three. Round only the remainder.
-    const deduction=(r.buy+r.fee)/100,after=face-deduction;
-    return {face,deduction,after,estimate:Math.max(0,Math.round(after/100)*100)}
+    // Unmodified TS and Omaha schedules keep their original payout rounding.
+    const deduction=(r.buy+r.fee)*(r.cut??1)/100,after=face-deduction,unit=r.round??100;
+    return {face,deduction,after,estimate:Math.max(0,Math.round(after/unit)*unit)}
   }
   const estimateCash=(stake,chips)=>cashQuote(stake,chips)?.estimate??null;
   // A payout can differ both from face value and from the rounded estimate.

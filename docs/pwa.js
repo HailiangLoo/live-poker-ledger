@@ -28,7 +28,7 @@ const LPL = (() => {
    view?.addEventListener('scroll',refit)
  }
  const locale = 'zh-Hant';
- const version='0.9.37';
+ const version='0.9.38';
  const label = (cn,tw,en) => I18n.current==='en' ? en : I18n.current==='zh-Hant' ? tw : cn;
  const repo='https://github.com/HailiangLoo/live-poker-ledger';
  const url=repo+'/releases/latest';
@@ -58,7 +58,7 @@ const LPL = (() => {
  async function start(){
    if (window.Ledger) return;
    // Use the original serialized ledger, before any edits or in-memory defaults.
-   const hasBook=db.events.length||db.players.length||db.draft||db.setup||db.pokerHands?.length||db.pokerDraft;
+   const hasBook=db.events.length||db.players.length||db.venues?.length||db.draft||db.setup||db.pokerHands?.length||db.pokerDraft;
    keepCopy(!storageIssue&&hasBook?loadedBook:null);
    if (!('serviceWorker' in navigator) || !isSecureContext) return refresh('online');
    // WebKit decides whether a Home Screen app qualifies. Backups remain essential.
