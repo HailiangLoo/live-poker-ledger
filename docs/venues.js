@@ -9,7 +9,7 @@ const Venues=(()=>{
  const catalog=()=>db.venues||[];
  const list=()=>catalog().filter(v=>v.id!==builtin);
  const multi=()=>list().length>0;
- const active=()=>db.activeVenue||builtin;
+ const active=()=>db.activeVenue&&!place(db.activeVenue)?.archived?db.activeVenue:builtin;
  const all=()=>db.allVenues===true;
  const view=()=>all()?'all':active();
  const place=id=>catalog().find(v=>v.id===id);
@@ -25,13 +25,20 @@ const Venues=(()=>{
  const initial=k=>({...TS.rules[k],label:'',cut:1,round:100,hph:TS.defaultHph,...(+k===6600?{lateMins:50}:{})});
  const slot=k=>'t-ts'+k;
  const isSlot=k=>stakes.some(([n])=>slot(n)===k);
- function choices(id=active()){
+ // An edited TS preset and its original numeric key share one place in the list.
+ const tierId=k=>typeof k==='number'?slot(k):k;
+ const hidden=(v,k)=>!!v?.archivedTiers?.includes(tierId(k));
+ function allTiers(id){
    const tiers=place(id)?.tiers||[],options=tiers.filter(t=>!isSlot(t.id)).map(t=>[t.id,levelName(t)]);
    if(id!==builtin)return options;
    return stakes.map(([n,l])=>{
      const t=tiers.find(t=>t.id===slot(n));
      return t?[t.id,levelName(t)]:[n,l]
    }).concat(options)
+ }
+ function choices(id=active()){
+   const v=place(id);
+   return v?.archived?[]:allTiers(id).filter(([k])=>!hidden(v,k))
  }
  function current(k,id=active()){
    const options=choices(id);
@@ -63,7 +70,8 @@ const Venues=(()=>{
    return e.structure?k+'-'+e.stake:String(k)
  }
  function filterStakes(){
-   const groups=all()?[builtin,...list().map(v=>v.id)]:[active()];
+   // Archived records remain available for historical filters, even when no longer offered for new games.
+   const groups=all()?[builtin,...list().filter(v=>!v.archived).map(v=>v.id)]:[active()];
    const rows=new Map();
    function add(e){
      const k=filterKey(e);
@@ -75,6 +83,7 @@ const Venues=(()=>{
  }
  function select(id){
    if(id==='all'){db.allVenues=true;return}
+   if(id!==builtin&&(!place(id)||place(id).archived))throw Error(T('场地已不可用'));
    if(source!=='menu')delete db.allVenues;
    if(id===builtin)delete db.activeVenue;else db.activeVenue=id
  }
@@ -103,10 +112,16 @@ const Venues=(()=>{
    for(const v of vs){
      if(!v||ids.has(v.id)||!text(v.name,24)||!v.name||!Array.isArray(v.tiers))fail();
      if(v.id===builtin?v.name!=='TS 淡水':!idOK(v.id,'v')||names.has(nicknameKey(v.name)))fail();
+     if(v.archived!==undefined&&(typeof v.archived!=='boolean'||v.id===builtin&&v.archived))fail();
      names.add(nicknameKey(v.name));ids.add(v.id);
      for(const t of v.tiers){
        if(!validTier(t)||owners.has(t.id)||isSlot(t.id)&&v.id!==builtin)fail();
        owners.set(t.id,v.id)
+     }
+     if(v.archivedTiers!==undefined){
+       const keys=v.archivedTiers;
+       if(!Array.isArray(keys)||new Set(keys).size!==keys.length||
+          keys.some(k=>owners.get(k)!==v.id&&!(v.id===builtin&&isSlot(k))))fail()
      }
    }
    if(book.activeVenue!=null&&(!ids.has(book.activeVenue)||book.activeVenue===builtin))fail();
@@ -129,7 +144,11 @@ const Venues=(()=>{
        while(list().some(x=>nicknameKey(x.name)===nicknameKey(row.name)))row.name=v.name.slice(0,17)+' ('+(seq++)+')';
        (db.venues??=[]).push(row)
      }else{
-       for(const t of v.tiers)if(!old.tiers.some(x=>x.id===t.id))old.tiers.push(clone(t))
+       // Local choices win for known tiers. Preserve the state of each newly imported tier.
+       for(const t of v.tiers)if(!old.tiers.some(x=>x.id===t.id)){
+         old.tiers.push(clone(t));
+         if(!isSlot(t.id)&&hidden(v,t.id))(old.archivedTiers??=[]).push(t.id)
+       }
      }
    }
  }
@@ -138,6 +157,86 @@ const Venues=(()=>{
    const body=`<b>♠</b><span>${esc(caption)}</span>`;
    return locked?`<div class="brand row venueBrand" title="${esc(caption)}">${body}</div>`:
      btn(body+'<i aria-hidden="true"></i>','venues:header','brand row venueBrand',`aria-haspopup="dialog" aria-label="${label()} · ${esc(caption)}"`)
+ }
+ function ensureVenue(id){
+   if(id===builtin&&!place(id))(db.venues??=[]).push({id,name:'TS 淡水',tiers:[]});
+   return place(id)
+ }
+ // Only links at this venue count. A saved structure keeps its identity even after repricing.
+ function referenced(id,k){
+   const records=[...db.events,db.draft,...(db.pokerHands||[]),db.pokerDraft,HandText.pending()?.seed];
+   return records.some(e=>{
+     if(!e||venue(e)!==id)return false;
+     if(k==null)return true;
+     if(e.structure)return e.structure.id===tierId(k);
+     if(e.stake==null)return false;
+     // Older standalone hands can have a price but no template ID.
+     return !e.kind&&e.stake===price(rule(k))
+   })
+ }
+ function removal(id,x){
+   const v=place(id);
+   if(v?.archived||id!==builtin&&!v||x==null&&id===builtin)return null;
+   const row=x==null?null:choices(id).find(([k])=>String(k)===x);
+   if(x!=null&&!row)return null;
+   const k=row?.[0],preset=k!=null&&isSlot(tierId(k));
+   const archive=preset||referenced(id,k);
+   const verb=archive?T(row?'归档级别':'归档场地'):T(row?'删除级别':'删除场地');
+   return {v,k,archive,verb,caption:row?name(id)+' · '+row[1]:name(id)}
+ }
+ function removalButton(id,x){
+   const info=removal(id,x);
+   return info?btn(info.verb,'catalogRemove:'+id+(x==null?'':':'+x),'sub vRemove'+(info.archive?'':' neg')):''
+ }
+ function archiveList(id){
+   const rows=id?allTiers(id).filter(([k])=>hidden(place(id),k)).map(([k,n])=>[id+':'+k,n]):
+     list().filter(v=>v.archived).map(v=>[v.id,v.name]);
+   if(!rows.length)return '';
+   return `<details class="vArchive"><summary>${T(id?'已归档级别':'已归档场地')} · ${rows.length}</summary>
+     ${rows.map(([key,n])=>`<div><span>${esc(n)}</span>${btn(T('恢复'),'catalogRestore:'+key,'sub accent',`aria-label="${esc(T('恢复')+' '+n)}"`)}</div>`).join('')}
+     </details>`
+ }
+ async function removeItem(id,x){
+   const info=removal(id,x);
+   if(!info)return;
+   const {k,archive,caption,verb,v}=info;
+   const note=archive?T('归档后不再出现在新建选项里。历史记录和草稿保留，可随时恢复。'):
+     k==null?T('没有关联记录。将一并删除此场地的 {0} 个级别，无法撤销。',v.tiers.length):T('没有关联记录。删除后无法撤销。');
+   const hint=archive&&k==null?T('旧账可在「全部场地」查看。'):'';
+   const dirty=$('vForm')?.dataset.dirty?T('未保存的更改会丢失。'):'';
+   if(!await ask(verb+' · '+caption,note+hint+dirty,verb,!archive))return;
+   change(()=>{
+     const now=removal(id,x);
+     if(!now||now.archive!==archive||now.caption!==caption)throw Error(staleMessage());
+     if(k!=null){
+       if(archive)(ensureVenue(id).archivedTiers??=[]).push(tierId(k));
+       else now.v.tiers=now.v.tiers.filter(t=>t.id!==k)
+     }else{
+       if(db.activeVenue===id){delete db.activeVenue;db.allVenues=true}
+       if(archive)now.v.archived=true;
+       else db.venues=db.venues.filter(item=>item.id!==id)
+     }
+     if(!db.venues.length){delete db.venues;db.version=2}
+   });
+   refresh();
+   if(k==null)manage();else detail(id)
+ }
+ function restoreItem(id,x){
+   const v=place(id);
+   if(!v)return;
+   if(x==null){
+     if(!v.archived)return;
+     change(()=>delete v.archived)
+   }else{
+     const row=allTiers(id).find(([k])=>String(k)===x);
+     if(v.archived||!row||!hidden(v,row[0]))return;
+     change(()=>{
+       v.archivedTiers=v.archivedTiers.filter(k=>k!==tierId(row[0]));
+       if(!v.archivedTiers.length)delete v.archivedTiers
+     })
+   }
+   refresh();
+   if(x==null)manage();else detail(id)
  }
  function settingsRow(){
    return btn(`<b>${title()}</b><span>${esc(name(view()))}　›</span>`,'venues:settings','outline venueSetup')
@@ -154,12 +253,13 @@ const Venues=(()=>{
    const row=id=>{
      const group=id==='all',on=selected===id;
      const count=group?'':`<small>${choices(id).length}${word(' 个级别',' 個級別',' stakes')}</small>`;
-     const edit=group?'':btn(T('级别')+' ›','venue:'+id,'sub smallbtn');
+     const edit=group?'':btn(T('管理')+' ›','venue:'+id,'sub smallbtn');
      return `<div class="venueRow">${btn(`<span>${esc(name(id))}</span>${count}`,'chooseVenue:'+id,'venueSelect'+(on?' on':''),`aria-pressed="${on}"`)}${edit}</div>`
    };
    sheet(target?word('记到哪个场地','記到哪個場地','Record at'):title(),`<div class="vBody stack">
-     <div class="venueRows">${target?'':row('all')}${row(builtin)}${list().map(v=>row(v.id)).join('')}</div>
+     <div class="venueRows">${target?'':row('all')}${row(builtin)}${list().filter(v=>!v.archived).map(v=>row(v.id)).join('')}</div>
      ${btn('＋ '+word('添加场地','新增場地','New venue'),'venueNew','primary')}
+     ${target?'':archiveList()}
      <small>${target?word('仍然查看全部场地。','仍然查看全部場地。','The view stays on all venues.'):word('下次打开沿用本次选择。玩家库共用。','下次開啟沿用本次選擇。玩家庫共用。','Your selection is remembered. Player profiles are shared.')}</small>
      ${origin==='header'?'':btn('‹ '+T('返回'),target?'new':'settings','sub')}</div>`)
  }
@@ -174,7 +274,8 @@ const Venues=(()=>{
       return btn(body+'<span>›</span>','tierEdit:'+id+':'+k,'venueTier')
     }).join('')}</div>
     ${btn('＋ '+word('添加级别','新增級別','Add stake'),'tierEdit:'+id,'primary')}
-    ${btn('‹ '+title(),'venues:'+source,'sub')}</div>`)
+    ${archiveList(id)}
+    <div class="vManageFoot">${btn('‹ '+title(),'venues:'+source,'sub')}${id===builtin?'':removalButton(id)}</div></div>`)
  }
  function newVenue(){
    sheet(word('添加场地','新增場地','New venue'),`<div class="vBody stack" id="vForm">
@@ -192,10 +293,10 @@ const Venues=(()=>{
    const existing=tierId?(TS.rules[tierId]?initial(tierId):rule(tierId)):null;
    const intro=name(id)+' · '+(existing?word('编辑级别','編輯級別','Edit stake'):word('添加级别','新增級別','Add stake'));
    sheet(intro,`<div class="vBody stack" id="vForm">
-    ${existing?'':`<div><small>${word('套用 TS 默认值（选填）','套用 TS 預設值（選填）','Start with TS defaults (optional)')}</small><div class="vCopies four">${choices(builtin).map(([value,caption])=>btn(esc(caption),'copyTier:'+value,'outline')).join('')}</div></div>`}
+    ${existing||!choices(builtin).length?'':`<div><small>${word('套用 TS 默认值（选填）','套用 TS 預設值（選填）','Start with TS defaults (optional)')}</small><div class="vCopies four">${choices(builtin).map(([value,caption])=>btn(esc(caption),'copyTier:'+value,'outline')).join('')}</div></div>`}
     <div id="vFields" class="stack"></div>
     <small id="vPreview" aria-live="polite"></small>
-    ${existing?`<small>${word('只用于新牌局，已开场和历史记录不变。','只用於新牌局，已開場和歷史紀錄不變。','Applies to new sessions only.')}</small>`:''}
+    ${existing?`<small>${word('只用于新牌局，已开场和历史记录不变。','只用於新牌局，已開場和歷史紀錄不變。','Applies to new sessions only.')}</small>${removalButton(id,tierId)}`:''}
     <div class="vFoot">${btn('‹ '+T('返回'),'venue:'+id,'sub')}${btn(T('保存'),'tierSave:'+id+':'+(tierId||''),'primary')}</div></div>`);
    $('vForm').oninput=()=>{
      $('vForm').dataset.dirty='1';
@@ -264,6 +365,8 @@ const Venues=(()=>{
      change(()=>select(id));
      modal.close();refresh();if(source==='menu')addMenu();break;
    case 'venue':detail(id);break;
+   case 'catalogRemove':return removeItem(id,x);
+   case 'catalogRestore':return restoreItem(id,x);
    case 'venueNew':newVenue();break;
    case 'venueSave':{
      const n=unique($('vName').value,''),target='v-'+uid();
@@ -301,10 +404,9 @@ const Venues=(()=>{
        throw Error(word('请检查后段时长和优惠，优惠金额不能超过行政费。','請檢查後段時長和優惠，優惠金額不能超過行政費。','Check the late period and reductions against the full fee.'))
      }
      if(!validTier(t))throw Error(word('请核对金额、码量、时长、手数、盲注与取整单位。','請核對金額、碼量、時長、手數、盲注與取整單位。','Check amounts, duration, blinds and fees.'));
-     if(choices(id).some(([k,n])=>String(k)!==x&&n===levelName(t)))throw Error(word('同价级别请用不同简称','同價級別請用不同簡稱','Use a different label for this price.'));
+     if(allTiers(id).some(([k,n])=>String(k)!==x&&n===levelName(t)))throw Error(word('同价级别请用不同简称','同價級別請用不同簡稱','Use a different label for this price.'));
      change(()=>{
-       if(id===builtin&&!place(id))(db.venues??=[]).push({id,name:'TS 淡水',tiers:[]});
-       const rows=place(id).tiers,i=rows.findIndex(r=>r.id===t.id);
+       const rows=ensureVenue(id).tiers,i=rows.findIndex(r=>r.id===t.id);
        if(i<0)rows.push(t);else rows[i]=t
      });
      refresh();detail(id);break

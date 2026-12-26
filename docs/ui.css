@@ -1901,6 +1901,14 @@ html:lang(en) .shell>header.hasMid .venueBrand b{display:none}
 #vPreview{color:var(--accent);line-height:1.5}
 .vFoot{position:sticky;bottom:0;background:var(--panel);padding-block:7px;z-index:1}
 .vFoot .primary{flex:1}
+.vManageFoot,.vArchive>div{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.vRemove{font-size:14px;justify-self:start}
+.vManageFoot{border-top:1px solid var(--line);padding-top:4px}
+.vArchive{padding:0 10px;border:1px solid var(--line);border-radius:12px}
+.vArchive summary{padding:11px 0;font-size:14px}
+.vArchive>div{border-top:1px solid var(--line);font-size:14px}
+.vArchive>div span,#decisionTitle{overflow-wrap:anywhere;min-width:0}
+.vArchive button{flex:none}.vManageFoot button{padding-inline:3px;font-size:14px}
 .venueStakes,.quickSetup .venueStakes{flex-wrap:wrap}
 .quickForm>.seg.venueStakes button,.quickSetup .seg.venueStakes button{flex:1 0 40%;white-space:normal;overflow-wrap:anywhere;max-width:100%;font-size:14px}
 .hasVenues .filterSet:has([data-do^="scope:t-"]) .filterButtons{display:flex;flex-wrap:wrap;gap:5px}

@@ -4082,7 +4082,7 @@ async function act(action,trigger){
  case 'close':closeSheet();break;
  case 'guide':openGuide();break;
  case 'venues':case 'venue':case 'chooseVenue':case 'venueNew':case 'venueSave':case 'venueRename':case 'tierEdit':
- case 'copyTier':case 'addBlind':case 'removeBlind':case 'tierSave':
+ case 'copyTier':case 'addBlind':case 'removeBlind':case 'tierSave':case 'catalogRemove':case 'catalogRestore':
    return Venues.handle(k,v,action.split(':')[2],trigger);
  case 'settings':settings();break;
  case 'usage':await Usage.handle(v);break;
