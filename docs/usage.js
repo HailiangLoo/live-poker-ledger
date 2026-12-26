@@ -29,7 +29,7 @@ const Usage=(()=>{
    details:'.sessionHead',showdown:'.showdown',grade:'.gradePicker',pay:'.cashFields',quote:'#quote',extra:'.quickExtras[open]',
    tracking:'.tracking',save:'.saveDock',table:'.hbTable',actions:'#hbLog',handHistory:'.hbLibrary',player:'#playerEditor'};
  const operationSet=s=>new Set(s.split(/\s+/));
- const commands=operationSet(`flow resetScope odds auxClose pick unpick clearCards applyPick link plusRival minusRival close guide settings language
+ const commands=operationSet(`flow plotDay resetScope odds auxClose pick unpick clearCards applyPick link plusRival minusRival close guide settings language
    restore import export players personType person tag addMemo removeMemo personEdit personSave personDelete runFor summary monthly filterMore monthPage
    scope range applyDates curve axis group how more all entry confirmCash outlier edit delete mttForm mttSave ploForm ploMode money saveMoney new separate stake shift
    now pace grade tracking cashAction zero rebuy discount unbuy save cancel timing elapsed lateEdit lateSave post count tool arrange start seat manage

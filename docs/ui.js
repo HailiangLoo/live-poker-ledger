@@ -467,10 +467,32 @@ function evBreakdown({delta,used,unpriced,sessions},{net,mins}){
    <p>${T('按底池权益计算调整，按每码本金折算。合计后取整，不改变实领。')}</p>
    <p>${T('区间内首手 EV 所属牌日 {0}',dayOf(sessions[0]).replaceAll('-','/'))}${unpriced?' · '+T('缺少码值的')+handCount(unpriced):''}</p></details>`
 }
+// Keep chart navigation out of the persisted view and out of the ledger tab's filters.
+let plotSelection=null;
+const plotGames=()=>$('plotArea')?.hasAttribute('data-example')?LPL.exampleGames():filtered(games());
+function openPlotDay(day,top=0){
+ if(page!=='home'||!$('plotArea'))return;
+ const rows=plotGames().filter(e=>dayOf(e)===day).reverse();
+ if(!rows.length){modal.close();return}
+ sheet(T('牌日明细'),`<div id="plotDay">${dayMarkup([day,rows],false,range)}</div>`);
+ modal.scrollTop=top
+}
+function plotParent(trigger){
+ const group=trigger?.closest('#plotDay [data-day]');
+ return group?{day:group.dataset.day,top:modal.scrollTop}:null
+}
+function setPlotParent(parent){
+ if(!parent)return;
+ const head=modal.querySelector('.sheetHead');
+ head.plotParent=parent;
+ head.querySelector('[data-do="close"]').textContent=T('返回')
+}
 function drawPlot(){
  const host=$('plotArea');if(!host)return;
- const a=host.hasAttribute("data-example")?LPL.exampleGames():filtered(games()),data=TS.series(a,axis,curve);
+ const a=plotGames(),data=TS.series(a,axis,curve);
  if(!data.length)return;
+ const context=JSON.stringify([host.hasAttribute('data-example'),Venues.all()?'all':Venues.active(),scope,range,range==='custom'?custom:null]);
+ if(plotSelection?.context!==context)plotSelection=null;
  const w=Math.max(265,Math.floor(host.clientWidth)),mobile=w<470,h=mobile?254:296;
  const hour=curve==='hour',day=axis==='day';
  const name={net:T('净利'),gross:T('毛利'),hour:T('时薪')}[curve],unit=hour?T('元/时'):T('元');
@@ -597,23 +619,70 @@ function drawPlot(){
  ${showEV&&evIndex>0?`<path id="evLine" d="${line('ev',evIndex-1)}" stroke="var(--orange)" stroke-width="2.2" stroke-dasharray="${overlap?'3 8':'5 4'}" fill="none" stroke-linejoin="round"/>`:''}
  ${showFees?`<path id="feeLine" d="${line('cost')}" stroke="var(--light-violet,#bc9afa)" stroke-width="2" stroke-dasharray="6 3" fill="none"/>`:''}
  ${dots}<g id="cursor" pointer-events="none"></g>${labels}${ends}</svg>
- <div class="readout" id="legend"></div>
+ <div id="legend"></div>
 
  <div class="ddrow">${main?shades.map((d,j)=>`<div><span>${j?T('次大'):T('最大')}${curve==='net'?T('回撤'):name+T('降幅')} <b class="neg">−${fmt(d.amount)} ${unit}</b></span><span>${where(d.top)} → ${where(d.bottom)}</span></div>`).join(''):T('区间内没有回撤')}</div>`;
- const svg=$('plot');let index=data.length;
- function at(i){
-   index=Math.max(0,Math.min(data.length,i));const p=points[index];
+ const svg=$('plot'),legend=$('legend');
+ let index=-1;
+ const rowKey=e=>e.id??e.exampleIndex;
+ // n is the cumulative game count. In day mode each point ends a group in the same filtered list.
+ function selectedRow(i){
+   const p=points[i],group=a.slice(points[i-1].n,p.n),e=group[0];
+   const net=sum(group,g=>g.net),mins=sum(group,g=>g.mins);
+   const value=hour?(mins?net*60/mins:null):curve==='gross'?net+sum(group,g=>g.fee):net;
+   const metric=day?T(hour?'所选时薪':curve==='gross'?'所选毛利':'所选净利'):T(hour?'本场时薪':curve==='gross'?'本场毛利':'本场净利');
+   const when=day?sessionCount(group.length)+' · '+dur(mins):[(dayOf(e)!==e.start.slice(0,10)?T('次日')+' ':'')+e.start.slice(11),nameOf(e)].join(' · ');
+   const info=`<span class="plotInfo"><b>${desc(p)}</b><small>${esc(when)}</small></span>
+    <span class="plotValue"><small>${group.some(g=>g.cashEstimated)?T('含预估')+' · ':''}${metric}</small>
+    <strong class="${color(value)}">${value==null?'—':amounts(value)}</strong></span>
+    <span aria-hidden="true" class="plotArrow">›</span><span class="srOnly">${T(day?'牌日明细':'牌局详情')}</span>`;
+   return day?btn(info,'plotDay:'+p.day,'plotOpen'):entryLink(e,info,'plotOpen')
+ }
+ function at(i,remember=true){
+   i=clamp(i,0,data.length);
+   if(i===index)return;
+   index=i;
+   const p=points[index];
+   if(remember)plotSelection={context,start:!i,day:p.day,id:i?rowKey(a[p.n-1]):null};
    $('cursor').innerHTML=`<path stroke="#7b8e9c" stroke-dasharray="2 4" d="M${x(index)} ${top}V${bottom}"/><circle cx="${x(index)}" cy="${y(p.v)}" r="4" fill="var(--light-mint-ink,#69e3bb)" stroke="var(--light-surface,#111c24)" stroke-width="1.5"/>${showEV&&p.ev!=null&&p.ev!==p.v?`<circle cx="${x(index)}" cy="${y(p.ev)}" r="3.5" fill="var(--orange)"/>`:''}${showFees?`<circle cx="${x(index)}" cy="${y(p.cost)}" r="3.5" fill="var(--light-violet,#bc9afa)"/>`:''}`;
-   $('legend').innerHTML=`<span>${desc(p)}</span><b class="accent">${name} ${amounts(p.v)}</b>${showEV&&p.ev!=null?`<b class="orange">EV ${amounts(p.ev)}</b>`:''}${showFees?`<b class="purple">${T(hour?'行政费/时':'行政费')} ${feeAmount(p.cost)}</b>`:''}`;
-   svg.setAttribute('aria-valuenow',index);svg.setAttribute('aria-valuetext',$('legend').textContent)
+   const readout=`<div class="readout"><b class="accent">${T('累计')}${name} ${amounts(p.v)}</b>${showEV&&p.ev!=null?`<b class="orange">EV ${amounts(p.ev)}</b>`:''}${showFees?`<b class="purple">${T(hour?'行政费/时':'行政费')} ${feeAmount(p.cost)}</b>`:''}</div>`;
+   legend.innerHTML=readout+(index?selectedRow(index):`<div class="plotStart">${desc(p)}</div>`);
+   svg.setAttribute('aria-valuenow',index);svg.setAttribute('aria-valuetext',legend.textContent.trim())
  }
  function point(e){
    const rect=svg.getBoundingClientRect(),px=(e.clientX-rect.left)*w/rect.width;
    at(points.reduce((k,p,i)=>Math.abs(px-x(i))<Math.abs(px-x(k))?i:k,0))
  }
- svg.onpointermove=svg.onpointerdown=point;
- svg.onkeydown=e=>{if(['ArrowRight','ArrowLeft'].includes(e.key)){e.preventDefault();at(index+(e.key==='ArrowRight'?1:-1))}};
- at(data.length)
+ // Scrolling vertically over the chart should not move the cursor. A click pins it for mouse users.
+ let drag=null,pinned=!!plotSelection;
+ svg.onpointerdown=e=>{
+   if(!e.isPrimary||e.button!==0)return;
+   drag={pointer:e.pointerId,index,selection:plotSelection};
+   if(svg.hasPointerCapture&&!svg.hasPointerCapture(e.pointerId))svg.setPointerCapture(e.pointerId);
+   point(e)
+ };
+ svg.onpointermove=e=>{
+   if(e.pointerId===drag?.pointer||!drag&&!pinned&&e.pointerType==='mouse')point(e)
+ };
+ svg.onpointerup=e=>{
+   if(e.pointerId!==drag?.pointer)return;
+   point(e);pinned=true;drag=null
+ };
+ svg.onpointercancel=e=>{
+   if(e.pointerId!==drag?.pointer)return;
+   plotSelection=drag.selection;at(drag.index,false);drag=null
+ };
+ svg.onkeydown=e=>{
+   if(e.key==='Enter'){e.preventDefault();legend.querySelector('button')?.click();return}
+   if(['ArrowRight','ArrowLeft','Home','End'].includes(e.key)){
+     e.preventDefault();
+     pinned=true;at(e.key==='Home'?0:e.key==='End'?data.length:index+(e.key==='ArrowRight'?1:-1))
+   }
+ };
+ const selected=plotSelection&&!plotSelection.start?
+   data.findIndex(p=>day?p.day===plotSelection.day:rowKey(a[p.n-1])===plotSelection.id)+1:0;
+ if(!selected&&!plotSelection?.start){plotSelection=null;pinned=false}
+ at(plotSelection?selected:data.length,false)
 }
 window.addEventListener('resize',()=>{if(page==='home')drawPlot()});
 
@@ -1269,6 +1338,8 @@ function editPerson(p,seat=null){
  modal.scrollTop=0;document.activeElement?.blur();updateTags()
 }
 async function closeSheet(){
+ const parent=modal.querySelector('.sheetHead')?.plotParent;
+ if(parent)return openPlotDay(parent.day,parent.top);
  if($('handChat')&&!await HandText.leave())return;
  if($('runCards')){
    const edit=runout.edit;
@@ -3698,6 +3769,7 @@ systemTheme.addEventListener('change',applyTheme);
 window.ledgerThemeChanged=applyTheme;
 window.addEventListener('pageshow',applyTheme);
 function configureBook(){
+ plotSelection=null;
  applyTheme();
  plan=db.setup||fillPlan(8);planTool='people';late=null;
  HandBook.reset();
@@ -4034,7 +4106,7 @@ async function act(action,trigger){
  case 'previous':case 'previousDelete':await previousAction(k==='previousDelete');break;
  case 'restore':case 'import':replaceBook=k==='restore';native?native.importFile():$('import').click();break;
  case 'tryWeb':LPL.openWeb();break;
- case 'tour':LPL.tour(v);break;
+ case 'tour':{const parent=plotParent(trigger);LPL.tour(v);setPlotParent(parent);break}
  case 'downloadJSON':await exportFile(true);break;
  case 'downloadCopy':case 'deleteCopy':await LPL.manageCopy(k==='deleteCopy');break;
  case 'updateWeb':await LPL.checkUpdate();break;
@@ -4101,8 +4173,10 @@ async function act(action,trigger){
  case 'axis':axis=v;saveView();render();break;
  case 'more':ledgerState.shown+=LEDGER_BATCH;maybeLoadMoreLedger();break;
  case 'all':scope='all';listRange='all';filterExpanded=false;go('list',{resetLedger:true});break;
+ case 'plotDay':openPlotDay(v);break;
  case 'entry':{
-   detail(find());
+   const parent=plotParent(trigger);
+   detail(find());setPlotParent(parent);
    const index=action.split(':')[2];
    if(index!=null)modal.querySelectorAll('.showdown')[+index]?.scrollIntoView({block:'center'});
    break

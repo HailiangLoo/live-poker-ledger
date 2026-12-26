@@ -242,12 +242,7 @@ const HandBook=(()=>{
      show(handBy(hand.id));return
    }
    if(screen==='editor'||screen==='review')Usage.finish('editor',db.pokerDraft?'drafted':'left');
-   if(origin.startsWith('session:')){
-     const sid=origin.slice(8);origin='library';
-     if(draft()?.id===sid)return go('table');
-     const ev=db.events.find(x=>x.id===sid);
-     go('list');if(ev)detail(ev);return
-   }
+   if(origin.startsWith('session:'))return returnToSession();
    if(screen==='detail')library();
    else if((screen==='editor'||screen==='review')&&origin==='library')library();
    else go('table')
@@ -1743,11 +1738,26 @@ const HandBook=(()=>{
    }).join('');
    return `<div class="hbLedgerRow"><span class="hbCount">${T('手牌')} ×${list.length}</span>${parts}${more?'<span class="hbLedgerMore" aria-hidden="true">…</span>':''}</div>`
  }
+ let sessionHome=null;
+ function rememberSession(id){
+   sessionHome=page==='home'?{top:root.scrollTop,sheetTop:modal.scrollTop,parent:modal.querySelector('.sheetHead')?.plotParent}:null;
+   origin='session:'+id;
+   modal.close()
+ }
+ function returnToSession(){
+   const sid=origin.slice(8),home=sessionHome;
+   origin='library';sessionHome=null;
+   if(draft()?.id===sid)return go('table');
+   const ev=db.events.find(x=>x.id===sid);
+   if(home)go('home',{top:home.top});else go('list');
+   if(!ev)return;
+   detail(ev);
+   if(home){setPlotParent(home.parent);modal.scrollTop=home.sheetTop}
+ }
  async function startForSession(ev){
    if(!ev)return;
    if(db.pokerDraft&&!await ask(T('已有手牌草稿'),T('先处理现有草稿，再为本场新记一手？'),T('继续草稿')))return;
-   modal.close();
-   origin='session:'+ev.id;
+   rememberSession(ev.id);
    if(db.pokerDraft)start();else chooseInput(ev)
  }
  function textTerms(seed){
@@ -2118,12 +2128,7 @@ const HandBook=(()=>{
    Usage.finish('editor');clearList();
    if(returnTo==='library'){library();toast(msg);return}
    if(existed){show(saved);toast(msg);return}
-   if(origin.startsWith('session:')){
-     const sid=origin.slice(8);origin='library';
-     if(draft()?.id===sid){go('table');toast(msg);return}
-     const ev=db.events.find(x=>x.id===sid);
-     go('list');if(ev)detail(ev);toast(msg);return
-   }
+   if(origin.startsWith('session:')){returnToSession();toast(msg);return}
    if(origin==='table'&&draft()){origin='library';go('table');toast(msg);return}
    library();toast(msg)
  }
@@ -2163,7 +2168,7 @@ const HandBook=(()=>{
      origin='library';const h=handBy(v);if(h)show(h);break
     }
     case 'readSession':{
-     modal.close();origin='session:'+v;const h=handBy(w);if(h)show(h);break
+     rememberSession(v);const h=handBy(w);if(h)show(h);break
     }
     case 'forSession':await startForSession(db.events.find(x=>x.id===v));break;
     case 'profile':
