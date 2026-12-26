@@ -461,10 +461,10 @@ function evBreakdown({delta,used,unpriced,sessions},{net,mins}){
    <span>All-in EV <strong class="orange">${signed(ev)}</strong></span>
    <span>${T('EV 时薪')} <strong class="evHourly">${mins?evRate((net+delta)*60/mins):'—'}</strong></span>
    <span>EV Diff <strong class="${color(net-ev)}">${signed(net-ev)}</strong></span></summary>
-   <div class="spread evContext"><small>${handCount(used)} · ${T('净利 − EV')}</small><b>${vsEV(ev-net)}</b></div>
-   <div class="spread evSum"><small>${T('逐手调整 · NT$')}</small><b>${amt(roundEV(delta))}</b></div>
+   <div class="spread evContext"><small>${handCount(used)} · ${T('实际 − EV')}</small><b>${vsEV(ev-net)}</b></div>
+   <div class="spread evSum"><small>${T('逐手差额（EV − 实际）· NT$')}</small><b>${amt(roundEV(delta))}</b></div>
    <div class="evList">${items}</div>
-   <p>${T('按底池权益计算调整，按每码本金折算。合计后取整，不改变实领。')}</p>
+   <p>${T('实际净利加上各手差额，得到 EV 净利。差额合计后取整，实领不变。')}</p>
    <p>${T('区间内首手 EV 所属牌日 {0}',dayOf(sessions[0]).replaceAll('-','/'))}${unpriced?' · '+T('缺少码值的')+handCount(unpriced):''}</p></details>`
 }
 // Keep chart navigation out of the persisted view and out of the ledger tab's filters.
@@ -1558,7 +1558,7 @@ function runs(a){
   for(const h of g){const r=TS.handResult(h,h.source);actual+=r.actualNet;ev+=r.expectedNet;seq.push([actual,ev])}
   const lo=Math.min(...seq.flat()),hi=Math.max(...seq.flat()),y=v=>104-98*(v-lo)/(hi-lo||1);
   const line=i=>seq.map((p,j)=>`${8+j*304/g.length},${y(p[i])}`).join(' ');
-  return `<div class="stack"><div class="spread"><b>${esc(s)} · ${handCount(g.length)}</b><small>${T('调整')} ${amt(roundEV(ev-actual))} ${T('码')}</small></div><svg viewBox="0 0 320 112" style="width:100%" aria-label="${T('实线为实际，虚线为期望')}"><path d="M8 ${y(0)}H312" stroke="#687985"/><polyline points="${line(0)}" stroke="var(--light-mint-ink,#6be1ba)" stroke-width="2.3" fill="none"/><polyline points="${line(1)}" stroke="var(--orange)" stroke-width="2" stroke-dasharray="5 4" fill="none"/></svg>
+  return `<div class="stack"><div class="spread"><b>${esc(s)} · ${handCount(g.length)}</b><small>${T('EV − 实际')} ${amt(roundEV(ev-actual))} ${T('码')}</small></div><svg viewBox="0 0 320 112" style="width:100%" aria-label="${T('实线为实际，虚线为期望')}"><path d="M8 ${y(0)}H312" stroke="#687985"/><polyline points="${line(0)}" stroke="var(--light-mint-ink,#6be1ba)" stroke-width="2.3" fill="none"/><polyline points="${line(1)}" stroke="var(--orange)" stroke-width="2" stroke-dasharray="5 4" fill="none"/></svg>
   <div class="spread small"><span class="accent">${T('实线 · 净码')} ${amt(actual)}</span><span class="orange">${T('虚线 · EV')} ${amt(roundEV(ev))}</span></div></div>`
  }).join('')
 }
@@ -2835,6 +2835,14 @@ async function fillSeatEquity(id,h,opponents){
    row.querySelectorAll('.seatEquity').forEach((node,j)=>{if(j)node.textContent=equityPct(x.results[j].eq)})
  }catch{/* Old notes may lack complete cards. Leave the missing values blank. */}
 }
+// Both columns use the same nominal chip value as TS.handResult. Round only for display.
+function handMoney(e,res){
+ if(res.delta==null)return '';
+ const rule=TS.priceRule(e);
+ const amount=chips=>amt(roundEV(chips*rule.buy/rule.chips))+' '+T('元');
+ return `<div class="two handMoney">${stat(T('本手实际折算'),amount(res.actualNet))}${stat(T('本手 EV 折算'),amount(res.expectedNet))}</div>
+   <p>${T('每 {0} 码折 {1} 元，仅用于估算 EV。',fmt(rule.chips),fmt(rule.buy))}${I18n.en?' ':''}${T('实际净利加上各手差额，得到 EV 净利。实领不变。')}</p>`
+}
 function handRows(e,context=''){
  return (e.hands||[]).map((h,i)=>{
    const opponents=rivals(h),res=TS.handResult(h,e);
@@ -2855,12 +2863,12 @@ function handRows(e,context=''){
     <div class="showSeats${h.omaha?' ploFaces':''}" id="${id}" style="--players:${Math.min(total,h.omaha?2:4)}">${seat(T('我'),h.hero,h.pots?.[0].equities[0]??h.eq)}${vs}</div>
     ${h.board?`<div class="showBoard"><small>${T('公共牌')}</small><span class="hole">${handFaces(h.board)}</span></div>`:''}
     ${poolRows(h)}
-    <div class="three showResult">${stat(T('实际净码'),amt(res.actualNet))}${stat(T('预期净码'),amt(roundEV(res.expectedNet)))}${stat(T('调整码量'),amt(roundEV(res.chips)))}</div>
-    <details class="handMath"><summary class="fold"><span>${T('底池明细')}</span>${res.delta==null?'':`<b><span class="evLabel">${T('EV 调整')}</span> ${amt(roundEV(res.delta))} ${T('元')}</b>`}</summary>
+    <div class="three showResult">${stat(T('实际净码'),amt(res.actualNet))}${stat(T('EV 净码'),amt(roundEV(res.expectedNet)))}${stat(T(res.delta==null?'EV − 实际':'净码差额'),amt(roundEV(res.chips)))}</div>
+    <details class="handMath"><summary class="fold"><span>${T('底池明细')}</span>${res.delta==null?'':`<b><span class="evLabel">${T('EV − 实际')}</span> ${amt(roundEV(res.delta))} ${T('元')}</b>`}</summary>
+     ${handMoney(e,res)}
      <div class="two">${stat(T('本人净投入'),fmt(h.cost))}${stat(T(h.pots?'加权权益':'我的权益'),equityPct(h.eq))}${stat(T('实际分回'),fmt(h.got))}${stat(T('预期分回'),fmt(res.expected))}</div>
      ${h.chipNotes?.dead?`<small>${T('额外死钱')} ${fmt(h.chipNotes.dead)} ${T('码')}</small>`:''}
-     <p>${T('预期分回按完整权益计算。调整码量等于预期分回减去实际分回。')}</p>
-     ${res.delta==null?'':`<p>${T('每 {0} 码折 {1} 元，仅用于估算 EV。',fmt(TS.priceRule(e).chips),fmt(TS.priceRule(e).buy))}</p>`}
+     <p>${T('净码差额 = EV 净码 − 实际净码。按未取整的权益计算。')}</p>
     </details>
     ${h.note?`<p class="showNote">${esc(h.note)}</p>`:''}
     </article>`
@@ -2925,7 +2933,7 @@ function handSummary(e){
  if(!e.hands?.length)return '';
  const adj=TS.adjustment(e);
  return `<div class="evSession"><div class="spread wrap"><b>All-in EV · ${handCount(e.hands.length)}</b>
- ${adj.used?`<small>${T('调整后净利')} <b>${amt(evTotal(e.net,adj.delta))}</b></small>`:`<small>${T('仅供复盘')}</small>`}</div></div>`
+ ${adj.used?`<small>${T('本场 EV 净利')} <b>${amt(evTotal(e.net,adj.delta))}</b></small>`:`<small>${T('仅供复盘')}</small>`}</div></div>`
 }
 // The saved fee already includes each rebuy fee and any miscellaneous costs.
 const netAtPayout=(e,cash)=>cash-e.buy-e.rb-e.fee;
@@ -3187,7 +3195,7 @@ function runQuote(){
  box.hidden=false;
  const old=s.edit&&TS.priceRule(s.session)?roundEV(TS.handResult(JSON.parse(s.edit.original),s.session).delta):null;
  box.innerHTML=`<div class="spread wrap"><small>${T('可争底池')} <b>${fmt(d.pot)}</b></small><small>${T('预期分回')} <b>${fmt(r.expected)}</b></small></div>
- <div class="spread wrap"><span><span class="evLabel">${T('EV 调整')}</span> · NT$</span><b>${old!=null&&old!==delta?amt(old)+' → ':''}${delta==null?'—':amt(delta)}</b></div>`
+ <div class="spread wrap"><span><span class="evLabel">${T('EV − 实际')}</span> · NT$</span><b>${old!=null&&old!==delta?amt(old)+' → ':''}${delta==null?'—':amt(delta)}</b></div>`
 }
 function faces(a,n){
  return Array.from({length:n},(_,i)=>a[i]==null?'<i class="miniCard blankCard">＋</i>':`<i class="miniCard ${Odds.suitClass(a[i])}">${Odds.face(a[i])}</i>`).join('')
@@ -3371,7 +3379,7 @@ async function recordHand(){
    Usage.finish('equity');
    modal.close();render();
    const {delta}=TS.handResult(h,event);
-   if(delta!=null)return toast(T('已计入 {0} 牌日 · EV 调整 {1} 元',dayOf(event).replaceAll('-','/'),signed(roundEV(delta))))
+   if(delta!=null)return toast(T('已计入 {0} 牌日 · EV − 实际 {1} 元',dayOf(event).replaceAll('-','/'),signed(roundEV(delta))))
  }else if(page==='form'){working.hands.push(h);Usage.finish('equity');modal.close();render()}
  else{
    change(()=>{

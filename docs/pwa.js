@@ -28,7 +28,7 @@ const LPL = (() => {
    view?.addEventListener('scroll',refit)
  }
  const locale = 'zh-Hant';
- const version='0.9.40';
+ const version='0.9.41';
  const label = (cn,tw,en) => I18n.current==='en' ? en : I18n.current==='zh-Hant' ? tw : cn;
  const repo='https://github.com/HailiangLoo/live-poker-ledger';
  const url=repo+'/releases/latest';
@@ -160,7 +160,7 @@ const LPL = (() => {
    const a=exampleGames();
    const tips={
      home:label('离桌后点下方「＋」→「结算一场」，填入实领，就能看到净利和时薪。','離桌後點下方「＋」→「結算一場」，填入實領，就能看到淨利和時薪。','After playing, tap + and settle a session. Enter your payout to see profit and hourly rate.'),
-     list:label('点开任一场看结算明细。有跑马的场次，还能展开底池明细，查看 EV 调整。','點開任一場看結算明細。有跑馬的場次，還能展開底池明細，查看 EV 調整。','Tap any session for the payout breakdown. For all-ins, expand the pot details to see the EV adjustment.'),
+     list:label('点开任一场看结算明细。有跑马的场次，还能展开底池明细，对比这手的实际输赢和 EV。','點開任一場看結算明細。有跑馬的場次，還能展開底池明細，比較這手的實際輸贏和 EV。','Tap any session for the payout breakdown. For all-ins, expand the pot details to compare the actual result with EV.'),
      hand:label('用左右键逐步回放。点下方「手牌」→「记一手」，可用图形或文字记录。','用左右鍵逐步回放。點下方「手牌」→「記一手」，可用圖形或文字記錄。','Step through the hand using the arrows. In Hands, record your own by tapping seats or describing the action.')
    };
    let body;

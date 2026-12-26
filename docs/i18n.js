@@ -375,19 +375,22 @@ const I18n=(()=>{
   "低于 EV {0}": ["低於 EV {0}","{0} below EV"],
   "高于 EV {0}": ["高於 EV {0}","{0} above EV"],
   "与 EV 持平": ["與 EV 持平","At EV"],
-  "逐手调整 · NT$": ["逐手調整 · NT$","Adjustments · NT$"],
-  "按底池权益计算调整，按每码本金折算。合计后取整，不改变实领。": ["按底池權益計算調整，按每碼本金折算。合計後取整，不改變實領。","Adjustments use pot equity and the buy-in value per chip. The sum is rounded. Actual payouts stay unchanged."],
+  "逐手差额（EV − 实际）· NT$": ["逐手差額（EV − 實際）· NT$","Per hand (EV − Actual) · NT$"],
+  "实际净利加上各手差额，得到 EV 净利。差额合计后取整，实领不变。": ["實際淨利加上各手差額，得到 EV 淨利。差額合計後取整，實領不變。","Add the hand differences to actual net profit to get EV net. The sum is rounded after adding. Your payout stays the same."],
   "时薪调整用合计除以区间总时长。": ["時薪調整用合計除以區間總時長。"," Divide by total hours for the hourly adjustment."],
   "实际净码": ["實際淨碼","Net chips"],
-  "调整码量": ["調整碼量","Chip adj."],
-  "EV 调整": ["EV 調整","EV adj."],
+  "净码差额": ["淨碼差額","Chip gap"],
+  "EV − 实际": ["EV − 實際","EV − Actual"],
+  "本手实际折算": ["本手實際折算","Hand · Actual"],
+  "本手 EV 折算": ["本手 EV 折算","Hand · EV"],
+  "实际净利加上各手差额，得到 EV 净利。实领不变。": ["實際淨利加上各手差額，得到 EV 淨利。實領不變。","Add each hand’s difference to actual net profit to get EV net. Your payout stays the same."],
   "底池明细": ["底池明細","Pot details"],
   "可争底池": ["可爭底池","Eligible pot"],
   "实际分回": ["實際分回","Returned"],
   "预期分回": ["預期分回","Expected return"],
-  "预期分回按完整权益计算。调整码量等于预期分回减去实际分回。": ["預期分回按完整權益計算。調整碼量等於預期分回減去實際分回。","Expected return uses unrounded equity. Subtract the actual return to get the chip adjustment."],
+  "净码差额 = EV 净码 − 实际净码。按未取整的权益计算。": ["淨碼差額 = EV 淨碼 − 實際淨碼。按未取整的權益計算。","Chip gap = EV chips − actual net chips, using unrounded equity."],
   "每 {0} 码折 {1} 元，仅用于估算 EV。": ["每 {0} 碼折 {1} 元，僅用於估算 EV。","{0} chips = NT${1} for EV estimates only."],
-  "调整后净利": ["調整後淨利","Adjusted net"],
+  "本场 EV 净利": ["本場 EV 淨利","Session EV net"],
   "仅供复盘": ["僅供複盤","Review only"],
   "码面值": ["碼面值","Chip value"],
   "与预估一致": ["與預估一致","Matches estimate"],
@@ -451,7 +454,7 @@ const I18n=(()=>{
   "7天": ["7天","7d"],
   "30天": ["30天","30d"],
   "本日": ["本日","Today"],
-  "净利 − EV": ["淨利 − EV","Net − EV"],
+  "实际 − EV": ["實際 − EV","Actual − EV"],
   "手数/h": ["手數/h","Hands/h"],
   "核对手数/h": ["核對手數/h","Check hands per hour"],
   "请填写大于 0 的每小时手数": ["請填寫大於 0 的每小時手數","Enter a positive number of hands per hour."],
@@ -543,7 +546,7 @@ const I18n=(()=>{
   "总毛利": ["總毛利","Gross total"],
   "总行政费": ["總行政費","Admin fees"],
   "区间内首手 EV 所属牌日 {0}": ["區間內首手 EV 所屬牌日 {0}","First poker day with EV in this range · {0}"],
-  "已计入 {0} 牌日 · EV 调整 {1} 元": ["已計入 {0} 牌日 · EV 調整 {1} 元","Saved to poker day {0} · EV adjustment {1} TWD"],
+  "已计入 {0} 牌日 · EV − 实际 {1} 元": ["已計入 {0} 牌日 · EV − 實際 {1} 元","Saved to poker day {0} · EV − Actual {1} TWD"],
   "累计行政费": ["累計行政費","Admin fees"],
   "牌日": ["牌日","Day"],
   "盈利走势": ["盈利走勢","Trend"],
@@ -943,7 +946,7 @@ const I18n=(()=>{
   "公共牌": ["公共牌","Board"],
   "人 · 权益": ["人 · 權益","players · Equity"],
   "我": ["我","Hero"],
-  "预期净码": ["預期淨碼","EV"],
+  "EV 净码": ["EV 淨碼","EV chips"],
   "· 实际": ["· 實際","· Actual"],
   "· 调整": ["· 調整","· Adjustment"],
   "限时 · 保留原场次金额和时间": ["限時 · 保留原場次金額和時間","timed · payout and time stay unchanged"],
@@ -1257,7 +1260,7 @@ const I18n=(()=>{
   "起始 BTN {0} 号 · {1} 人": ["起始 BTN {0} 號 · {1} 人","Opening BTN #{0} · {1} players"],
   "重购 · 行政费 {0}": ["重購 · 行政費 {0}","Rebuy · Admin fee {0}"],
   " · 余 {0} 码": [" · 餘 {0} 碼"," · {0} chips left"],
-  "{0} 人 · {1} · 权益 {2} · 调整 {3} 码": ["{0} 人 · {1} · 權益 {2} · 調整 {3} 碼","{0} players · {1} · Equity {2} · Adjustment {3} chips"],
+  "{0} 人 · {1} · 权益 {2} · EV − 实际 {3} 码": ["{0} 人 · {1} · 權益 {2} · EV − 實際 {3} 碼","{0} players · {1} · Equity {2} · EV − Actual {3} chips"],
   "已在本机修改，原账见第 {0} 行": ["已在本機修改，原帳見第 {0} 行","Edited here. Original row {0}."],
   "原手速 {0} 高于估算区间": ["原手速 {0} 高於估算區間","Original pace of {0} hands/hr exceeds estimate"],
   "比标准少 {0} 分钟": ["比標準少 {0} 分鐘","{0} min shorter than standard"],
@@ -1433,6 +1436,9 @@ function translateFlag(flag){
 function logTitle(ev){
  if(ev.type==='deal')return T('第 {0} 手 · BTN {1} 号',ev.no,ev.button+1);
  const s=ev.title;
+ // Retain the stored log format for older books. Only change its label when displaying it.
+ const run=ev.type==='hand'&&s.match(/^(\d+) 人 · (.+?) · 权益 ([\d.]+%) · 调整 (.+?) 码$/);
+ if(run)return T('{0} 人 · {1} · 权益 {2} · EV − 实际 {3} 码',run[1],T(run[2]),run[3],run[4]);
  if(I18n.current==='zh-Hans')return s.replace(/^重购 · 费用 /,'重购 · 行政费 ');
  let m;
  if((m=s.match(/^入座 · (\d+) 人 · 本人 (\d+) 号(?: · BTN (\d+) 号)?$/)))
@@ -1448,7 +1454,6 @@ function logTitle(ev){
  if(s.startsWith('手牌同步入座 · '))return T('手牌同步入座 · ')+s.slice('手牌同步入座 · '.length);
  if((m=s.match(/^起始 BTN (\d+) 号 · (\d+) 人$/)))return T('起始 BTN {0} 号 · {1} 人',m[1],m[2]);
  if((m=s.match(/^重购 · (?:费用|行政费) (\d+)(?: · 余 (\d+) 码)?$/)))return T('重购 · 行政费 {0}',m[1])+(m[2]?T(' · 余 {0} 码',m[2]):'');
- if((m=s.match(/^(\d+) 人 · (.+?) · 权益 ([\d.]+%) · 调整 (.+?) 码$/)))return T('{0} 人 · {1} · 权益 {2} · 调整 {3} 码',m[1],T(m[2]),m[3],m[4]);
  return T(s)
 }
 
