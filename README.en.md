@@ -42,7 +42,7 @@ With an empty ledger, the quick tour shows 12 fictional sessions. Open **Ledger*
 | :--: | :--: | :--: |
 | <img src="media/overview-en.png" width="245" alt="Sample dashboard" /> | <img src="media/session-en.png" width="245" alt="Payout estimate from chips" /> | <img src="media/replay-en.png" width="245" alt="Step through a hand" /> |
 
-Coming from another app? Export your records and ask your AI assistant to convert them using the [ledger guide](format/ledger.md) or [hand format](format/README.md). In settings, choose **Merge history or backup**.
+Coming from another app? Export your records and ask your AI assistant to convert them using the [ledger guide](format/ledger.md) or [hand format](format/README.md). In settings, choose **Import data**, select the JSON file, review the counts and tap **Merge**.
 
 [Contact the developer](https://github.com/HailiangLoo/live-poker-ledger/issues) for help. Issues are public. Remove names and amounts from screenshots and keep backups private.
 
@@ -105,6 +105,10 @@ Use **Log all-in** during settlement or open an existing session. Enter contribu
 
 ## Record and replay a hand
 
+**Hands → All-in Hands** lists all-ins recorded in sessions. Tap a hand to see cards and equity, then tap **Linked session** to open the session. The list uses existing records and never adds to P&L.
+
+To identify an opponent who has acted, tap their seat and choose **Change player** or **Select player**. You can also hold the seat. Cards, stack and actions stay with the seat.
+
 **Visual table** lets you choose seats, board cards, starting stacks and actions. Skipping an uninvolved preflop seat records a fold. After the flop, skipped players check when allowed. Review amounts and action order before saving.
 
 **Text chat** accepts typing or keyboard dictation. Describe the hand in any order. State table size, stakes, positions, stacks, cards and bet sizes in chips, BB or fractions of the pot. If all you remember is `JJ`, `AQo` or `KJs`, the replay uses legal example suits marked as estimates. You can also type these into the correction fields.
@@ -129,9 +133,9 @@ During testing, the server retains submitted conversations, questions, estimates
 
 **Export a full JSON backup before updating.** Sessions, players and notes stay on the device. GitHub Pages delivers the app and updates. It does not receive your ledger. Optional usage analytics are off by default and exported separately.
 
-1. In **Settings & backup**, choose **Export full backup · JSON**. On iPhone, use **Save to Files** and keep a copy in iCloud Drive, or download the JSON and check Downloads.
+1. In **Settings & backup**, choose **Export backup**. On iPhone, use **Save to Files** and keep a copy in iCloud Drive, or download the JSON and check Downloads.
 2. On Android install the latest APK over the existing app. On iPhone open the original icon online and use **Check for updates**. Save pending work, close all ledger windows and reopen the same icon. Check the version in settings.
-3. On another device use **Restore full backup**, review the counts and confirm replacement. This replaces local records. Use **Merge history or backup** to add missing entries instead. Matching IDs keep the local version. Players with matching names remain separate unless you confirm a match.
+3. Select the JSON file under **Import data**. **Merge** keeps local records with matching IDs. Players with matching names stay separate unless you confirm a match. History files only support merging. A full backup also offers **Replace entire ledger…**. To restore it, first back up this device, compare the counts and confirm **Replace**.
 
 Custom venues and stakes use backup format v3, supported from 0.9.38. Earlier v1 and v2 ledgers can still be imported. Imported sessions retain their historical terms.
 

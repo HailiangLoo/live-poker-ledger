@@ -42,7 +42,7 @@ Khi sổ trống, phần **Hướng dẫn** có 12 buổi mẫu. Vào **Chi ti�
 | :--: | :--: | :--: |
 | <img src="media/overview-vi.png" width="245" alt="Tổng quan với dữ liệu mẫu" /> | <img src="media/session-vi.png" width="245" alt="Ước tính thực nhận từ chip" /> | <img src="media/replay-vi.png" width="245" alt="Xem hành động ở river" /> |
 
-Nếu đang dùng ứng dụng khác, hãy xuất dữ liệu và nhờ trợ lý AI chuyển sang [định dạng sổ](format/ledger.md) hoặc [định dạng ván bài](format/README.md). Sau đó vào cài đặt và chọn **Gộp lịch sử hoặc bản sao**.
+Nếu đang dùng ứng dụng khác, hãy xuất dữ liệu và nhờ trợ lý AI chuyển sang [định dạng sổ](format/ledger.md) hoặc [định dạng ván bài](format/README.md). Trong cài đặt, chọn **Nhập dữ liệu**, chọn tệp JSON, kiểm tra số lượng rồi nhấn **Gộp dữ liệu**.
 
 Bạn có thể [liên hệ nhà phát triển](https://github.com/HailiangLoo/live-poker-ledger/issues). Bài đăng công khai nên hãy che tên và số tiền trong ảnh, đừng đính kèm sổ cá nhân.
 
@@ -107,6 +107,10 @@ Chọn **Ghi all-in** khi chốt hoặc mở buổi đã lưu. Nhập phần gó
 
 ## Ghi và xem lại ván
 
+Trong **Ván bài → Ván all-in**, chạm một ván để xem bài và tỷ lệ thắng, rồi chạm vào buổi chơi liên kết để mở chi tiết. Danh sách dùng dữ liệu đã ghi nên không tính lãi lỗ hai lần.
+
+Chạm ghế của đối thủ đã hành động rồi chọn **Đổi người chơi** hoặc **Chọn người chơi**. Bạn cũng có thể nhấn giữ ghế. Bài tẩy, stack và hành động của ghế vẫn được giữ nguyên.
+
 **Ghi trên bàn** cho phép chọn vị trí, bài, stack và hành động. Bỏ qua ghế chưa tham gia trước flop sẽ ghi fold. Sau flop, ứng dụng ghi check nếu hợp lệ. Hãy kiểm tra thứ tự và số chip trước khi lưu.
 
 **Trò chuyện** cho phép gõ hoặc dùng nhập giọng nói của bàn phím. Bạn có thể kể theo bất kỳ thứ tự nào. Cho biết số người, mức, vị trí, stack, bài và cỡ cược bằng chip, BB hoặc tỷ lệ pot. Nếu chỉ nhớ `JJ`, `AQo` hoặc `KJs`, ứng dụng chọn chất minh họa không trùng và đánh dấu ước tính. Bạn cũng có thể nhập mã này vào ô bài tẩy khi kiểm tra.
@@ -131,9 +135,9 @@ Trong giai đoạn thử nghiệm, máy chủ giữ nội dung đã gửi, câu 
 
 **Xuất bản sao lưu JSON đầy đủ trước khi cập nhật.** Buổi chơi, hồ sơ và ghi chú lưu trên máy. GitHub Pages cung cấp ứng dụng và bản cập nhật, không nhận sổ của bạn. Thống kê sử dụng mặc định tắt và được xuất riêng.
 
-1. Trong **Sổ và sao lưu**, chọn **Xuất sao lưu đầy đủ · JSON**. Trên iPhone chọn **Lưu vào Tệp**, nên lưu thêm vào iCloud Drive. Nếu tải trực tiếp, kiểm tra mục Tải về.
+1. Trong **Sổ và sao lưu**, chọn **Xuất bản sao lưu**. Trên iPhone chọn **Lưu vào Tệp**, nên lưu thêm vào iCloud Drive. Nếu tải trực tiếp, kiểm tra mục Tải về.
 2. Trên Android, cài APK mới đè lên bản cũ. Trên iPhone, mở từ biểu tượng cũ khi có mạng rồi chọn **Kiểm tra cập nhật**. Lưu việc đang làm, đóng mọi cửa sổ ứng dụng rồi mở lại từ biểu tượng cũ. Kiểm tra phiên bản trong cài đặt.
-3. Khi đổi máy, chọn **Khôi phục toàn bộ sổ**, kiểm tra số lượng rồi mới xác nhận thay thế. Hãy sao lưu trước vì thao tác này thay dữ liệu trên máy. Chọn **Gộp lịch sử hoặc bản sao** nếu chỉ muốn thêm mục còn thiếu. Trùng mã giữ bản trên máy. Người trùng tên được giữ riêng trừ khi bạn xác nhận là cùng người.
+3. Chọn tệp JSON trong **Nhập dữ liệu**. **Gộp dữ liệu** giữ bản trên máy nếu trùng mã. Người chơi trùng tên vẫn được lưu riêng trừ khi bạn xác nhận là cùng người. Tệp lịch sử chỉ cho phép gộp. Với bản sao lưu đầy đủ, bạn còn có thể chọn **Thay toàn bộ sổ bằng bản sao…**. Hãy sao lưu sổ hiện tại, đối chiếu số lượng rồi mới nhấn **Thay sổ**.
 
 Địa điểm và mức tự tạo dùng định dạng sao lưu v3 từ phiên bản 0.9.38. Vẫn nhập được v1 và v2. Buổi nhập vào giữ quy tắc lúc mở bàn.
 

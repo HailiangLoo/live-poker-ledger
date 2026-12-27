@@ -28,7 +28,7 @@ const LPL = (() => {
    view?.addEventListener('scroll',refit)
  }
  const locale = /^vi(?:-|$)/i.test(navigator.language)?'vi':'zh-Hant';
- const version='1.0.0';
+ const version='1.0.1';
  const label = I18n.word;
  const repo='https://github.com/HailiangLoo/live-poker-ledger';
  const url=repo+'/releases/latest';
@@ -181,7 +181,7 @@ const LPL = (() => {
       <p>${tips[preview]}</p>${preview==='home'?transcriptionGuide()+guideHelp():''}
     </section><div id="tourBody">${body}</div>
     ${preview==='hand'&&HandText.online()?`<section class="tourNote">${transcriptionGuide()}</section>`:''}
-    <div class="tourFooter">${status()}${btn(label('导入备份','匯入備份','Import backup','Nhập bản sao'),'import','sub accent')}</div>`
+    <div class="tourFooter">${status()}${btn(T('导入数据'),'import','sub accent')}</div>`
  }
  function first(){
    const install=!installed&&!tryWeb;
@@ -200,7 +200,7 @@ const LPL = (() => {
      ${install&&apple ? instructions()+`<p class="iosTip">${label('从主屏幕图标联网打开一次。看到「可离线使用」后再开始记账。Safari 试用的记录不会自动转移。','從主畫面圖示連網開啟一次。看到「可離線使用」後再開始記帳。Safari 試用的記錄不會自動轉移。','Open the Home Screen icon online once. Wait for “Offline ready” before logging. Safari trial data does not automatically transfer.','Mở từ biểu tượng màn hình chính khi có mạng. Đợi «Dùng được ngoại tuyến» rồi ghi. Dữ liệu thử trong Safari không tự chuyển.')}</p>`+
        btn(label('先在 Safari 试用','先在 Safari 試用','Try in Safari first','Thử trong Safari'),'tryWeb','outline')
       : `${firstActions()}
-       ${btn(label('导入备份','匯入備份','Import backup','Nhập bản sao'),'import','outline')}
+       ${btn(T('导入数据'),'import','outline')}
        ${empty?btn(label('查看虚构示例','查看虛構範例','View examples','Xem dữ liệu mẫu'),'tour:home','sub accent'):''}
        <small>${intro}</small>${guideHelp()}`}
    </section>`

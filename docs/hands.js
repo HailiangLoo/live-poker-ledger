@@ -581,7 +581,7 @@ const HandBook=(()=>{
    },false);
    actor=null;tool=tableTool();render()
  }
- function pickPlayer(i){
+ function pickPlayer(i,returnToMove){
    if(setupStep)return toast(setupPrompt());
    const s=hand.seats[i];
    if(s.type==='me'){
@@ -593,6 +593,7 @@ const HandBook=(()=>{
      const who=p?{type:p.type,name:p.name,playerId:p.id}:anonymous();
      update(h=>{h.seats[i]={...who,cards:s.cards,stack:s.stack}},true,p&&!personById(p.id)?p:null)
    })
+   if(returnToMove)$('seatPool').returnToMove=returnToMove
  }
  function openSeat(i){
    const s=hand.seats[i],self=s.type==='me',linkedPerson=personAt(s);
@@ -991,9 +992,9 @@ const HandBook=(()=>{
 
  function actions(h){
    const sel=actor!=null,pass=skipped(h,street,actor),st=streets[street];
-   const next=!sel?`<strong>${T('长按座位，从玩家库选人或新增')}</strong>`:h.seats[actor].type==='me'?
+   const next=!sel?`<strong>${T('点座位后可选玩家，也可长按座位')}</strong>`:h.seats[actor].type==='me'?
      `<strong>${esc(label(h,actor))}</strong>`:
-     btn(esc(label(h,actor))+' ›','hb:pool:'+actor,'sub hbActor');
+     btn(esc(position(h,actor)||title(actor))+' · '+esc(player(h.seats[actor])||T('选择玩家'))+' ›','hb:pool:'+actor,'sub hbActor accent');
    const options=sel?moveOptions(h,street,actor):null;
    return `<div class="hbActions">
     ${sel||!h.lines.some(rows=>rows.length)?`<div class="spread">${next}${sel?btn(T('总码量与底牌')+' ›','hb:actorEdit','sub small accent'):`<small>${T(street?'跳过的玩家自动 Check':'跳过的玩家自动 Fold')}</small>`}</div>`:''}
@@ -1297,14 +1298,18 @@ const HandBook=(()=>{
    actionEdit={st,index};
    const editing=index>=0,sizing=!editing&&['Bet','Raise'].includes(a.move);
    sheet((editing?T('修改')+' · ':'')+streets[st]+' · '+label(hand,a.seat),`
-    ${editing?`<div class="spread"><small>${T('修改金额会自动同步后续跟注')}</small>${btn(T('总码量与底牌')+' ›','hb:editSeatFromMove:'+a.seat,'sub small accent')}</div>
-    <label>${T('行动玩家')}<select id="hbWho">${hand.seats.map((s,i)=>TS.inPlay(s)?`<option value="${i}" ${i===a.seat?'selected':''}>${esc(label(hand,i))}</option>`:'').join('')}</select></label>`:''}
+    ${editing?`<div class="two hbSeatLinks">
+     <button type="button" id="hbMovePlayer" class="outline accent"></button>
+     ${btn(T('总码量与底牌')+' ›','hb:editSeatFromMove','outline accent')}
+    </div>
+    <label>${T('行动座位')}<select id="hbWho">${hand.seats.map((s,i)=>TS.inPlay(s)?`<option value="${i}" ${i===a.seat?'selected':''}>${esc(label(hand,i))}</option>`:'').join('')}</select></label>`:''}
     <div class="spread">
      ${sizing?`<div class="seg hbSize">${[a.move,'All-in'].map(m=>`<button type="button" data-size="${m}" aria-pressed="${m===a.move}">${m}</button>`).join('')}</div>`:
        editing?`<label>${T('行动')}<select id="hbMove"></select></label>`:`<strong>${a.move}</strong>`}
      <small>${T('剩余码量')} <b id="hbMoveStack">${amount(chipsLeft(hand,st,a.seat,index))}</b></small>
     </div>
     <div id="hbMoveAmount" ${wantsAmount(a.move)?'':'hidden'}>
+    ${editing?`<small>${T('修改金额会自动同步后续跟注')}</small>`:''}
     ${input('hbAmount',`<span id="hbAmountLabel">${amountLabel(a.move)}</span>`,a.amount,'number',`placeholder="${T('选填')}"`)}
      <div class="hbChipKeys">${[...denominations].reverse().map(n=>btn(chip(n)+'+'+(n>=1000?n/1000+'k':n),'hb:chip:'+n,'')).join('')}
      ${btn(T('清空'),'hb:chip:0','sub')}</div></div>
@@ -1323,8 +1328,26 @@ const HandBook=(()=>{
    }
    if(editing){
      const who=$('hbWho'),move=$('hbMove');
+     const choose=$('hbMovePlayer'),panel=modal.firstElementChild;
+     function refreshSeat(){
+       const seat=Number(who.value),s=hand.seats[seat];
+       const text=label(hand,seat);
+       panel.querySelector('h2').textContent=T('修改')+' · '+streets[st]+' · '+text;
+       who.selectedOptions[0].textContent=text;
+       choose.hidden=s.type==='me';
+       choose.textContent=T(player(s)?'更换玩家':'选择玩家')+' ›'
+     }
+     choose.onclick=()=>{
+       const seat=Number(who.value),top=modal.scrollTop;
+       if(hand.seats[seat].type==='me')return;
+       // Keep the actual controls, including typed bets that aren't saved yet.
+       pickPlayer(seat,()=>{
+         modal.replaceChildren(panel);refreshSeat();modal.scrollTop=top
+       })
+     };
      function editOptions(){
        const seat=Number(who.value),opts=moveOptions(hand,st,seat,index).buttons;
+       refreshSeat();
        // Keep a historical move editable even if an earlier step has changed.
        if(seat===a.seat&&['Check','Call','Limp'].includes(a.move))opts[1]=a.move;
        if(seat===a.seat&&['Bet','Raise'].includes(a.move))opts[2]=a.move;
@@ -1360,9 +1383,9 @@ const HandBook=(()=>{
    $('hbPotValue').focus()
  }
  const HAND_BATCH=200;
- let history=true,origin='table',query='',handCache=null;
+ let history=true,allIns=false,origin='table',query='',handCache=null;
  function library(){history=true;go('players',{top:listScroll})}
- function clearList(){query='';filters={};handsShown=HAND_BATCH;listScroll=0}
+ function clearList(){allIns=false;query='';filters={};handsShown=HAND_BATCH;listScroll=0}
  function reset(){stop();replay=null;history=true;clearList()}
  function showPlayers(){go('players',{history:false})}
  function setTab(isHist){history=!!isHist}
@@ -2004,11 +2027,40 @@ const HandBook=(()=>{
 
    return btn(`<div class="hbGrid">${pairedRows.join('')}</div><span class="hbArrow">›</span>`,'hb:read:'+h.id,'hbRecord')
  }
+ // Use the session date, never the date a hand was entered retroactively.
+ function sessionAllIns(){
+   return (draft()?[...db.events,draft()]:db.events)
+     .filter(e=>e.hands?.length&&Venues.inFilter(e))
+     .sort((a,b)=>b.start.localeCompare(a.start))
+     .flatMap(e=>e.hands.map((h,i)=>({e,i,h})).reverse())
+ }
+ function runItem({e,i,h},day){
+   const time=e.start.slice(11,16),next=day!==e.start.slice(0,10);
+   // Early backups can contain just the pot and equity, without hole cards.
+   const cards=s=>{
+     try{const c=TS.cards(s);return c.length?faces(c,c.length):'—'}catch{return '—'}
+   };
+   const live=e===draft(),eq=h.pots?.[0]?.equities[0]??h.eq;
+   const board=h.board?`<i></i><span class="hbBoardCards">${cards(h.board)}</span>`:'';
+   return btn(`<div class="hbRunBody">
+     <div class="spread"><span class="hbTime">${next?T('次日')+' ':''}${esc(time)}</span>
+      <span class="hbRunSession">${live?T('牌局进行中')+' · ':''}${esc(nameOf(e))}${e.hands.length>1?' · #'+(i+1):''}</span>
+      <b class="hbRunPct">${h.pots?T('主池'):T('我')} ${equityPct(eq)}</b></div>
+     <div class="hbFaces"><span class="hbHandGroup">${cards(h.hero)}</span>${board}<small>${h.street?esc(T(h.street)):'All-in'} · ${rivals(h).length+1} ${T('人')}</small></div>
+    </div><span class="hbArrow">›</span>`,'hb:run:'+e.id+':'+i,'hbRecord hbRun')
+ }
+ function showRun(id,index){
+   const e=draft()?.id===id?draft():db.events.find(e=>e.id===id);
+   if(!e||!e.hands?.[index]||!Venues.inFilter(e))return;
+   const live=e===draft();
+   const link=btn(`<small>${T(live?'牌局进行中':'关联牌局')}</small><b>${esc(sessionCaption(e))} ›</b>`,live?'quick':'entry:'+e.id+':'+index,'spread outline hbRunLink');
+   sheet(T('跑马手牌'),link+handRow(e,index))
+ }
  function handDayMarkup([day,hands]){
    return `<section class="day" data-day="${day}">
      <div class="dayHead"><div class="spread"><h2>${day.slice(0,4)} / ${shortDay(day)}　${weekday(day)}</h2>
        <small>${handCount(hands.length)}</small></div></div>
-     ${hands.map(h=>historyItem(h,day)).join('')}</section>`
+     ${hands.map(h=>allIns?runItem(h,day):historyItem(h,day)).join('')}</section>`
  }
  function sliceHandDays(days,target,startIdx=0){
    const items=[];let count=0,idx=startIdx;
@@ -2030,26 +2082,27 @@ const HandBook=(()=>{
    if(handCache.renderedDays>=handCache.days.length)$('hbMore')?.remove()
  }
  function historyList(){
-   const days=new Map(),list=matching(filters);
+   const days=new Map(),list=allIns?sessionAllIns():matching(filters);
    for(const h of list){
-     const day=handDate(h);
+     const day=allIns?dayOf(h.e):handDate(h);
      if(!days.has(day))days.set(day,[]);
      days.get(day).push(h)
    }
    const allDays=[...days],first=sliceHandDays(allDays,Math.max(HAND_BATCH,handsShown),0);
    handCache={days:allDays,renderedDays:first.nextIdx,renderedHands:first.count};
    const rows=first.items.map(handDayMarkup).join('');
-   return badges()+(rows?`<small class="hbStats">${T('{0} 个牌日 · {1} 手',days.size,list.length)}</small><div id="hbDays">${rows}</div>`+
+   return (allIns?'':badges())+(rows?`<small class="hbStats">${T('{0} 个牌日 · {1} 手',days.size,list.length)}</small><div id="hbDays">${rows}</div>`+
      (first.nextIdx<allDays.length?`<div id="hbMore" class="ledgerMore"><small>${T('继续下滑加载更早手牌…')}</small></div>`:''):
-    `<div class="empty">${T(books().length?'没有匹配的手牌':'还没有手牌，打完也能直接补记。')}</div>`)
+    `<div class="empty">${T(allIns?'还没有跑马。牌局里记录的跑马会显示在这里。':books().length?'没有匹配的手牌':'还没有手牌，打完也能直接补记。')}</div>`)
  }
  function playerPage(content){
-   return history?`<div class="hbLibrary">
-       <div class="spread"><small>${T('独立记录，不计盈亏')}</small>${entry('primary smallbtn',true)}</div>
+   if(!history)return content();
+   const tabs=seg('hb:section',allIns?'runs':'records',[['records',T('手牌记录')],['runs',T('跑马手牌')]],'seg hbSections');
+   const tools=allIns?'':`<div class="spread"><small>${T('独立记录，不计盈亏')}</small>${entry('primary smallbtn',true)}</div>
        ${db.pokerDraft?'':HandText.resumeButton()}
        ${db.pokerDraft?`<div class="hbDraft spread"><small>${T('手牌草稿')} · ${esc(date(db.pokerDraft.at))}</small>${btn(T('放弃草稿'),'hb:discard','sub neg small')}</div>`:''}
-       ${books().length?`<div class="row hbSearch"><input id="hbSearch" type="search" placeholder="${T('搜索玩家、位置、牌面或笔记')}" value="${esc(query)}">${btn(T('筛选'),'hb:openFilter',Object.keys(filters).length?'hbLaunch smallbtn':'outline smallbtn')}</div>`:''}
-       <div id="hbList">${historyList()}</div></div>`:content()
+       ${books().length?`<div class="row hbSearch"><input id="hbSearch" type="search" placeholder="${T('搜索玩家、位置、牌面或笔记')}" value="${esc(query)}">${btn(T('筛选'),'hb:openFilter',Object.keys(filters).length?'hbLaunch smallbtn':'outline smallbtn')}</div>`:''}`;
+   return `<div class="hbLibrary">${tabs}${tools}<div id="hbList">${historyList()}</div></div>`
  }
  document.addEventListener('pointerdown',e=>{if(e.target.id==='hbSeek'&&replay)stop()});
  document.addEventListener('pointerup',e=>{if(e.target.id==='hbSeek'&&replay)seek(Number(e.target.value))});
@@ -2220,6 +2273,11 @@ const HandBook=(()=>{
      if(screen==='editor'&&handBy(hand.id)&&db.pokerDraft?.id===hand.id)change(()=>delete db.pokerDraft);
      library();break;
     case 'back':await back();break;
+    case 'section':{
+      if(allIns===(v==='runs'))break;
+      allIns=v==='runs';handsShown=HAND_BATCH;listScroll=0;render();root.scrollTop=0;break
+    }
+    case 'run':showRun(v,Number(w));break;
     case 'read':listScroll=root.scrollTop;show(handBy(v));break;
     case 'linked':
      await closeSheet();if(modal.open)return;
@@ -2297,7 +2355,7 @@ const HandBook=(()=>{
      render();if(initial)root.scrollTo(0,0);break
     }
     case 'seat':if(setupStep&&setupStep!=='seats'){root.scrollTo(0,0);toast(setupPrompt());break}await changeSeat(i);break;
-    case 'editSeatFromMove':modal.close();openSeat(i);break;
+    case 'editSeatFromMove':openSeat(Number($('hbWho').value));break;
     case 'act':
      tool=tableTool();selectActor(i);
      root.querySelector('.hbActions')?.scrollIntoView({block:'nearest'});break;

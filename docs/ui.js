@@ -62,8 +62,11 @@ function decisionDialog(title,message,buttons,cancel,preview=''){
    decision.showModal()
  })
 }
+function confirmButtons(ok,danger=false){
+ return `<div class="two"><button type="button" class="outline" id="decline" autofocus>${T('取消')}</button><button type="button" class="${danger?'danger':'primary'}" id="accept">${esc(ok)}</button></div>`
+}
 function ask(title,message,ok=T('确定'),danger=false,preview=''){
- return decisionDialog(title,message,`<div class="two"><button type="button" class="outline" id="decline" autofocus>${T('取消')}</button><button type="button" class="${danger?'danger':'primary'}" id="accept">${esc(ok)}</button></div>`,false,preview)
+ return decisionDialog(title,message,confirmButtons(ok,danger),false,preview)
 }
 function askChoice(title,message,choices){
  return decisionDialog(title,message,`<div class="choiceStack">${choices.map((c,i)=>`<button type="button" class="${c.cls||'outline full'}" data-choice="${esc(c.id)}"${i===choices.length-1?' id="decline"':''}${i===0?' autofocus':''}>${esc(c.label)}</button>`).join('')}</div>`,null)
@@ -1344,6 +1347,8 @@ function editPerson(p,seat=null){
  modal.scrollTop=0;document.activeElement?.blur();updateTags()
 }
 async function closeSheet(){
+ const returnToMove=$('seatPool')?.returnToMove;
+ if(returnToMove)return returnToMove();
  const parent=modal.querySelector('.sheetHead')?.plotParent;
  if(parent)return openPlotDay(parent.day,parent.top);
  if($('handChat')&&!await HandText.leave())return;
@@ -2712,7 +2717,7 @@ function openSeatPool(i,seats,assign){
        if(!p||taken.has(p.id))throw Error(T('这位玩家已在其他座位'))
      }else if(k!=='anon')return;
      assign(p);
-     modal.close()
+     closeSheet()
    }catch(err){toast(err.message)}
  }
 }
@@ -2850,21 +2855,24 @@ function handMoney(e,res){
    <p>${T('每 {0} 码折 {1} 元，仅用于估算 EV。',fmt(rule.chips),fmt(rule.buy))}${I18n.latin?' ':''}${T('实际净利加上各手差额，得到 EV 净利。实领不变。')}</p>`
 }
 function handRows(e,context=''){
- return (e.hands||[]).map((h,i)=>{
+ return (e.hands||[]).map((_,i)=>handRow(e,i,context)).join('')
+}
+function handRow(e,i,context=''){
+   const h=e.hands[i];
    const opponents=rivals(h),res=TS.handResult(h,e);
    const commands=context?btn(icon('pencil')+T('编辑'),`editHand:${context}:${i}:${e.id}`,'sub editEV',`aria-label="${T('编辑此手')}"`)+
      btn(icon('trash')+T('删除此手'),`dropHand:${context}:${i}:${e.id}`,'sub removeEV'):'';
    const total=opponents.length+1,id='equity-'+uid();
    const seat=(name,cards,eq,j=0)=>{
      const stack=h.chipNotes?.stacks[j],invested=h.chipNotes?.invested[j];
-     return `<div class="showSeat"><small>${esc(name)}</small><span class="hole">${handFaces(cards)}</span><b class="seatEquity">${Number.isFinite(eq)?equityPct(eq):'—'}</b>
+     return `<div class="showSeat"><small>${esc(name)}</small><span class="hole">${cards?handFaces(cards):'—'}</span><b class="seatEquity">${Number.isFinite(eq)?equityPct(eq):'—'}</b>
        ${stack!=null?`<small class="blue">${T('码量')} ${fmt(stack)}</small>`:''}
        ${invested!=null&&!h.chipNotes.autoSplit?`<small>${T('投入')} ${fmt(invested)}</small>`:''}</div>`
    };
    const vs=opponents.map((r,j)=>seat(personById(r.playerId)?.name||T('对手')+' '+(j+1),r.cards,total===2?1-h.eq:r.eq,j+1)).join('');
    if(total>2&&opponents.some(o=>!Number.isFinite(o.eq)))queueMicrotask(()=>fillSeatEquity(id,h,opponents));
    return `<article class="handRead showdown">
-    <div class="row evHandHead"><div class="spread showHead"><b>${e.hands.length>1?'#'+(i+1)+' · ':''}${h.pots?T('主池'):esc(T(h.street))} · ${total} ${T('人')}</b><span>${T('可争底池')} <b class="blue">${fmt(h.pot)}</b> ${T('码')}</span></div>${commands}</div>
+    <div class="row evHandHead"><div class="spread showHead"><b>${e.hands.length>1?'#'+(i+1)+' · ':''}${h.pots?T('主池'):h.street?esc(T(h.street)):'All-in'} · ${total} ${T('人')}</b><span>${T('可争底池')} <b class="blue">${fmt(h.pot)}</b> ${T('码')}</span></div>${commands}</div>
     ${h.omaha?`<small class="dim">PLO${h.omaha} · ${omahaMethod(h.simulated,h.count)}</small>`:''}
     <div class="showSeats${h.omaha?' ploFaces':''}" id="${id}" style="--players:${Math.min(total,h.omaha?2:4)}">${seat(T('我'),h.hero,h.pots?.[0].equities[0]??h.eq)}${vs}</div>
     ${h.board?`<div class="showBoard"><small>${T('公共牌')}</small><span class="hole">${handFaces(h.board)}</span></div>`:''}
@@ -2878,7 +2886,6 @@ function handRows(e,context=''){
     </details>
     ${h.note?`<p class="showNote">${esc(h.note)}</p>`:''}
     </article>`
- }).join('')
 }
 function pairedRunLog(e,index){
  const h=e.hands[index];
@@ -3768,7 +3775,6 @@ function saveTournament(e){
  modal.close();render();toast(`${T('已保存锦标赛')} `+signed(item.net)+` ${T('元')}`)
 }
 
-let replaceBook=false;
 function viewPrefs(){return {curve,axis,showFees,showEV,monthlyExtra}}
 function saveView(){change(()=>db.view=viewPrefs())}
 const systemTheme=matchMedia('(prefers-color-scheme: dark)');
@@ -3821,7 +3827,7 @@ function previousControls(){
 function restoreControls(){
  const exists=native?native.hasPrevious?.():hasRecovery()?LPL.hasPrevious():!!localStorage.getItem(key+'.previous');
  if(!exists)return '';
- return `<details><summary>${T('替换前副本')}</summary><small>${T('保留上次整本恢复前的原文件。请下载后从完整备份恢复。')}</small>
+ return `<details><summary>${T('替换前副本')}</summary><small>${T('下载后，点「导入数据」选择这份副本。')}</small>
    <div class="spread">${btn(T('下载副本'),'previous','sub accent')+btn(T('删除副本'),'previousDelete','sub neg')}</div></details>`
 }
 async function previousAction(remove){
@@ -3859,11 +3865,14 @@ async function replaceLedger(incoming,expected){
 function settings(){
  sheet(T('牌账')+' · '+T('账本与备份'),`${LPL.help()}${storageIssue?'':Venues.settingsRow()}<div class="languagePicker"><h3>${T('界面语言 · Language')}</h3>${seg('language',I18n.current,I18n.choices)}</div>
  <div class="languagePicker"><h3>${T('外观')}</h3>${seg('theme',themePref(),[['system',T('跟随系统')],['light',T('浅色')],['dark',T('深色')]])}</div>
- <h3>${T('本机账本')}</h3><div class="box"><b>${inventory(db)}</b><br><small>${T('备份涵盖全部已保存数据，包括玩家分类、颜色、标签、笔记、手牌历史、牌桌与座位变动、算牌设置。临时试算离开后清空。筛选不影响导出。')}</small></div>
+ <h3>${T('本机账本')}</h3><div class="box"><b>${inventory(db)}</b><br><small>${T('导出包含全部记录和草稿。导入前会先预览。')}</small></div>
  ${Usage.entry()}
  <small>${T('账本只存在本机，不会自动同步。备份含账目和玩家笔记，请妥善保管。')}</small>
  ${storageIssue?`<small class="neg">${T('账本无法解析。原文件仅供修复，请勿覆盖已有备份。')}</small>`:saveFailed?`<small class="gold">${T('只导出上次保存成功的内容，未写入的修改不包含在内。')}</small>`:''}
- ${btn(T(storageIssue?'另存原文件（待修复）':saveFailed?'导出上次保存的账本':'导出完整备份 · JSON'),'export','primary')}${LPL.backupHelp()}<small id="fileStatus" role="status" hidden></small>${storageIssue?'':btn(T('合并导入历史或备份'),'import','outline')}${btn(T('从完整备份恢复整本'),'restore','outline')}<div id="restoreCopy">${previousControls()}</div><small>${T('合并时保留本机同编号记录。同名玩家可分开保存。整本恢复会替换本机数据，请先导出备份。')}</small>${btn(T('玩家库'),'players','outline')}
+ ${btn(T(storageIssue?'另存原文件（待修复）':saveFailed?'导出上次保存的账本':'导出备份'),'export','primary')}
+ ${btn(T('导入数据'),'import','outline')}
+ ${LPL.backupHelp()}<small id="fileStatus" role="status" hidden></small>
+ <div id="restoreCopy">${previousControls()}</div>${btn(T('玩家库'),'players','outline')}
 
  <details><summary>${T('结算口径')}</summary>${db.venues?.length?`<small>${Venues.word('下列为 TS 初始预设。已修改和新增的级别按开场时保存的规则结算。','下列為 TS 初始預設。已修改和新增的級別按開場時儲存的規則結算。','The original TS presets are shown below. Edited and new stakes use the terms saved at buy-in.','Dưới đây là mức TS ban đầu. Mức mới hoặc đã sửa áp dụng quy tắc khi vào bàn.')}</small>`:''}${estimateHistory()}<p class="dim">${T('现金兑出已含名次奖励。扣除各组本金、实付行政费和场内杂费后得到净利。按各级别本金与起始码量换算，扣买入的 1% 作为前三名奖池，再四舍五入到整百。1,200 扣 12 元，2,300 扣 23 元，6,600 扣 66 元，11,000 扣 110 元。预估未含前三名奖金，实际领到的金额可直接修改。6,600 第三级（最后 50 分钟）入座及重购行政费默认 300。限时桌沿用 PBT 分类。跑马支持 2～10 人。按各池锁定时已知的牌枚举，只有本人能争的池计入 EV。橙线按每码本金估算，实际结算不变。')}</p></details>`)
 }
@@ -3963,11 +3972,11 @@ function validDraft(d){
    d.log.length===1&&d.log[0].type==='seat'&&d.log[0].source==='manual'&&TS.tableAt(d.log).length===10):TS.tableAt(d.log).length===10
 }
 // Validate both entry paths before they can affect the active ledger.
-function checkBook(book,restore=false){
+function checkBook(book){
  if(!book||![1,2,3].includes(book.version)||!Array.isArray(book.events)||!Array.isArray(book.players)||
     !book.events.every(validGame)||new Set(book.events.map(e=>e.id)).size!==book.events.length||
     (book.draft!=null&&(!validDraft(book.draft)||book.events.some(e=>e.id===book.draft.id)))||
-    (book.odds!=null&&!Odds.validState(book.odds))||(restore&&!Object.hasOwn(book,'draft')))throw Error(T('未知账本格式'));
+    (book.odds!=null&&!Odds.validState(book.odds)))throw Error(T('未知账本格式'));
  Venues.validate(book);
  return normalizeBook(book)
 }
@@ -3977,24 +3986,31 @@ function changedDuplicates(local,other){
    Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
  return (other||[]).filter(x=>index.has(x.id)&&canonical(index.get(x.id))!==canonical(x)).length
 }
+async function confirmReplacement(incoming){
+ if(!Object.hasOwn(incoming,'draft'))return;
+ if(!storageIssue)flushLiveNote();
+ const expected=loadedBook;
+ const review=importReview(incoming.events,[...(incoming.pokerHands||[]),incoming.pokerDraft],incoming.draft);
+ if(!await ask(T('替换本机账本？'),`${T('整本恢复会替换本机全部记录、玩家与现场草稿。')}\n${T('当前')}　${storageIssue?T('本机账本无法读取'):inventory(db)}\n${T('备份')}　${inventory(incoming)}\n${T('请先另存当前备份。确定替换吗？')}`,T('替换账本'),true,review))return;
+ try{await replaceLedger(incoming,expected)}catch(e){toast(e.message);return}
+ clearTimeout(liveNoteTimer);pendingNote=null;
+ configureBook();
+ scope='cash';filterExpanded=false;range=statsRange=listRange='all';ledgerState={top:0,shown:LEDGER_BATCH};personFilter='all';searchText='';go('home');
+ toast(T('已恢复整本备份'));return
+}
 window.receiveLedger=async function(s){
- const replace=replaceBook;replaceBook=false;
  try{
   if(!s||typeof s!=='string'||!fitsLedger(s))
     return toast(T('请使用不超过 12 MB 的账本文件。'));
-  const incoming=checkBook(JSON.parse(s),replace);
-  if(replace){
-    if(!storageIssue)flushLiveNote();
-    const expected=loadedBook;
-    const review=importReview(incoming.events,[...(incoming.pokerHands||[]),incoming.pokerDraft],incoming.draft);
-    if(!await ask(T('替换本机账本？'),`${T('整本恢复会替换本机全部记录、玩家与现场草稿。')}\n${T('当前')}　${inventory(db)}\n${T('备份')}　${inventory(incoming)}\n${T('请先另存当前备份。确定替换吗？')}`,T('替换账本'),true,review))return;
-    try{await replaceLedger(incoming,expected)}catch(e){toast(e.message);return}
-    clearTimeout(liveNoteTimer);pendingNote=null;
-    configureBook();
-    scope='cash';filterExpanded=false;range=statsRange=listRange='all';ledgerState={top:0,shown:LEDGER_BATCH};personFilter='all';searchText='';go('home');
-    toast(T('已恢复整本备份'));return
+  const file=JSON.parse(s);
+  // Full exports in every supported version have a draft slot, even when
+  // it is null. Classify before normalization can supply any defaults.
+  const full=file!=null&&Object.hasOwn(file,'draft');
+  const incoming=checkBook(file);
+  if(storageIssue){
+    if(!full)return toast(T('本机账本无法读取，暂时不能合并。请先另存原文件，再选择完整备份。'));
+    return await confirmReplacement(incoming)
   }
-
   const ids=new Set(db.events.map(e=>e.id)),fresh=[];
   if(draft())ids.add(draft().id);
   for(let e of incoming.events){if(!ids.has(e.id)){fresh.push(e);ids.add(e.id)}}
@@ -4008,7 +4024,19 @@ window.receiveLedger=async function(s){
   const conflicts=changedDuplicates(db.events,incoming.events)+changedDuplicates(db.pokerHands,incoming.pokerHands)+changedDuplicates(db.players,incoming.players);
   const extra=(conflicts?T('有 {0} 笔同编号内容不同，保留本机版本。',conflicts):'')+(moreHands?T('新增独立手牌 {0} 手。',moreHands):'')+
    (incoming.pokerDraft?T(!db.pokerDraft&&!db.pokerHands?.some(h=>h.id===incoming.pokerDraft.id)?'同时恢复手牌草稿。':'保留本机记录，跳过传入的手牌草稿。'):'');
-  if(!await ask(T('合并导入'),`${T('将新增')} ${fresh.length} ${T('笔，跳过')} ${incoming.events.length-fresh.length} ${T('笔同标识记录')}${labels.length?`${T('，补齐其中')} `+labels.length+` ${T('笔缺少的股份对象或费用备注')}`:''}${T('，同编号玩家保留本机档案。')}${canDraft?T('另恢复一张进行中的牌桌。'):canSetup?T('另恢复开桌前的座位。'):incoming.draft||incoming.setup?T('保留本机牌桌安排。'):''}${extra}${T('保留本机已有记录，继续吗？')}`,T('合并导入'),false,review))return;
+  const message=[
+    T('保留本机记录，只添加新内容。'),
+    T('新增 {0} 笔流水，跳过 {1} 笔同编号流水。',fresh.length,incoming.events.length-fresh.length),
+    labels.length?T('补齐 {0} 笔缺少的股份对象或费用备注。',labels.length):'',
+    canDraft?T('另恢复一张进行中的牌桌。'):canSetup?T('另恢复开桌前的座位。'):incoming.draft||incoming.setup?T('保留本机牌桌安排。'):'',
+    extra
+  ].filter(Boolean).join('\n');
+  const replaceOption=full?`<button type="button" data-choice="replace" class="sub neg full replaceOption">${T('用备份替换整个账本…')}</button>`:'';
+  const info=full||incoming.players.length||moreHands?`<small class="fileInventory">${esc(inventory(incoming))}</small>`:'';
+  const choice=await decisionDialog(T(full?'导入完整备份':'导入历史记录'),message,
+    confirmButtons(T('合并导入'))+replaceOption,false,info+review);
+  if(choice==='replace'&&full)return await confirmReplacement(incoming);
+  if(choice!==true)return;
   flushLiveNote();
   change(()=>{Venues.merge(incoming);applyLabels(labels);
     if(!db.language&&incoming.language)db.language=incoming.language;
@@ -4025,7 +4053,7 @@ $('import').onchange=async e=>{
    if(f.size>maxBookBytes)return toast(T('请使用不超过 12 MB 的账本文件。'));
    await window.receiveLedger(new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer()))
  }catch{toast(T('导入失败，请核对文件格式和可用空间'))}
- finally{replaceBook=false;e.target.value=''}
+ finally{e.target.value=''}
 };
 window.notifyLedger=msg=>{
  const status=$('fileStatus');
@@ -4119,7 +4147,7 @@ async function act(action,trigger){
    }
    break;
  case 'previous':case 'previousDelete':await previousAction(k==='previousDelete');break;
- case 'restore':case 'import':replaceBook=k==='restore';native?native.importFile():$('import').click();break;
+ case 'import':native?native.importFile():$('import').click();break;
  case 'tryWeb':LPL.openWeb();break;
  case 'tour':{const parent=plotParent(trigger);LPL.tour(v);setPlotParent(parent);break}
  case 'downloadJSON':await exportFile(true);break;
