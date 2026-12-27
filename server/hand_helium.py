@@ -9,7 +9,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from hand_service import PROMPT, SCHEMA, checked, compact
+from hand_service import PROMPT, MODEL_SCHEMA as SCHEMA, checked, compact
 
 PROFILE = "ledger-transcribe"
 MODEL = os.environ.get("HAND_MODEL", "gemini-helium-high")

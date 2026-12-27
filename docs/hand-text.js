@@ -238,7 +238,7 @@ const HandText=(()=>{
    if(each){d.each=true;d.ante=+each[1]}
    const streets=src.replace(/\bpreflop\b|翻牌前/gi,' ').replace(/(?:我|hero)\s*(?:在|是|:)?\s*(?=UTG|LJ|HJ|CO|BTN|SB|BB)/ig,' ')
      .replace(/(\d)\s+(BB?)(?=\s*[,，。;、]|$)/gi,'$1$2').split(/(\b(?:flop|turn|river)\b|翻牌|轉牌|转牌|河牌)/gi);
-   const exp=new RegExp('(?:^|[\\s,，。:;、\\/])('+pos+')(?:\\s*\\(([^)]+)\\))?\\s*((?:'+card+'\\s*){2})?\\s*(?:(?:stack|码量|碼量)\\s*('+size+'))?\\s*(?:(cc[3-9]b|[3-9]b(?:et)?|'+Object.keys(moves).join('|')+')(?![a-z])\\s*(?:to|到)?\\s*('+size+')?)?','gi');
+   const exp=new RegExp('(?:^|[\\s,，。:;、\\/])('+pos+')(?:\\s*\\(([^)]+)\\))?\\s*((?:'+card+'\\s*){2}|(?:10|[2-9TJQKA]){2}[so]?(?![a-z0-9]))?\\s*(?:(?:stack|码量|碼量)\\s*('+size+'))?\\s*(?:(cc[3-9]b|[3-9]b(?:et)?|'+Object.keys(moves).join('|')+')(?![a-z])\\s*(?:to|到)?\\s*('+size+')?)?','gi');
    for(let n=0;n<streets.length;n+=2){
      const chunk=streets[n],street=n===0?0:/flop|翻牌/i.test(streets[n-1])?1:/turn|轉牌|转牌/i.test(streets[n-1])?2:3;
      if(street){
@@ -352,6 +352,34 @@ const HandText=(()=>{
      ante:each?h.anteEach??-1:h.ante??(pair&&!onlyBB&&(!h.sb||h.sb===pair[0])&&(!h.bb||h.bb===pair[1])?pair[2]:-1),players,actions,board:H.describe(board),pots,note:h.note,
      suitCheck:[...board,...seats.flatMap(s=>s.cards)],guessedCards:Array.isArray(reply.guessedCards)?reply.guessedCards.filter(c=>Number.isInteger(c)&&c>=0&&c<52).slice(0,25):[],questions:reply.questions,assumptions:reply.assumptions})
  }
+ // Manual corrections and offline shorthand can contain ranks without
+ // suits. Reserve all exact cards first, including later seats and board.
+ function assignExampleSuits(h,pending){
+   const taken=new Set(h.board.concat(h.seats.flatMap(s=>s.cards)));
+   const options=pending.map(({seat,code})=>{
+     const [a,b,mode]=code;
+     const combos=Holdem.cells.filter(c=>{
+       const [x,y,s]=c.label.toUpperCase();
+       return (a===x&&b===y||a===y&&b===x)&&(!mode||s===mode)
+     }).flatMap(c=>c.combos);
+     const score=([x,y])=>(x%4===y%4?10:0)+h.board.filter(v=>v%4===x%4||v%4===y%4).length;
+     return {seat,choices:combos.filter(cs=>cs.every(c=>!taken.has(c))).sort((x,y)=>score(x)-score(y))}
+   }).sort((a,b)=>a.choices.length-b.choices.length);
+   let budget=4096;
+   function deal(i){
+     if(i===options.length)return true;
+     if(--budget<0)return false;
+     const {seat,choices}=options[i];
+     for(const pair of choices){
+       if(pair.some(c=>taken.has(c)))continue;
+       for(const c of pair)taken.add(c);
+       if(deal(i+1)){seat.cards=pair.slice();return true}
+       for(const c of pair)taken.delete(c)
+     }
+     return false
+   }
+   if(!deal(0))throw Error(T('核对底牌')+' · '+pending.map(p=>p.label+' '+p.code).join(' / '))
+ }
  function build(d){
    const count=d.count||8;
    let labels=positions(count,d.onlyBB),me=labels.indexOf(d.hero);
@@ -376,7 +404,7 @@ const HandText=(()=>{
    if(!numbers.includes(count)||!valid(h.bb)||!valid(h.sb)||h.bb<=h.sb||!h.sb&&!d.onlyBB||!valid(h.ante)||h.stake!=null&&!valid(h.stake))throw Error(T('盲注级别'));
    if(d.ante< -1)throw Error(T('盲注级别'));
    h.level=preset&&!d.each&&h.ante===preset[2]?ctx.presets[stake].indexOf(preset)+1:null;
-   const assumptions=d.assumptions.slice(),extras=[];
+   const assumptions=d.assumptions.slice(),pending=[];
    // Even a valid model response may omit the suit disclaimer. Only explicit
    // card notation in the player's words is evidence for an exact suit.
    if(Array.isArray(d.suitCheck)&&ctx.messages.length){
@@ -415,10 +443,16 @@ const HandText=(()=>{
      }
      s.stack=chips(p.stack.replace(/^[~≈]\s*/,''),h.bb);
      if(s.stack&&/^[~≈]/.test(p.stack))assumptions.push(labels[i]+' '+T('总码量')+' '+fmt(s.stack));
-     if(p.cards&&!/[shdc♠♥♦♣]/i.test(p.cards.replace(/^[2-9TJQKA]{2}[so]?$/i,''))){
-       extras.push(labels[i]+' '+p.cards)
+     const code=p.cards.toUpperCase().replace(/\s/g,'').replace(/10/g,'T');
+     if(/^[2-9TJQKA]{2}[SO]?$/.test(code)){
+       s.cards=[];
+       pending.push({seat:s,label:labels[i],code})
      }else s.cards=TS.cards(p.cards);
      if(s.cards.length&&s.cards.length!==2)throw Error(T('核对底牌')+' · '+labels[i])
+   }
+   if(pending.length){
+     assignExampleSuits(h,pending);
+     assumptions.push(L('底牌花色为示意','底牌花色為示意','Estimated hole card suits'))
    }
    const all=h.board.concat(h.seats.flatMap(s=>s.cards));
    if(new Set(all).size!==all.length)throw Error(T('有重复的牌'));
@@ -488,7 +522,6 @@ const HandText=(()=>{
      if(approx&&value)assumptions.push(['PF','Flop','Turn','River'][st]+' '+labels[target]+' '+a.move+' '+fmt(value));
      append(target,a.move,value)
    }
-   if(extras.length)h.note=[h.note,extras.join(' · ')].filter(Boolean).join('\n');
    const names=h.seats.filter(s=>s.name).map(s=>playerNameKey(s.name));
    if(new Set(names).size!==names.length)throw Error(T('这位玩家已在其他座位'));
    if(!ctx.validRecord(h))throw Error(T('请核对独立手牌记录'));

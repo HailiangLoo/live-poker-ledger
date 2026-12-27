@@ -28,6 +28,9 @@ HAND=obj(stake=CHIPS,level=CHIPS,sb=CHIPS,bb=CHIPS,ante=CHIPS,button=I,
 SCHEMA=obj(hand=HAND,questions=many(S),assumptions=many(S),guessedCards=many(I),
            pendingSizes=many(obj(street=I,index=I,size=S)))
 
+# Only the extraction step sees this field. The API still sends SCHEMA to every app version.
+MODEL_SCHEMA=obj(**SCHEMA["properties"],holdings=many(obj(seat=I,holding=S)))
+
 # The app and model use the same [SB, BB, ante] triples from core.js.
 TIERS={
     1200:(1000,200,40000,90,[(100,200,0),(200,300,0),(300,400,0)]),
@@ -81,7 +84,7 @@ SPOKEN INPUT AND FOLLOW-UP
 The order of the speaker's fragments is free. Identify the actors and assign the board and moves to streets before ordering them. Repeated street words often add a delayed card, not another betting round. Ignore fillers (嗯/呃/那個). In position context 大忙/大芒/大盲 are BB, 小忙 is SB. "我 check call 他半池" is my Check, their Bet of half the pot, my Call. "他推我跟住" is villain All-in then my Call, not a second raise. Distinguish "3B到12000FLOP" (re-raise to 12000, start flop), "3BB" (size) and "bet1/3" (pot fraction, never blinds). Keep known actions including the final call even if street cards or amounts are pending.
 The table may include mentionedNames, local aliases found verbatim in this hand. Treat these as spelling hints only. Attach one to a non-Hero seat only on direct evidence. Copy stated nicknames EXACTLY from the input, including case and original simplified/traditional characters regardless of output language. A statement like "大盲是 P17" assigns name "P17" to BB, even without shown cards. Keep that name on BB across later corrections to Hero. Never translate names, leave them solely in note or drop them when revising another fact. 本人 always identifies the speaker (type me), never a nickname. Don't identify a player from a read, an aside or a position abbreviation. No names required. Never repeat the alias list. Preserve the observation as a note if it describes behavior outside the action.
 Speech variants only in the matching context: 工牌=公牌, 莊家/專家=BTN, 槍口/串口=UTG, UTG 加一 / UTG +1 / 槍口加一=UTG+1, 扣了=call, 改牌=蓋牌, 和牌 after turn=河牌. '我 cover / combo / core' never identifies CO. 大叔, 老外, 魚, reg, clothing and player reads belong in a seat-labelled note, not in name. Do not turn a nickname into a position or vice versa.
-For a relative postflop Bet, set amount=null and use pendingSizes with an exact fraction like "1/3", "1/2" or "75%" even if you can calculate it. The device has the actual street pot including dead money and computes the bet and the call. Preserve fractions from previous.actions[].amount across follow-ups. Do not put them in pots. A 組 is the tier's initial chips. Distinguish "起手半組" from "河牌剩半組". Unattributed 總共籌碼 / 总共筹码 / 總碼量 / 有效 / X 深 given as hand background means starting effective depth, even if said after describing the open. Do not ask whose chips or whether this instead means river chips. A specific owner, street or 剩/身後 overrides this default. For a heads-up jam and call with only effective starting depth known, estimate the matched shove from that cap minus the shover's forced dead money and earlier street contributions, counting live blinds once. Respect any known caller limit. Keep the call and label the estimate. Do not subtract again from a stated remaining amount. Ask about distinct remaining amounts only if still unresolved and material, e.g. different all-in caps in a side pot. Never ask for the covering stack. Prioritize the action line and the remembered decision. Missing board SUITS by themselves NEVER require a question or permission. When community ranks are known, immediately fill legal representative suits, keep all known ranks in order and every explicitly stated suit, avoid duplicates with hole cards and preserve stated texture. If the texture is unspecified use a neutral example without suggesting a flush. "two tone" means exactly two flop suits. 二 blank/磚 is rank 2, not a suit. 沒有後花 excludes a backdoor flush. Put one short "公牌花色為示意" (localized) in assumptions, and keep this label and the same representative cards in every corrected draft unless the speaker provides exact suits. Do not imply that a placeholder establishes equity, the winner or real cards. If a new known card conflicts with a placeholder, change the placeholder. Never fabricate missing ranks or hole cards. Ask only if missing required ranks, an impossible constraint or an ambiguity would affect the actions or sizes. Do not ask again about a confirmed size or an already resolved answer.
+For a relative postflop Bet, set amount=null and use pendingSizes with an exact fraction like "1/3", "1/2" or "75%" even if you can calculate it. The device has the actual street pot including dead money and computes the bet and the call. Preserve fractions from previous.actions[].amount across follow-ups. Do not put them in pots. A 組 is the tier's initial chips. Distinguish "起手半組" from "河牌剩半組". Unattributed 總共籌碼 / 总共筹码 / 總碼量 / 有效 / X 深 given as hand background means starting effective depth, even if said after describing the open. Do not ask whose chips or whether this instead means river chips. A specific owner, street or 剩/身後 overrides this default. For a heads-up jam and call with only effective starting depth known, estimate the matched shove from that cap minus the shover's forced dead money and earlier street contributions, counting live blinds once. Respect any known caller limit. Keep the call and label the estimate. Do not subtract again from a stated remaining amount. For multiple all-ins, if the speaker already estimated a common starting stack and later says they don't know the remaining chips, keep the common estimate. Deduct each player's earlier contributions to derive their cap, or leave the All-in amount null for the app if that player's stack is known. Do not delete that starting stack or ask to confirm an unseen side pot without evidence of a short stack. Ask about distinct remaining amounts only if still unresolved and material, e.g. different all-in caps in a side pot. Never ask for the covering stack. Prioritize the action line and the remembered decision. Missing board SUITS by themselves NEVER require a question or permission. When community ranks are known, immediately fill legal representative suits, keep all known ranks in order and every explicitly stated suit, avoid duplicates with hole cards and preserve stated texture. If the texture is unspecified use a neutral example without suggesting a flush. "two tone" means exactly two flop suits. 二 blank/磚 is rank 2, not a suit. 沒有後花 excludes a backdoor flush. Put one short "公牌花色為示意" (localized) in assumptions, and keep this label and the same representative cards in every corrected draft unless the speaker provides exact suits. Do not imply that a placeholder establishes equity, the winner or real cards. If a new known card conflicts with a placeholder, change the placeholder. Never fabricate missing ranks or unseen holdings. Ask only if missing required ranks, an impossible constraint or an ambiguity would affect the actions or sizes. Do not ask again about a confirmed size or an already resolved answer.
 In noisy Mandarin poker dictation, 前衛 can mean early position, 叉叉叉/cha cha cha can be three checks, 敗了 can be bet, track race can be check-raise, 靠 after a bet can mean call, 蘇提 can be suited, two 痛 can be two-tone. Use the sequence and legal actions to disambiguate. Preserve the single opening action when the speaker repeats a phrase. If a player explicitly states BOTH hole ranks and a combination draw that fixes their suit relative to a two-tone flop, put both cards in their seat using the representative shared suit. Mark both board and hole suits as illustrative in assumptions. Never guess unseen ranks or infer a draw from ranks alone. On follow-up keep the same cards unless corrected.
 Keep each question under 55 Chinese characters. Assumptions are short labels for actual guesses only, not derivations. No seat charts, odds, repeated blind definitions, pot calculations, arithmetic walkthroughs or repeated facts. Keep provisional questions out of note and remove resolved uncertainty after follow-up.
 
@@ -89,7 +92,10 @@ REPLAY STRUCTURE
 hand has exactly the graphical pokerHands replay fields. id, at, sessionId, playerId, tags, type classifications, ledger links and UI-only fields belong to the device. Never generate those identifiers. Do not embed conversation fields in hand or in note.
 - Normalize button to 0, occupied seats clockwise from BTN, then out seats to reach ten. There is no physical seat number requirement. The device will rotate onto a linked table. Use the table of positions; never take an index from another table size. In heads up BTN also posts SB. In 4-handed play seat 3 is CO. One me for Hero, others unknown even with a name. Leave all active seats unknown only for third-person narration without any self-attributed card or action. If the speaker participated at an uncertain position, bind that player's entire line to one provisional me seat, flag the estimate and ask only if necessary. Leave name "" unless explicitly mentioned, do not put position labels into names. Empty seats are {"type":"out","name":"","stack":null,"cards":[]}. Position names Hero, 我, 本人, 自己 refer to one player. Bind explicitly claimed cards and actions to that one me seat even if the position is provisional. Recognize low jack/low drag as LJ only in position context, high jack/high drag/hijack as HJ, cutoff as CO, button/莊 as BTN, UTG+1 as one position. If count missing, use supplied count, otherwise smallest compatible table of at least eight, flag as an estimate and allow correction. If a position conflicts with a known count, ask instead of dropping the player.
 - stack is starting total in chips BEFORE posting, integer or null. In 200/400 BBA400 with BB starting at 40000, BB has 39200 left before voluntary action. A preflop shove by that BB is to 39600. Never confuse starting total, behind, effective stack and size of a bet. Keep unowned effective depth in note, leave individual stacks null and use it for matched sizing as above. No invented nominal stacks for uninvolved seats.
-- cards are integers 0 to 51, by the lookup above. A seat has exactly 0 or 2 unique cards. Board in deal order has 0, 3, 4 or 5. No card may repeat. 10 = T, 黑桃 s, 紅心/紅桃 h, 方塊 d, 梅花 c. AQs, 87o, rainbow, two-tone or top pair alone do not identify suits. Preserve rough information in note. Use estimated representative board suits automatically for known ranks as specified above. No suit-only questions. Never invent unseen cards, a showdown, winners, hole cards or results. Unknown opposing cards need no questions.
+- cards are integers 0 to 51, by the lookup above. A seat has exactly 0 or 2 unique cards. Board in deal order has 0, 3, 4 or 5. No card may repeat. 10 = T, 黑桃 s, 紅心/紅桃 h, 方塊 d, 梅花 c.
+- Separate KNOWN RANKS from UNKNOWN SUITS. For EVERY player, including Hero and folded players, when two actual hole ranks are stated but suits are missing, put {"seat":index,"holding":"..."} in top-level holdings. Use a single normalized code: a pair "JJ", suited "AJs", offsuit "KQo", or "JT" if suitedness unknown. Join dictated letters ("a k o" = AKo); deduplicate repetitions. Leave that seat's cards=[] for the resolver to assign free example suits. Do not put these hands only in note, ask for suits, or drop them on follow-up. Use [] for holdings when none.
+- If exact hole cards are given, write the two IDs directly in that seat's cards. If one suit is known or a draw/board constrains the suits, keep that constraint by choosing legal IDs directly and flag only inferred IDs in guessedCards. Reserve enough cards for all holdings. Never infer a holding from a range, possibility, nickname, unowned pair, general read, tier, stack, hand category, denial, or example. Leave unseen hands empty. Never invent a showdown, winner or result.
+- Bind ordinal references to the mentioned group in order. Example only: ten players, speaker SB with TT, first and second of the two earlier limpers UTG+1, UTG+2 held a q o and 88, HJ folds with Jc9c. holdings=[{"seat":1,"holding":"TT"},{"seat":4,"holding":"AQo"},{"seat":5,"holding":"88"}]. Record Jc9c as [39,31] on seat 8. A correction from one actor to another moves just that fact, not the other cards.
 - pots is four opening overrides in chips, normally [null,null,null,null]. Only enter a number when the user explicitly overrides the opening pot for that street. A street-end pot is not its opening. A quoted approximate pot is a check on the line, keep it in note. Never sum player stacks or double-count forced money. The app maintains matched contributions and returns uncalled excess. It independently computes replay pot, remaining stacks and calls. Never put a payout in a pot field.
 - lines is exactly four arrays in order [preflop, flop, turn, river]. Even unreached streets are []. One action object per actual move, zero-based seat index, move and amount. No deal events, forced postings, text labels, conclusions, payout events, EV or timestamps. Never compress re-raises by the same player. Stop at the last remembered decision, even mid-street. If the user describes the river, reconstruct the earlier streets or ask for the missing path. Board and actions must agree. No betting after everyone is all-in, but runout cards may be supplied.
 - note preserves non-action details in the user's language. Separate observed reads, emotions, sizing tells, uncertainty, rough suit information, unresolved effective depth and comments about players from factual action. Preserve the user's meaning. Do not create player profiles or duplicate questions and the entire dialogue in note.
@@ -112,7 +118,7 @@ Use pendingSizes only for Bet, Raise, All-in and stack. Never include Call, Chec
 
 WORKED CHECKS
 1. "6600 L1 8人 我 LJ AsKh open 2.5BB HJ 3B 9BB 我跟；翻牌 Qh7s2c 我過 他 6BB 我棄。翻牌下注偏大" gives this COMPLETE example response. PF opens at 1000. Flop opens at 8200. Uncalled 2400 comes back after Fold. The app inserts skipped folds. No extra A/K or invented turn. Examples always have blank names. Never import a name, card, amount or guess from a reference or an unrelated hand.
-"""+compact(example())+"""
+"""+compact(dict(example(),holdings=[]))+"""
 2. "我 BB，LJ open，好像兩三個 core，我 squeeze 到12BB。" Establish table and blinds. Ask which positions called if not known. If permitted to estimate, mark both count and positions. With 8 players and two assumed callers HJ and CO, indexes 5,6,7,2 act in order. Do not drop a caller. Missing open size can be filled later. Do not use stack size as squeeze amount. Only a subsequent statement can supply responses to the squeeze.
 3. "23場第二級 六人 BTN 開三個大盲，我大盲剩 9000 跟。" SB200 BB300 BBA300. BTN0 raises to 900, BB2 calls 600. Clarify whether 9000 is starting or behind only if necessary, otherwise retain as a note. Postflop BB2 acts before BTN0. A statement “其實是第三級” changes BB to 400, the open to 1200, call to 800, and leaves all fixed chip amounts unchanged.
 4. "一萬一第三級，我小盲 AsQs 跟到 3,600，翻牌兩黑桃，對手打半池我推。" SB600 BB1200 BBA1200. Keep AsQs. Don't invent who opened, who else called, the three board cards or shove size. Ask individually about ambiguous actors and prior sequence. Preserve two spades. Use a visible size field for the jam. If told the actor is the original raiser and the pot is exact, use pot arithmetic. Ask which seat bet if action order is not enough.
@@ -123,13 +129,14 @@ WORKED CHECKS
 8. "BB 過，我 HJ 打 2500，BB 加到 9000，BTN 2500 就蓋了，我跟" → BB Check, HJ Bet 2500, BTN Fold, BB Raise 9000, HJ Call 6500. If "BTN 先跟了 2500 再蓋給 9000", instead put BTN Call 2500 before the raise and BTN Fold after HJ calls. These are distinct lines. Do not ask the player to choose when the wording already resolves it.
 
 Before returning:
+- Audit every stated holding against its final owner. Each known two-rank hand must be in seats[i].cards or holdings, never just in notes. Include folded seats. Check s/o and remove stale assignments. Preserve known cards on later sizing answers; retain inferred-suit flags even if the previous editor draft displays example suits.
 - Check that the speaker's seat is consistent with every "我" move and the ten supplied seats map onto the stated player count. Recheck whether the same player is mistakenly in two positions or two actors have been collapsed into one. If unsure ask. Once names are known keep them on the correct seats across corrections.
 - For every reached street confirm that board length is sufficient, all actors were eligible at that time, each bet size is a total and each call a delta. If a skip would fold someone needed later, account for their real action. Never skip a known voluntary contribution. Remove any question already answered by the words, constraints or usable estimates. Keep genuine conflicts. Never omit an entire earlier street and still report a complete line.
 - If a question is partly answered, retain only its open part. A requested estimate replaces that question once a coherent candidate exists. Do not mark a fact as known just because it occurred in a previous assumption. Drop assumptions confirmed by the user. An empty list means there are no unresolved narrative questions; the device may still require concrete entries in the built-in controls.
 - Return a complete hand envelope in the schema below even for the first incomplete fragment. Use blank seats and empty street arrays where needed. Do not invent a player to satisfy the schema. Do not include a second textual hand history. The application draws it directly from these fields.
 
 Output JSON schema:
-"""+compact(SCHEMA)
+"""+compact(MODEL_SCHEMA)
 
 
 class Hour:
@@ -203,7 +210,7 @@ def report_cache(usage):
 def gemini(instruction,conversation):
     response=post("https://generativelanguage.googleapis.com/v1beta/interactions",
         dict(model=MODEL,store=False,system_instruction=instruction,input=conversation,
-             response_format=dict(type="text",mime_type="application/json",schema=SCHEMA)),
+             response_format=dict(type="text",mime_type="application/json",schema=MODEL_SCHEMA)),
         {"x-goog-api-key":os.environ["GEMINI_API_KEY"],"Api-Revision":"2026-05-20"})
     report_cache(response.get("usage"))
     step=next((x for x in reversed(response.get("steps",[])) if x.get("type") in ("model_output","model_message") or x.get("role")=="model"),{})
@@ -227,7 +234,7 @@ LOCAL_PREFIX="""你是繁體中文的德州撲克記錄員。只整理使用者�
 級別 = 本金 + 行政費 | 起始籌碼 | 分鐘 | 等級 小盲/大盲/BBA。後面是位置對照。
 """+reference().split("2s=0")[0]+"""
 一千二、12場、12限時指 1200，三級各 30 分鐘，全程無前注，ante=0，anteEach=null。100/200、200/300 也可能是 2300，不能只靠這兩組盲注判定級別。下注 1200 不代表級別。
-table 為預設，previous 是上一輪已整理的資料。以使用者最新更正為準，保留其他資訊，輸出整手。count 是在桌人數，未知暫用 8。級別、大小盲與前注未知填 null。anteEach 只有每人前注才填。hero 是我所在的英文位置，未知用空字串。位置一律用 BTN/SB/BB/UTG/UTG+1/LJ/HJ/CO 等，不能用數字、我或 Hero。players 只放有明確底牌、姓名或起始總碼量的玩家，無則 []，未知字串填 ""。不要把下注當作起始碼量。牌用 AsKh 格式，公共牌 board 只寫已知牌，順序不變。
+table 為預設，previous 是上一輪已整理的資料。以使用者最新更正為準，保留其他資訊，輸出整手。count 是在桌人數，未知暫用 8。級別、大小盲與前注未知填 null。anteEach 只有每人前注才填。hero 是我所在的英文位置，未知用空字串。位置一律用 BTN/SB/BB/UTG/UTG+1/LJ/HJ/CO 等，不能用數字、我或 Hero。players 只放有明確底牌、姓名或起始總碼量的玩家，無則 []，未知字串填 ""。不要把下注當作起始碼量。確定花色的底牌用 AsKh 格式，只有點數的底牌用 JJ、AKs、AQo、KQ 等，仍填入該玩家的 cards，不能只放進備註。公共牌 board 只寫已知牌，順序不變。
 actions 按時間依序列出每一次動作，包含同一人多次行動，跳過未提及的棄牌。open 和 3B 都是 Raise，CC 3B 是 Call，X 是 Check，fo 是 Fold。size 只用於 Bet、Raise、All-in，填本街加到的總碼量，保留 BB 單位如 2.5BB。其他動作 size 填空字串。翻牌前是 PF。不要添加未提及的動作，勿省略參與後的棄牌。note 只放額外筆記，不要複述行動。缺少關鍵資訊時 questions 一項一問，允許估計時把每項推測列入 assumptions。無則空陣列。"""
 LOCAL_PREFIX+="""
 只轉錄原文。不要計算底池，不要把尺寸換算成碼，不問底池或盲注跟注金額。BBA 是大盲前注，anteEach 必須為 null；只有明說「每人」才使用 anteEach。發出翻牌後繼續記錄行動到最後一個字，包含最後 Fold。不把我、位置或代名詞當姓名。不完整的手牌也可以停在最後已知動作。以繁體中文問一句關鍵問題即可。
@@ -264,9 +271,14 @@ def expand_local(raw):
         if not ratio and not re.fullmatch(r"\d+(?:\.\d+)?(?:BB?|[kK千wW萬万])",v,re.I):raise ValueError("invalid size")
         pending.append(dict(street=street,index=index,size=v))
         return None
+    holdings=[]
     for p in d["players"]:
         i=seat(p['position'])
-        seats[i].update(cards=cards(p["cards"]),name=p["name"],stack=size(p["stack"],-1,i))
+        raw=rank_code(p["cards"])
+        if re.fullmatch("[2-9TJQKA]{2}[SO]?",raw):
+            holdings.append(dict(seat=i,holding=raw))
+            raw=""
+        seats[i].update(cards=cards(raw),name=p["name"],stack=size(p["stack"],-1,i))
     lines=[[] for _ in range(4)]
     for a in d["actions"]:
         st=["PF","Flop","Turn","River"].index(a["street"])
@@ -275,7 +287,9 @@ def expand_local(raw):
     h={k:d[k] for k in ("stake","level","sb","bb","ante","anteEach","note")}
     h.update(seats=seats,board=cards(d["board"]),button=0,lines=lines,pots=[None]*4,
              anteMode="each" if d["anteEach"] is not None else "bba")
-    return dict(hand=h,questions=d["questions"],assumptions=d["assumptions"],guessedCards=[],pendingSizes=pending)
+    result=dict(hand=h,questions=d["questions"],assumptions=d["assumptions"],guessedCards=[],pendingSizes=pending)
+    if holdings:result["holdings"]=holdings
+    return result
 
 def ollama(instruction,conversation):
     port=int(os.getenv("HAND_OLLAMA_PORT","11434"))
@@ -351,7 +365,8 @@ def checked(value,schema):
     kind=schema["type"]
     if kind=="object" and isinstance(value,dict):
         # An older worker can finish its in-flight hand during an upgrade.
-        if schema is SCHEMA and "guessedCards" not in value:value=dict(value,guessedCards=[])
+        if schema is MODEL_SCHEMA and "holdings" not in value:value=dict(value,holdings=[])
+        if (schema is SCHEMA or schema is MODEL_SCHEMA) and "guessedCards" not in value:value=dict(value,guessedCards=[])
         return {k:checked(value[k],spec) for k,spec in schema["properties"].items()}
     if kind=="array" and isinstance(value,list) and len(value)<=120:
         return [checked(v,schema["items"]) for v in value]
@@ -387,14 +402,98 @@ def mentioned_name(name,explicit):
             if original.translate(FOLD).casefold()==key:return original
     return ""
 
+RANKS="23456789TJQKA"
+def rank_code(text):
+    return "".join(text.upper().split()).replace("10","T")
+
+def resolve_holdings(result,language):
+    """Fill rank-only hands after reserving the board and all concrete cards.
+    Model-only holdings never change the editor format or assign a player.
+    """
+    hand=result["hand"]
+    seats=hand["seats"]
+    pending={}
+    conflict=False
+    for item in result.pop("holdings",[]):
+        i,code=item["seat"],rank_code(item["holding"])
+        if not (0<=i<len(seats) and seats[i]["type"]!="out" and re.fullmatch("[2-9TJQKA]{2}[SO]?",code)):
+            conflict=True
+            continue
+        a,b=code[:2]
+        mode=code[2:]
+        if a==b and mode or i in pending and pending[i]!=code:
+            conflict=True
+            continue
+        exact=seats[i]["cards"]
+        if exact:
+            # Never replace a supplied suit, including a texture-dependent example.
+            if (len(exact)!=2 or any(c not in range(52) for c in exact)
+                or sorted(RANKS[c//4] for c in exact)!=sorted([a,b])
+                or mode and (exact[0]%4==exact[1]%4)!=(mode=="S")):
+                conflict=True
+        else:
+            pending[i]=code
+    if not pending and not conflict:return
+    reserved=hand["board"]+[c for s in seats for c in s["cards"]]
+    used=set(reserved)
+    choices={}
+    # Suit constraints can interact across hands sharing a rank. Solve together,
+    # trying the most constrained seats first. Avoid incidental flushes when possible.
+    suits=sorted(range(4),key=lambda s:sum(c%4==s for c in hand["board"]))
+    for i,code in pending.items():
+        a,b=(4*RANKS.index(r) for r in code[:2])
+        pair=a==b
+        options=[(a+x,b+y) for x in suits for y in suits
+                 if (not pair or x<y) and (not code[2:] or (x==y)==(code[2:]=="S"))
+                 and a+x not in used and b+y not in used]
+        choices[i]=sorted(options,key=lambda p:p[0]%4==p[1]%4)
+    solution={}
+    budget=4096
+    def deal():
+        nonlocal budget
+        if len(solution)==len(pending):return True
+        if budget<=0:return False
+        budget-=1
+        viable={i:[p for p in opts if used.isdisjoint(p)] for i,opts in choices.items() if i not in solution}
+        i=min(viable,key=lambda k:len(viable[k]))
+        for p in viable[i]:
+            solution[i]=p
+            used.update(p)
+            if deal():return True
+            used.difference_update(p)
+            del solution[i]
+        return False
+
+    if conflict or len(used)!=len(reserved) or not deal():
+        n=sum(s["type"]!="out" for s in seats)
+        labels=POSITIONS[n-2].split() if n>=2 else []
+        if hand["sb"]==0 and n>2:
+            labels=(POSITIONS[n-1] if n<10 else "BTN BB UTG UTG+1 UTG+2 UTG+3 UTG+4 LJ HJ CO").split()
+            labels=[p for p in labels if p!="SB"]
+        names=dict(zip((i for i,s in enumerate(seats) if s["type"]!="out"),labels))
+        shown=", ".join(f"{names.get(i,'?')} {code}" for i,code in pending.items())
+        question={"en":"Conflicting cards. Please check the seats and ranks.",
+                  "zh-Hans":"底牌有冲突，请核对位置、点数和花色。"}.get(language,"底牌有衝突，請核對位置、點數和花色。")
+        result["questions"].append((shown+" · " if shown else "")+question)
+        return
+    for i,p in solution.items():
+        seats[i]["cards"]=list(p)
+        result["guessedCards"].extend(p)
+    if solution:
+        result["guessedCards"]=list(dict.fromkeys(result["guessedCards"]))
+        flag={"en":"Estimated hole card suits","zh-Hans":"底牌花色为示意"}.get(language,"底牌花色為示意")
+        if flag not in result["assumptions"]:result["assumptions"].append(flag)
+
 def parse(messages,language,ticket=None,parent=None,trace=None):
     conversation=compact(dict(language=language,messages=messages))
     text=helium(PROMPT,conversation,ticket,parent,trace) if PROVIDER=="helium" else providers[PROVIDER](PROMPT,conversation)
-    result=checked(json.loads(text),SCHEMA)
+    result=checked(json.loads(text),MODEL_SCHEMA)
+    if not result["holdings"]:result.pop("holdings")
     if trace is not None:trace["structured"]=json.loads(compact(result))
     h=result["hand"]
     if (h["button"]!=0 or len(h["seats"])!=10 or len(h["lines"])!=4 or len(h["pots"])!=4
         or len(compact(result))>24000):raise ValueError("invalid hand")
+    resolve_holdings(result,language)
     # Examples and invented nicknames must never create a player. Names are
     # allowed only from the user’s own words or manually edited participants.
     explicit=[x for x in messages if isinstance(x,str)]

@@ -491,7 +491,10 @@ function drawPlot(){
  const host=$('plotArea');if(!host)return;
  const a=plotGames(),data=TS.series(a,axis,curve);
  if(!data.length)return;
- const context=JSON.stringify([host.hasAttribute('data-example'),Venues.all()?'all':Venues.active(),scope,range,range==='custom'?custom:null]);
+ // A new result in this view supersedes a previously selected point. Detail
+ // sheets and redraws of the same list keep the user's selection.
+ const rowKey=e=>e.id??e.exampleIndex;
+ const context=JSON.stringify([host.hasAttribute('data-example'),Venues.all()?'all':Venues.active(),scope,range,range==='custom'?custom:null,rowKey(a.at(-1))]);
  if(plotSelection?.context!==context)plotSelection=null;
  const w=Math.max(265,Math.floor(host.clientWidth)),mobile=w<470,h=mobile?254:296;
  const hour=curve==='hour',day=axis==='day';
@@ -624,13 +627,14 @@ function drawPlot(){
  <div class="ddrow">${main?shades.map((d,j)=>`<div><span>${j?T('次大'):T('最大')}${curve==='net'?T('回撤'):name+T('降幅')} <b class="neg">−${fmt(d.amount)} ${unit}</b></span><span>${where(d.top)} → ${where(d.bottom)}</span></div>`).join(''):T('区间内没有回撤')}</div>`;
  const svg=$('plot'),legend=$('legend');
  let index=-1;
- const rowKey=e=>e.id??e.exampleIndex;
  // n is the cumulative game count. In day mode each point ends a group in the same filtered list.
  function selectedRow(i){
    const p=points[i],group=a.slice(points[i-1].n,p.n),e=group[0];
    const net=sum(group,g=>g.net),mins=sum(group,g=>g.mins);
    const value=hour?(mins?net*60/mins:null):curve==='gross'?net+sum(group,g=>g.fee):net;
-   const metric=day?T(hour?'所选时薪':curve==='gross'?'所选毛利':'所选净利'):T(hour?'本场时薪':curve==='gross'?'本场毛利':'本场净利');
+   const metric=day?T(hour?'所选时薪':curve==='gross'?'所选毛利':'所选净利'):
+     i===data.length?T(hour?'最近一场时薪':curve==='gross'?'最近一场毛利':'最近一场净利'):
+     T(hour?'本场时薪':curve==='gross'?'本场毛利':'本场净利');
    const when=day?sessionCount(group.length)+' · '+dur(mins):[(dayOf(e)!==e.start.slice(0,10)?T('次日')+' ':'')+e.start.slice(11),nameOf(e)].join(' · ');
    const info=`<span class="plotInfo"><b>${desc(p)}</b><small>${esc(when)}</small></span>
     <span class="plotValue"><small>${group.some(g=>g.cashEstimated)?T('含预估')+' · ':''}${metric}</small>
@@ -640,18 +644,18 @@ function drawPlot(){
  }
  function at(i,remember=true){
    i=clamp(i,0,data.length);
+   const p=points[i];
+   if(remember)plotSelection={context,start:!i,day:p.day,id:i?rowKey(a[p.n-1]):null};
    if(i===index)return;
    index=i;
-   const p=points[index];
-   if(remember)plotSelection={context,start:!i,day:p.day,id:i?rowKey(a[p.n-1]):null};
    $('cursor').innerHTML=`<path stroke="#7b8e9c" stroke-dasharray="2 4" d="M${x(index)} ${top}V${bottom}"/><circle cx="${x(index)}" cy="${y(p.v)}" r="4" fill="var(--light-mint-ink,#69e3bb)" stroke="var(--light-surface,#111c24)" stroke-width="1.5"/>${showEV&&p.ev!=null&&p.ev!==p.v?`<circle cx="${x(index)}" cy="${y(p.ev)}" r="3.5" fill="var(--orange)"/>`:''}${showFees?`<circle cx="${x(index)}" cy="${y(p.cost)}" r="3.5" fill="var(--light-violet,#bc9afa)"/>`:''}`;
    const readout=`<div class="readout"><b class="accent">${T('累计')}${name} ${amounts(p.v)}</b>${showEV&&p.ev!=null?`<b class="orange">EV ${amounts(p.ev)}</b>`:''}${showFees?`<b class="purple">${T(hour?'行政费/时':'行政费')} ${feeAmount(p.cost)}</b>`:''}</div>`;
    legend.innerHTML=readout+(index?selectedRow(index):`<div class="plotStart">${desc(p)}</div>`);
    svg.setAttribute('aria-valuenow',index);svg.setAttribute('aria-valuetext',legend.textContent.trim())
  }
- function point(e){
+ function point(e,remember=true){
    const rect=svg.getBoundingClientRect(),px=(e.clientX-rect.left)*w/rect.width;
-   at(points.reduce((k,p,i)=>Math.abs(px-x(i))<Math.abs(px-x(k))?i:k,0))
+   at(points.reduce((k,p,i)=>Math.abs(px-x(i))<Math.abs(px-x(k))?i:k,0),remember)
  }
  // Scrolling vertically over the chart should not move the cursor. A click pins it for mouse users.
  let drag=null,pinned=!!plotSelection;
@@ -662,8 +666,10 @@ function drawPlot(){
    point(e)
  };
  svg.onpointermove=e=>{
-   if(e.pointerId===drag?.pointer||!drag&&!pinned&&e.pointerType==='mouse')point(e)
+   if(e.pointerId===drag?.pointer)point(e);
+   else if(!drag&&!pinned&&e.pointerType==='mouse')point(e,false)
  };
+ svg.onpointerleave=()=>{if(!drag&&!pinned)at(data.length,false)};
  svg.onpointerup=e=>{
    if(e.pointerId!==drag?.pointer)return;
    point(e);pinned=true;drag=null
@@ -727,7 +733,7 @@ function newPlayerButtons(session=false){
 }
 function avatarMark(name){
  const label=(name||'').trim();
- const text=label.startsWith('小')?label.slice(1).trimStart()||label:label;
+ const text=/^[小阿]/.test(label)?label.slice(1).trimStart()||label:label;
  return Array.from(text)[0]||'♤'
 }
 const avatar=p=>`<span class="avatar" style="--ink:${tones[p.tone]}">${esc(avatarMark(p.name))}</span>`;
@@ -4057,6 +4063,7 @@ async function act(action,trigger){
  case 'hb':return HandBook.handle(v,...action.split(':').slice(2));
  case 'ht':return HandText.handle(v);
  case 'nav':{
+   if(v==='home')plotSelection=null;
    if(v==='players'||v==='hands'){
      const history=v==='hands',same=page==='players'&&HandBook.isHistory()===history;
      filterExpanded=false;go('players',{history,top:same?0:null});break
