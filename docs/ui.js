@@ -103,10 +103,10 @@ function change(fn,replace=false){
  const old=JSON.stringify(db);
  try{fn();persist(replace)}catch(e){db=JSON.parse(old);throw e}
 }
-function go(p,{top=null,resetLedger=false,history=null}={}){
+function go(p,{top=null,resetLedger=false,history=null,handSection=null}={}){
  if(page==='list')ledgerState.top=root.scrollTop;
  if(page==='players'&&HandBook.isHistory())HandBook.rememberScroll(root.scrollTop);
- if(history!=null)HandBook.setTab(history);
+ if(history!=null)HandBook.setTab(history,handSection);
  if(resetLedger)ledgerState={top:0,shown:LEDGER_BATCH};
  clearTimeout(timer);$('toast').style.display='none';page=p;
  modal.close();render();
@@ -117,8 +117,12 @@ function go(p,{top=null,resetLedger=false,history=null}={}){
    requestAnimationFrame(()=>{if(page==='list'){root.scrollTo(0,target);ledgerState.top=root.scrollTop;maybeLoadMoreLedger()}})
  }
  if(p==='players'&&HandBook.isHistory()){
+   const section=HandBook.section();
    HandBook.rememberScroll(target);
-   requestAnimationFrame(()=>{if(page==='players'&&HandBook.isHistory()){root.scrollTo(0,target);HandBook.rememberScroll(root.scrollTop);HandBook.maybeLoadMore()}})
+   requestAnimationFrame(()=>{
+     if(page!=='players'||!HandBook.isHistory()||section!==HandBook.section())return;
+     root.scrollTo(0,target);HandBook.rememberScroll(root.scrollTop);HandBook.maybeLoadMore()
+   })
  }
 }
 const games=()=>db.events.filter(TS.isGame);
@@ -4521,25 +4525,30 @@ root.addEventListener('scroll',()=>{
 },{passive:true});
 // Use the same destinations and scroll handling for taps and swipes.
 (()=>{
- const tabs=()=>['home',...(db.events.length?['stats']:[]),'list','hands','players'];
+ const tabs=()=>['nav:home',...(db.events.length?['nav:stats']:[]),'nav:list','hb:section:records','hb:section:runs','nav:players'];
+ const current=()=>page==='players'&&HandBook.isHistory()?'hb:section:'+HandBook.section():'nav:'+page;
  let start=null;
- const currentIndex=list=>list.indexOf(page==='players'&&HandBook.isHistory()?'hands':page);
  root.addEventListener('touchstart',e=>{
    start=null;
-   if(e.touches.length!==1||document.querySelector('dialog[open]')||currentIndex(tabs())<0)return;
+   const from=current();
+   if(e.touches.length!==1||document.querySelector('dialog[open]')||!tabs().includes(from))return;
    if(e.target.closest('.hscroll,#plot,#wheel,.tablewrap,input,textarea,select,.felt'))return;
+   const strip=e.target.closest('.seg,.roleFilter');
+   if(strip&&strip.scrollWidth>strip.clientWidth+1)return;
    const t=e.touches[0];
-   start={x:t.clientX,y:t.clientY,at:Date.now()}
+   start={from,id:t.identifier,x:t.clientX,y:t.clientY,at:Date.now()}
  },{passive:true});
  root.addEventListener('touchcancel',()=>{start=null},{passive:true});
  root.addEventListener('touchend',e=>{
-   if(!start||e.changedTouches.length!==1){start=null;return}
-   const t=e.changedTouches[0],dx=t.clientX-start.x,dy=t.clientY-start.y,dt=Date.now()-start.at;
-   start=null;
-   if(dt>550||Math.abs(dx)<68||Math.abs(dx)<Math.abs(dy)*1.6)return;
-   const list=tabs(),idx=currentIndex(list),next=list[idx+(dx<0?1:-1)];
-   if(idx>=0&&next)act('nav:'+next).catch(e=>toast(T(e.message)))
- },{passive:true})
+   const origin=start;start=null;
+   if(!origin||e.touches.length||e.changedTouches.length!==1||current()!==origin.from||document.querySelector('dialog[open]'))return;
+   const t=e.changedTouches[0],dx=t.clientX-origin.x,dy=t.clientY-origin.y,dt=Date.now()-origin.at;
+   if(t.identifier!==origin.id||dt>550||Math.abs(dx)<68||Math.abs(dx)<Math.abs(dy)*1.6)return;
+   const list=tabs(),idx=list.indexOf(origin.from),next=list[idx+(dx<0?1:-1)];
+   if(idx<0||!next)return;
+   if(e.cancelable)e.preventDefault();
+   act(next).catch(err=>toast(T(err.message)))
+ },{passive:false})
 })();
 let liveNoteTimer,pendingNote;
 function flushLiveNote(){

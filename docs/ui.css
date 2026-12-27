@@ -42,6 +42,8 @@ dialog::backdrop{background:#000a}body:has(dialog[open]){overflow:hidden}
 html{height:100%;overflow:hidden}
 body{--screen:100dvh;--radius:0px;height:var(--screen);width:100%;background:var(--bg);position:relative;border-radius:var(--radius);margin:auto;overscroll-behavior:none;overflow:hidden}
 #root{height:100%;overflow:auto;overscroll-behavior:contain;scrollbar-width:none;scroll-padding-bottom:84px}
+/* Horizontal tab swipes belong to the app. Inner scroll strips keep their native gestures. */
+#root:has(>.shell:is(.home,.stats,.list,.players)){touch-action:pan-y pinch-zoom}
 body:has(dialog[open]) #root{overflow:hidden}
 @media(min-width:590px){
  html:root{background:radial-gradient(ellipse at 50% 20%,var(--light-control,#1b3437) 0,var(--light-subtle,#101e25) 44%,var(--light-subtle,#0b131a) 86%);display:grid;place-items:center}

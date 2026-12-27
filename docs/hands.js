@@ -1384,11 +1384,18 @@ const HandBook=(()=>{
  }
  const HAND_BATCH=200;
  let history=true,allIns=false,origin='table',query='',handCache=null;
- function library(){history=true;go('players',{top:listScroll})}
- function clearList(){allIns=false;query='';filters={};handsShown=HAND_BATCH;listScroll=0}
- function reset(){stop();replay=null;history=true;runStake=runVenue='';runClass=-1;clearList()}
+ const section=()=>allIns?'runs':'records';
+ const emptyPage=()=>({top:0,shown:HAND_BATCH});
+ const paging={records:emptyPage(),runs:emptyPage()};
+ const currentPage=()=>paging[section()];
+ function library(){go('players',{history:true,top:currentPage().top})}
+ function clearList(){allIns=false;query='';filters={};paging.records=emptyPage()}
+ function reset(){stop();replay=null;history=true;runStake=runVenue='';runClass=-1;paging.runs=emptyPage();clearList()}
  function showPlayers(){go('players',{history:false})}
- function setTab(isHist){history=!!isHist}
+ function setTab(isHist,target){
+   history=!!isHist;
+   if(target)allIns=target==='runs'
+ }
  function heroLabel(h){
    const me=meIndex(h.seats);
    return [position(h,me),title(me)].filter(Boolean).join(' · ')
@@ -1813,7 +1820,7 @@ const HandBook=(()=>{
  }
  const seatKey=s=>s.type==='me'?'me':s.playerId?'id-'+s.playerId:s.name?'nick-'+playerNameKey(s.name):'';
  const handDate=h=>pokerDay(h.at);
- let filters={},pending={},catalog={},handsShown=HAND_BATCH,listScroll=0;
+ let filters={},pending={},catalog={};
  function options(){
    const players=new Map(),lv=new Set(),pos=new Set();
    for(const h of ordered()){
@@ -2127,7 +2134,7 @@ const HandBook=(()=>{
  }
  function refreshRuns(){
    if(!allIns||!$('hbList'))return;
-   handsShown=HAND_BATCH;listScroll=0;
+   paging[section()]=emptyPage();
    $('hbList').innerHTML=historyList();root.scrollTop=0
  }
  function runItem({e,i,h},day){
@@ -2174,7 +2181,7 @@ const HandBook=(()=>{
    host.insertAdjacentHTML('beforeend',batch.items.map(handDayMarkup).join(''));
    handCache.renderedDays=batch.nextIdx;
    handCache.renderedHands+=batch.count;
-   handsShown=Math.max(handsShown,handCache.renderedHands);
+   currentPage().shown=Math.max(currentPage().shown,handCache.renderedHands);
    if(handCache.renderedDays>=handCache.days.length)$('hbMore')?.remove()
  }
  function historyList(){
@@ -2185,7 +2192,7 @@ const HandBook=(()=>{
      if(!days.has(day))days.set(day,[]);
      days.get(day).push(h)
    }
-   const allDays=[...days],first=sliceHandDays(allDays,Math.max(HAND_BATCH,handsShown),0);
+   const allDays=[...days],first=sliceHandDays(allDays,Math.max(HAND_BATCH,currentPage().shown),0);
    handCache={days:allDays,renderedDays:first.nextIdx,renderedHands:first.count};
    const rows=first.items.map(handDayMarkup).join('');
    const title=I18n.en?`${days.size} ${days.size===1?'day':'days'} · ${handCount(list.length)}`:T('{0} 个牌日 · {1} 手',days.size,list.length);
@@ -2196,7 +2203,7 @@ const HandBook=(()=>{
  }
  function playerPage(content){
    if(!history)return content();
-   const tabs=seg('hb:section',allIns?'runs':'records',[['records',T('手牌记录')],['runs',T('跑马手牌')]],'seg hbSections');
+   const tabs=seg('hb:section',section(),[['records',T('手牌记录')],['runs',T('跑马手牌')]],'seg hbSections');
    const tools=allIns?'':`<div class="spread"><small>${T('独立记录，不计盈亏')}</small>${entry('primary smallbtn',true)}</div>
        ${db.pokerDraft?'':HandText.resumeButton()}
        ${db.pokerDraft?`<div class="hbDraft spread"><small>${T('手牌草稿')} · ${esc(date(db.pokerDraft.at))}</small>${btn(T('放弃草稿'),'hb:discard','sub neg small')}</div>`:''}
@@ -2226,7 +2233,7 @@ const HandBook=(()=>{
      const needle=el.value.toLowerCase().trim();
      for(const b of modal.querySelectorAll('.hbSessOption'))b.hidden=!!(needle&&!b.textContent.toLowerCase().includes(needle))
    }
-   if(el.id==='hbSearch'){query=el.value;handsShown=HAND_BATCH;listScroll=0;$('hbList').innerHTML=historyList()}
+   if(el.id==='hbSearch'){query=el.value;paging[section()]=emptyPage();$('hbList').innerHTML=historyList()}
    if(el.id==='hbName')filterNames()
  }
  function filterNames(){
@@ -2330,7 +2337,7 @@ const HandBook=(()=>{
      if(db.pokerDraft)start();else chooseInput(null,false,v);
      break;
     case 'start':
-     origin=page==='players'?'library':'table';listScroll=page==='players'?root.scrollTop:0;
+     origin=page==='players'?'library':'table';currentPage().top=page==='players'?root.scrollTop:0;
      if(db.pokerDraft)start();else chooseInput();break;
     case 'resumeText':case 'visual':case 'chat':{
      if(k!=='visual'&&HandText.online()){
@@ -2374,15 +2381,16 @@ const HandBook=(()=>{
      library();break;
     case 'back':await back();break;
     case 'section':{
-      if(allIns===(v==='runs'))break;
-      allIns=v==='runs';handsShown=HAND_BATCH;listScroll=0;render();root.scrollTop=0;break
+      if(page==='players'&&history&&section()===v)break;
+      filterExpanded=false;
+      go('players',{history:true,handSection:v});break
     }
     case 'matrix':runMatrix();break;
     case 'class':
       if(modal.open)modal.close();
       runClass=runClass===i?-1:i;refreshRuns();break;
     case 'run':showRun(v,Number(w));break;
-    case 'read':listScroll=root.scrollTop;show(handBy(v));break;
+    case 'read':currentPage().top=root.scrollTop;show(handBy(v));break;
     case 'linked':
      await closeSheet();if(modal.open)return;
      clearList();filters={player:'id-'+v};library();break;
@@ -2396,10 +2404,10 @@ const HandBook=(()=>{
       pending={};if($('hbFind')){$('hbFind').value='';inputEvent($('hbFind'))}
       markFilters();break;
     case 'applyFilters':
-      filters=pending;handsShown=HAND_BATCH;listScroll=0;modal.close();render();break;
+      filters=pending;paging[section()]=emptyPage();modal.close();render();break;
     case 'unfilter':
-      if(v==='all')clearList();else{delete filters[v];handsShown=HAND_BATCH;listScroll=0}render();break;
-    case 'more':handsShown+=HAND_BATCH;maybeLoadMore();break;
+      if(v==='all')clearList();else{delete filters[v];paging[section()]=emptyPage()}render();break;
+    case 'more':currentPage().shown+=HAND_BATCH;maybeLoadMore();break;
     case 'edit':case 'repeat':
      if(db.pokerDraft&&(k==='repeat'||db.pokerDraft.id!==hand.id)){
        if(await ask(T('已有手牌草稿'),T('先处理现有草稿，再编辑其他手牌。'),T('继续草稿'))){origin='library';start()}
@@ -2527,6 +2535,6 @@ const HandBook=(()=>{
  function entry(cls,history=false){
    return btn(T(db.pokerDraft?(history?'继续草稿':'继续手牌草稿'):(history?'＋ 记一手':'＋ 记手牌')),'hb:start',cls)
  }
- return {entry,previewFrame,playerPage,linked,forSession,sessionRow,startForSession,pickPlayer,syncPlayer,maybeLoadMore,rememberScroll:t=>{listScroll=t},scrollTop:()=>listScroll,inputEvent,handle,back,validate,merge,incoming,counts,reset,showPlayers,setTab,isHistory:()=>history,
+ return {entry,previewFrame,playerPage,linked,forSession,sessionRow,startForSession,pickPlayer,syncPlayer,maybeLoadMore,rememberScroll:t=>{currentPage().top=t},scrollTop:()=>currentPage().top,section,inputEvent,handle,back,validate,merge,incoming,counts,reset,showPlayers,setTab,isHistory:()=>history,
    screen:()=>screen,view:()=>screen==='editor'?editor(hand):screen==='replay'?replayView(hand):screen==='review'?reviewDraft(hand):detailView(hand)}
 })();
