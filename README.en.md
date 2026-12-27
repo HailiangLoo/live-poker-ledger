@@ -107,6 +107,8 @@ Use **Log all-in** during settlement or open an existing session. Enter contribu
 
 **Hands → All-in Hands** lists all-ins recorded in sessions. Tap a hand to see cards and equity, then tap **Linked session** to open the session. The list uses existing records and never adds to P&L.
 
+Tap the small grid to see counts for all 169 Hold’em starting hands. Tap a cell or a frequent hand to filter both the chart and the list. The solid line shows actual net results and the dashed line shows EV. One stake uses chips. Across stakes, results are estimated in NT$ using the original buy-in and starting chips for each session. Omaha and incomplete hands stay in the overall stats and list.
+
 To identify an opponent who has acted, tap their seat and choose **Change player** or **Select player**. You can also hold the seat. Cards, stack and actions stay with the seat.
 
 **Visual table** lets you choose seats, board cards, starting stacks and actions. Skipping an uninvolved preflop seat records a fold. After the flop, skipped players check when allowed. Review amounts and action order before saving.

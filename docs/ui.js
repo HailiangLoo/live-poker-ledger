@@ -1558,18 +1558,36 @@ function companions(a){
  return `<section><h2>${T('同桌玩家')}</h2>${show(players,g=>`${g.count} ${T('场 · 顺号相邻')} ${Math.round(g.left)} ${T('分 · 逆号相邻')} ${Math.round(g.right)} ${T('分')}`)||`<small>${T('在现场牌桌点座位，选玩家后开始计时。')}</small>`}
 ${[...players.values()].some(g=>g.estimated)?`<small>≈ ${T('含补记时长，同一座位多人按人数平分。')}</small>`:''}</section>`
 }
+// Points are ordered by session and then by the hand's original index.
+// Convert each hand at its own saved rate, rounding only the displayed total.
+function runSeries(rows,cash=false){
+ let actual=0,ev=0,unpriced=0;
+ const seq=[[0,0]];
+ for(const {e,h} of rows){
+   const r=TS.handResult(h,e),rule=cash?TS.priceRule(e):null;
+   if(cash&&(!rule||r.delta==null)){unpriced++;continue}
+   const scale=cash?rule.buy/rule.chips:1;
+   actual+=r.actualNet*scale;ev+=r.expectedNet*scale;
+   seq.push([actual,ev])
+ }
+ return {seq,actual,ev,unpriced}
+}
+function runPlot(seq,compact=false){
+ if(seq.length<2)return '';
+ let lo=0,hi=0;
+ for(const [a,b] of seq){lo=Math.min(lo,a,b);hi=Math.max(hi,a,b)}
+ const height=compact?82:112,y=v=>hi===lo?height/2:height-8-(height-14)*(v-lo)/(hi-lo);
+ const line=i=>seq.map((p,j)=>(8+j*304/(seq.length-1)).toFixed(2)+','+y(p[i]).toFixed(2)).join(' ');
+ return `<svg viewBox="0 0 320 ${height}" style="width:100%" role="img" aria-label="${T('实线为实际，虚线为期望')}"><path d="M8 ${y(0)}H312" stroke="#687985"/><polyline points="${line(0)}" stroke="var(--light-mint-ink,#6be1ba)" stroke-width="${compact?3.6:2.3}" fill="none"/><polyline points="${line(1)}" stroke="var(--orange)" stroke-width="${compact?3.4:2}" stroke-dasharray="${compact?'8 6':'5 4'}" fill="none"/></svg>`
+}
 function runs(a){
  let rows=[];
- for(const e of a)if(TS.canRun(e))for(const h of e.hands||[])rows.push({...h,source:e,stake:e.kind==='plo'?nameOf(e):Venues.summary(e)});
+ for(const e of a)if(TS.canRun(e))for(const h of e.hands||[])rows.push({h,e,stake:e.kind==='plo'?nameOf(e):Venues.summary(e)});
  if(!rows.length)return '';
  return [...new Set(rows.map(h=>h.stake))].map(s=>{
   const g=rows.filter(h=>h.stake===s);
-  let actual=0,ev=0;
-  const seq=[[0,0]];
-  for(const h of g){const r=TS.handResult(h,h.source);actual+=r.actualNet;ev+=r.expectedNet;seq.push([actual,ev])}
-  const lo=Math.min(...seq.flat()),hi=Math.max(...seq.flat()),y=v=>104-98*(v-lo)/(hi-lo||1);
-  const line=i=>seq.map((p,j)=>`${8+j*304/g.length},${y(p[i])}`).join(' ');
-  return `<div class="stack"><div class="spread"><b>${esc(s)} · ${handCount(g.length)}</b><small>${T('EV − 实际')} ${amt(roundEV(ev-actual))} ${T('码')}</small></div><svg viewBox="0 0 320 112" style="width:100%" aria-label="${T('实线为实际，虚线为期望')}"><path d="M8 ${y(0)}H312" stroke="#687985"/><polyline points="${line(0)}" stroke="var(--light-mint-ink,#6be1ba)" stroke-width="2.3" fill="none"/><polyline points="${line(1)}" stroke="var(--orange)" stroke-width="2" stroke-dasharray="5 4" fill="none"/></svg>
+  const {actual,ev,seq}=runSeries(g);
+  return `<div class="stack"><div class="spread"><b>${esc(s)} · ${handCount(g.length)}</b><small>${T('EV − 实际')} ${amt(roundEV(ev-actual))} ${T('码')}</small></div>${runPlot(seq)}
   <div class="spread small"><span class="accent">${T('实线 · 净码')} ${amt(actual)}</span><span class="orange">${T('虚线 · EV')} ${amt(roundEV(ev))}</span></div></div>`
  }).join('')
 }

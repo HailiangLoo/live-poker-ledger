@@ -15,6 +15,11 @@ const Holdem=(P=>{
    const score=pair?18+hi*1.55:hi*1.55+lo*.83+(suited?2.2:0)+Math.max(0,4-hi+lo)*.72;
    return {i,label,combos,score,pair,suited}
  });
+ // Match the same 1,326 physical combinations used by the range editor, in either order.
+ const classByCards=new Int16Array(52*52).fill(-1);
+ for(const c of cells)for(const [a,b] of c.combos)classByCards[a*52+b]=classByCards[b*52+a]=c.i;
+ const classIndex=cards=>Array.isArray(cards)&&cards.length===2&&cards.every(c=>Number.isInteger(c)&&c>=0&&c<52)
+   ?classByCards[cards[0]*52+cards[1]]:-1;
  const ordered=[...cells].sort((a,b)=>b.score-a.score);
  const weakestFirst=ordered.slice().reverse();
  const size=range=>range.reduce((n,i)=>n+cells[i].combos.length,0);
@@ -193,7 +198,7 @@ const Holdem=(P=>{
    }
    return {...main,pots}
  }
- return {cells,notation,describe,size,rangeParts,preset,maxSeats,calculate,calculatePots}
+ return {cells,classIndex,notation,describe,size,rangeParts,preset,maxSeats,calculate,calculatePots}
 })(typeof module!=='undefined'?require('./core.js'):TS);
 if(typeof module!=='undefined')module.exports=Holdem;
 

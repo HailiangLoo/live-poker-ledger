@@ -1386,7 +1386,7 @@ const HandBook=(()=>{
  let history=true,allIns=false,origin='table',query='',handCache=null;
  function library(){history=true;go('players',{top:listScroll})}
  function clearList(){allIns=false;query='';filters={};handsShown=HAND_BATCH;listScroll=0}
- function reset(){stop();replay=null;history=true;clearList()}
+ function reset(){stop();replay=null;history=true;runStake=runVenue='';runClass=-1;clearList()}
  function showPlayers(){go('players',{history:false})}
  function setTab(isHist){history=!!isHist}
  function heroLabel(h){
@@ -2034,6 +2034,102 @@ const HandBook=(()=>{
      .sort((a,b)=>b.start.localeCompare(a.start))
      .flatMap(e=>e.hands.map((h,i)=>({e,i,h})).reverse())
  }
+ // Transient filters only. An all-in always belongs to the original session.
+ let runStake='',runClass=-1,runVenue='';
+ function runGroups(rows){
+   const groups=new Map(),scope=Venues.all()?'all':Venues.active();
+   if(runVenue!==scope){runVenue=scope;runStake='';runClass=-1}
+   for(const row of rows){
+     const {e,h}=row,r=TS.priceRule(e);
+     const stake=e.kind==='plo'?['plo',e.holeCount,e.buy,e.entry]:[e.kind,Venues.filterKey(e)];
+     const k=JSON.stringify([Venues.venue(e),...stake,r?.buy,r?.chips]);
+     if(!groups.has(k))groups.set(k,{name:e.kind==='cash'?Venues.summary(e):nameOf(e),rule:r});
+     row.group=k;row.cell=-1;
+     if(e.kind==='cash'&&!h.omaha&&h.hero){
+       try{row.cell=Holdem.classIndex(TS.cards(h.hero))}catch{/* Legacy notes can have incomplete cards. */}
+     }
+   }
+   if(runStake&&!groups.has(runStake)){runStake='';runClass=-1}
+   const base=runStake?rows.filter(r=>r.group===runStake):rows;
+   const counts=Array(169).fill(0);
+   for(const r of base)if(r.cell>=0)counts[r.cell]++;
+   if(!counts[runClass])runClass=-1;
+   const ranked=Holdem.cells.filter(c=>counts[c.i]).sort((a,b)=>counts[b.i]-counts[a.i]);
+   const list=runClass>=0?base.filter(r=>r.cell===runClass):base;
+   return {groups,counts,ranked,list,base}
+ }
+ function runHeat({counts,ranked}){
+   const most=counts[ranked[0].i];
+   const squares=Holdem.cells.map(({i,pair,suited})=>{
+     const n=counts[i],selected=i===runClass;
+     const paint=n?'var(--accent)':pair?'var(--purple)':suited?'var(--blue)':'var(--dim)';
+     const alpha=n ? .38+.62*Math.sqrt(n/most) : pair ? .37 : suited ? .21 : .14;
+     return `<rect x="${i%13+.08}" y="${Math.floor(i/13)+.08}" width=".84" height=".84" rx=".15" fill="${paint}" fill-opacity="${alpha.toFixed(2)}"${selected?' stroke="var(--text)" stroke-width=".18"':''}/>`
+   }).join('');
+   return btn(`<svg viewBox="0 0 13 13" aria-hidden="true">${squares}</svg><span>NLH · ${ranked.length}/169 ↗</span>`,'hb:matrix','hbHeat',`aria-label="${T('查看起手牌分布')}"`)
+ }
+ function runMatrix(){
+   const {ranked,counts,base}=runGroups(sessionAllIns());
+   if(!ranked.length)return;
+   const n=sum(counts,v=>v),max=counts[ranked[0].i];
+   const grid=Holdem.cells.map(({i,label,pair,suited})=>{
+     const count=counts[i],cls=pair?'pair':suited?'suited':'off';
+     if(!count)return `<span class="${cls}">${label}</span>`;
+     const opacity=(.15+.32*Math.sqrt(count/max)).toFixed(2);
+     return btn(`<b>${label}</b><small>${count}</small>`,'hb:class:'+i,'hbSeen',`aria-label="${label} · ${handCount(count)}" aria-pressed="${i===runClass}" style="--heat:${opacity}"`)
+   }).join('');
+   sheet(T('德州扑克')+' · '+handCount(n),`<div class="hbRunMatrix">
+     <div class="spread"><small>${T('数字是手数，点牌型筛选')}</small><b>${ranked.length}/169</b></div>
+     <div class="odGrid matrix">${grid}</div>
+     <small>${n<base.length?T('仅统计底牌完整的德扑跑马。')+' ':''}${T('每手权益按可争底池加权，再取各手平均。盈平亏按净码计算。')}</small>
+     ${btn(T('全部')+' · '+handCount(base.length),'hb:class:-1','outline full')}
+    </div>`)
+ }
+ function runPicker(groups){
+   if(groups.size===1)return `<b class="hbOnlyStake">${esc(groups.values().next().value.name)}</b>`;
+   const names=new Map();
+   for(const {name} of groups.values())names.set(name,(names.get(name)||0)+1);
+   const opts=[...groups].map(([key,{name,rule}])=>{
+     const rate=names.get(name)>1&&rule?' · '+fmt(rule.buy)+'/'+fmt(rule.chips):'';
+     return `<option value="${esc(key)}" ${key===runStake?'selected':''}>${esc(name+rate)}</option>`
+   }).join('');
+   return `<select id="hbRunStake" aria-label="${T('级别')}"><option value="">${T('全部级别')}</option>${opts}</select>`
+ }
+ function runSummary(data,title){
+   const {groups,ranked,counts,list}=data;
+   let wins=0,losses=0,equity=0;
+   for(const {h} of list){
+     if(h.got>h.cost)wins++;else if(h.got<h.cost)losses++;
+     equity+=h.eq
+   }
+   const mixed=!runStake&&groups.size>1;
+   const {seq,actual,ev,unpriced}=runSeries([...list].reverse(),mixed);
+   const gap=roundEV(ev-actual),shown=seq.length>1,chart=runPlot(seq,true);
+   const hot=ranked.slice(0,3);
+   if(runClass>=0&&!hot.some(c=>c.i===runClass))hot[hot.length-1]=Holdem.cells[runClass];
+   const chip=(i,txt)=>btn(txt,'hb:class:'+i,'',`aria-pressed="${i===runClass}"`);
+   return `<section class="hbRunSummary">
+    <div class="spread hbRunHeader"><strong>${title}</strong>${runPicker(groups)}</div>
+    <div class="hbRunMetrics">
+     ${ranked.length?runHeat(data):`<div class="hbRunWidePlot">${chart}</div>`}
+     <div class="hbRunNumbers">
+      <div><span>${T('平均权益')}</span><b class="blue">${(100*equity/list.length).toFixed(1)}%</b></div>
+      <div><span>${T('盈 / 平 / 亏')}</span><b><span class="pos">${wins}</span> / ${list.length-wins-losses} / <span class="neg">${losses}</span></b></div>
+      ${ranked.length?chart:''}
+      <div><span class="hbRunActual">${T(mixed?'折算净额':'实际净码')}</span><b>${shown?amt(roundEV(actual)):'—'}</b></div>
+      <div><span class="hbRunEV">${T(mixed?'EV 折算':'EV 净码')}</span><b>${shown?amt(roundEV(ev)):'—'}</b></div>
+      <div class="hbRunGap"><span>${mixed?'≈ NT$':T('码')}</span><b class="${color(-gap)}">${shown?vsEV(gap):'—'}</b></div>
+     </div>
+    </div>
+    ${unpriced?`<small>${T('有 {0} 手缺少兑换比例，未计入金额。',unpriced)}</small>`:''}
+    ${hot.length?`<div class="hbRunHot">${chip(-1,T('全部'))}${hot.map(c=>chip(c.i,c.label+' <small>×'+counts[c.i]+'</small>')).join('')}</div>`:''}
+   </section>`
+ }
+ function refreshRuns(){
+   if(!allIns||!$('hbList'))return;
+   handsShown=HAND_BATCH;listScroll=0;
+   $('hbList').innerHTML=historyList();root.scrollTop=0
+ }
  function runItem({e,i,h},day){
    const time=e.start.slice(11,16),next=day!==e.start.slice(0,10);
    // Early backups can contain just the pot and equity, without hole cards.
@@ -2082,7 +2178,8 @@ const HandBook=(()=>{
    if(handCache.renderedDays>=handCache.days.length)$('hbMore')?.remove()
  }
  function historyList(){
-   const days=new Map(),list=allIns?sessionAllIns():matching(filters);
+   const runs=allIns?runGroups(sessionAllIns()):null;
+   const days=new Map(),list=runs?runs.list:matching(filters);
    for(const h of list){
      const day=allIns?dayOf(h.e):handDate(h);
      if(!days.has(day))days.set(day,[]);
@@ -2091,7 +2188,9 @@ const HandBook=(()=>{
    const allDays=[...days],first=sliceHandDays(allDays,Math.max(HAND_BATCH,handsShown),0);
    handCache={days:allDays,renderedDays:first.nextIdx,renderedHands:first.count};
    const rows=first.items.map(handDayMarkup).join('');
-   return (allIns?'':badges())+(rows?`<small class="hbStats">${T('{0} 个牌日 · {1} 手',days.size,list.length)}</small><div id="hbDays">${rows}</div>`+
+   const title=I18n.en?`${days.size} ${days.size===1?'day':'days'} · ${handCount(list.length)}`:T('{0} 个牌日 · {1} 手',days.size,list.length);
+   const stats=allIns&&list.length?runSummary(runs,title):`<small class="hbStats">${title}</small>`;
+   return (allIns?'':badges())+(rows?`${stats}<div id="hbDays">${rows}</div>`+
      (first.nextIdx<allDays.length?`<div id="hbMore" class="ledgerMore"><small>${T('继续下滑加载更早手牌…')}</small></div>`:''):
     `<div class="empty">${T(allIns?'还没有跑马。牌局里记录的跑马会显示在这里。':books().length?'没有匹配的手牌':'还没有手牌，打完也能直接补记。')}</div>`)
  }
@@ -2108,6 +2207,7 @@ const HandBook=(()=>{
  document.addEventListener('pointerup',e=>{if(e.target.id==='hbSeek'&&replay)seek(Number(e.target.value))});
  document.addEventListener('change',e=>{if(e.target.id==='hbSeek'&&replay)seek(Number(e.target.value))});
  function inputEvent(el){
+   if(el.id==='hbRunStake'){runStake=el.value;runClass=-1;refreshRuns();return}
    if(el.id==='hbProfileSeat'&&el.value){
      const p=suggestedPlayer(hand),i=Number(el.value);
      if(!p||!isSeat(i))return;
@@ -2277,6 +2377,10 @@ const HandBook=(()=>{
       if(allIns===(v==='runs'))break;
       allIns=v==='runs';handsShown=HAND_BATCH;listScroll=0;render();root.scrollTop=0;break
     }
+    case 'matrix':runMatrix();break;
+    case 'class':
+      if(modal.open)modal.close();
+      runClass=runClass===i?-1:i;refreshRuns();break;
     case 'run':showRun(v,Number(w));break;
     case 'read':listScroll=root.scrollTop;show(handBy(v));break;
     case 'linked':

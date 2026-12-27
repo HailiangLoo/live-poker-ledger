@@ -109,6 +109,8 @@ Chọn **Ghi all-in** khi chốt hoặc mở buổi đã lưu. Nhập phần gó
 
 Trong **Ván bài → Ván all-in**, chạm một ván để xem bài và tỷ lệ thắng, rồi chạm vào buổi chơi liên kết để mở chi tiết. Danh sách dùng dữ liệu đã ghi nên không tính lãi lỗ hai lần.
 
+Chạm bảng nhỏ để xem số lần all-in theo 169 nhóm bài tẩy Hold’em. Chọn một ô hoặc nhóm bài phổ biến để lọc cả biểu đồ và danh sách. Đường liền là lãi ròng thực tế, đường đứt là EV. Một mức dùng chip. Nhiều mức được quy đổi gần đúng sang NT$ theo vốn và số chip ban đầu của từng buổi. Omaha và ván thiếu bài tẩy vẫn được tính trong tổng quan và danh sách.
+
 Chạm ghế của đối thủ đã hành động rồi chọn **Đổi người chơi** hoặc **Chọn người chơi**. Bạn cũng có thể nhấn giữ ghế. Bài tẩy, stack và hành động của ghế vẫn được giữ nguyên.
 
 **Ghi trên bàn** cho phép chọn vị trí, bài, stack và hành động. Bỏ qua ghế chưa tham gia trước flop sẽ ghi fold. Sau flop, ứng dụng ghi check nếu hợp lệ. Hãy kiểm tra thứ tự và số chip trước khi lưu.
