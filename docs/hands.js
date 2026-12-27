@@ -824,7 +824,7 @@ const HandBook=(()=>{
    const uncertain=estimated||estimatedHand(h);
    write(T('行动线图'),22,36,33,mint,'left',230,800);
    write([preview?T('预览'):'',uncertain?T('含推算'):'',unit].filter(Boolean).join('   /   '),696,36,25,uncertain?gold:dim,'right',430);
-   write([h.stake?fmt(h.stake):'',h.level?'Lv.'+h.level:'',activeCount(h.seats)+(I18n.en?' players':' 人')].filter(Boolean).join('  ·  '),24,84,25,white,'left',390);
+   write([h.stake?fmt(h.stake):'',h.level?'Lv.'+h.level:'',activeCount(h.seats)+(' '+T('人'))].filter(Boolean).join('  ·  '),24,84,25,white,'left',390);
    write('★  '+T('我')+'  '+pos(hero),694,84,25,mint,'right',270);
    const ante=totalAnte(h)===0?T('无前注'):h.anteMode==='each'?'Ante  '+money(totalAnte(h)):'BBA  '+money(h.ante);
    const posts=[deal?.sb!=null?'SB  '+money(h.sb):'','BB  '+money(h.bb),ante].filter(Boolean);
@@ -1480,7 +1480,7 @@ const HandBook=(()=>{
  }
  function summary(h){
    const me=meIndex(h.seats),out=handOutcome(h);
-   const ntPrefix=I18n.en?'~NT$':T('约')+' NT$';
+   const ntPrefix=I18n.latin?'~NT$':T('约')+' NT$';
    const result=out.heroNet!=null?`<span class="hbOutcome"><b class="${color(out.heroNet)}">${signed(out.heroNet)} ${T('码')}</b>${out.heroNT!=null?`<span class="hbNtTag">${ntPrefix}${signed(out.heroNT)}</span>`:''}</span>`:
      out.total>0?`<span class="hbOutcome"><span class="hbPotChip">${T('底池')} <b>${fmt(out.total)}</b></span>${out.potNT!=null?`<span class="hbNtTag">${ntPrefix}${fmt(out.potNT)}</span>`:''}</span>`:'';
    const players=h.seats.map((s,i)=>i!==me&&player(s)).filter(Boolean);
@@ -1947,7 +1947,7 @@ const HandBook=(()=>{
    if(match>=0&&h.seats[match].cards.length===2)revealedOpps.push(match);
    h.seats.forEach((s,i)=>{if(i!==me&&s.cards.length===2&&!revealedOpps.includes(i))revealedOpps.push(i)});
 
-   const ntPrefix=I18n.en?'~NT$':T('约')+' NT$';
+   const ntPrefix=I18n.latin?'~NT$':T('约')+' NT$';
    const resultHtml=out.heroNet!=null?
      `<span class="hbOutcome"><b class="${color(out.heroNet)}">${signed(out.heroNet)} ${T('码')}</b>${out.heroNT!=null?`<span class="hbNtTag">${ntPrefix}${signed(out.heroNT)}</span>`:''}</span>`:
      out.total>0?`<span class="hbOutcome"><span class="hbPotChip">${T('底池')} <b>${fmt(out.total)}</b></span>${out.potNT!=null?`<span class="hbNtTag">${ntPrefix}${fmt(out.potNT)}</span>`:''}</span>`:'';

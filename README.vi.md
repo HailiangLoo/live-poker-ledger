@@ -1,0 +1,163 @@
+<div align="center">
+<img src="docs/icon-180.png" alt="" width="76" />
+
+# Live Poker Ledger
+
+Ghi kết quả chơi poker trực tiếp, xem lại từng ván và so sánh với All-in EV. Hỗ trợ Hold’em, Omaha và giải đấu.
+
+**[Tải cho Android](https://github.com/HailiangLoo/live-poker-ledger/releases/latest/download/Live-Poker-Ledger-Android.apk) · [Mở trên iPhone](https://hailiangloo.github.io/live-poker-ledger/) · [Bản phát hành mới nhất](https://github.com/HailiangLoo/live-poker-ledger/releases/latest)**
+
+[繁體中文](README.md) · [简体中文](README.zh-CN.md) · [English](README.en.md) · [Tiếng Việt](README.vi.md)
+
+</div>
+
+## Cài đặt
+
+| Thiết bị | Cách dùng |
+| --- | --- |
+| Android | Trên Android 9 trở lên, tải [APK đã ký](https://github.com/HailiangLoo/live-poker-ledger/releases/latest/download/Live-Poker-Ledger-Android.apk) rồi mở để cài. Khi cập nhật, cài đè lên bản đang dùng, đừng gỡ bản cũ. |
+| iPhone | Mở [trang cài đặt](https://hailiangloo.github.io/live-poker-ledger/) bằng Safari và thêm vào màn hình chính. Nên dùng iOS 17 trở lên. Không cần tải ZIP. |
+| Máy tính | Mở [bản web](https://hailiangloo.github.io/live-poker-ledger/) rồi nhập bản sao lưu để xem lại trên màn hình lớn. Mỗi thiết bị có sổ riêng. |
+
+### Thêm vào màn hình chính của iPhone
+
+<img src="docs/install.png" alt="Quét mã bằng camera iPhone để mở trang cài đặt" width="144" align="right" />
+
+1. Quét mã QR hoặc mở liên kết trên. Nếu đang trong ứng dụng nhắn tin, chuyển sang Safari.
+2. Nhấn **Chia sẻ → Thêm vào MH chính**. Nếu không thấy, kéo xuống cuối trình đơn để sửa danh sách tác vụ.
+3. Nếu có mục **Mở dưới dạng ứng dụng web**, hãy bật rồi nhấn **Thêm**.
+4. Mở **Poker Ledger** từ biểu tượng vừa tạo khi có mạng. Chờ thông báo **Dùng được ngoại tuyến** trước khi bắt đầu ghi.
+
+Hãy ghi buổi đầu tiên từ biểu tượng trên màn hình chính. Nếu đã ghi trong Safari, xuất bản sao ở đó rồi nhập vào ứng dụng vừa cài. Dữ liệu hai nơi không tự đồng bộ.
+
+<br clear="right" />
+
+## Lần đầu sử dụng
+
+Nhấn bánh răng ở góc trên bên phải → **Ngôn ngữ · Language**. Có bốn lựa chọn gồm tiếng Việt, tiếng Anh, tiếng Trung giản thể và phồn thể. Máy dùng tiếng Việt sẽ mở bằng tiếng Việt nếu bạn chưa chọn ngôn ngữ. Các máy khác mặc định dùng tiếng Trung phồn thể. Đổi ngôn ngữ vẫn giữ đơn vị tiền, mốc sang ngày, biệt danh và ghi chú.
+
+Khi sổ trống, phần **Hướng dẫn** có 12 buổi mẫu. Vào **Chi tiết** và chạm từng buổi để xem tiền thực nhận, phí và pot all-in. Trong **Xem lại ván**, dùng mũi tên để xem từng bước. Nhấn **Bắt đầu ghi** hoặc **＋** để ghi buổi đầu tiên. Dữ liệu mẫu không vào sổ hay bản sao lưu.
+
+| Hướng dẫn | Chốt buổi | Xem lại ván |
+| :--: | :--: | :--: |
+| <img src="media/overview-vi.png" width="245" alt="Tổng quan với dữ liệu mẫu" /> | <img src="media/session-vi.png" width="245" alt="Ước tính thực nhận từ chip" /> | <img src="media/replay-vi.png" width="245" alt="Xem hành động ở river" /> |
+
+Nếu đang dùng ứng dụng khác, hãy xuất dữ liệu và nhờ trợ lý AI chuyển sang [định dạng sổ](format/ledger.md) hoặc [định dạng ván bài](format/README.md). Sau đó vào cài đặt và chọn **Gộp lịch sử hoặc bản sao**.
+
+Bạn có thể [liên hệ nhà phát triển](https://github.com/HailiangLoo/live-poker-ledger/issues). Bài đăng công khai nên hãy che tên và số tiền trong ảnh, đừng đính kèm sổ cá nhân.
+
+## Địa điểm và mức chơi
+
+Chạm tên ở góc trên bên trái để chọn một địa điểm hoặc **Tất cả địa điểm**. Ứng dụng ghi nhớ lựa chọn này. Khi xem tất cả, kiểm tra tên địa điểm ở đầu trình đơn **＋** trước khi ghi. Đổi chế độ xem vẫn giữ buổi đang chơi ở bàn cũ. Danh sách người chơi dùng chung.
+
+- Thêm địa điểm bằng tên để bắt đầu ghi giải đấu, Omaha và thu chi. Muốn ghi bàn tính giờ, chọn **Quản lý → Thêm mức**.
+- Có thể sửa bốn mức mặc định của TS Tamsui hoặc thêm mức mới. Tùy chỉnh vốn, phí, chip ban đầu, thời lượng, số ván mỗi giờ, blind, BBA, ưu đãi, tỷ lệ trích quỹ và đơn vị làm tròn. Nếu trùng giá, đặt tên ngắn khác nhau.
+- Có thể xóa địa điểm và mức tự tạo chưa từng dùng. Nếu đã có lịch sử hoặc bản nháp, hãy lưu trữ để ẩn khi tạo mới. Bạn vẫn có thể chốt buổi đang chơi. TS Tamsui luôn được giữ lại, các mức có sẵn có thể lưu trữ.
+- Xem lịch sử ở **Tất cả địa điểm**. Khôi phục địa điểm trong trình chọn hoặc khôi phục mức ở phần quản lý. Khôi phục địa điểm không tự mở lại các mức đã lưu trữ.
+- Thay đổi mặc định chỉ áp dụng cho buổi mới. Mục cũ chưa có địa điểm thuộc TS Tamsui. Mức tự tạo hỗ trợ ghi trên bàn và ghi tắt trên máy. Trò chuyện trực tuyến dùng cấu trúc TS ban đầu.
+
+## Chọn mục trong nút ＋
+
+| Nhu cầu | Chọn | Cách ghi |
+| --- | --- | --- |
+| Đã rời bàn | Ghi kết quả | Chọn mức và nhập thực nhận. Nếu hết chip, để trống cả chip cuối lẫn tiền nhận để ghi 0. |
+| Đang chơi giữa chừng | Đang chơi | Có thể nhập thời gian còn lại trên đồng hồ tại phòng. Ghi all-in, mua thêm, ván bài và người cùng bàn. Kiểm tra thời lượng khi chốt. |
+| Bắt đầu từ khi ngồi xuống | Ghi từ đầu | Chạm người chơi để ghi chú, nhấn giữ ghế để thêm người. Mở **Đếm vòng khi tới BB** và chạm mỗi lần đóng BB nếu muốn ước tính số ván. |
+| Chốt PLO | Omaha | Mặc định PLO5, có thể đổi sang PLO4. Nhập vốn, phí, chip ban đầu, mua thêm và thực nhận. |
+| Giải đấu | Giải đấu | Nhập vốn mua đầu, mua thêm, phí và tiền thưởng thực nhận. |
+| Thu chi khác | Chi hoặc Thu | Chỉ nhập số dương. Chi tự trừ, thu tự cộng. Vẫn xem được giao dịch nạp/rút cũ. |
+
+### Chốt buổi và tính phí
+
+Chạm thời lượng để giữ nguyên giờ kết thúc và tính ngược giờ bắt đầu. Dùng nút ±5 phút để chỉnh. Đơn vị là **đô la Đài Loan (NT$)**. Ngày chơi mới bắt đầu lúc **08:00 giờ Đài Bắc**.
+
+Bảng dưới là mặc định ban đầu của TS Tamsui. Mức tự tạo dùng quy tắc tại thời điểm bắt đầu buổi.
+
+| Mua vào | Thời lượng | Chip đầu | Vốn | Phí thường | Trừ quỹ | Ước nhận một stack |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1.200 | 1 giờ 30 | 40.000 | 1.000 | 200 | 12 | 1.000 |
+| 2.300 | 2 giờ | 50.000 | 2.000 | 300 | 23 | 2.000 |
+| 6.600 | 2 giờ 30 | 100.000 | 6.000 | 600 | 66 | 5.900 |
+| 11.000 | 3 giờ | 150.000 | 10.000 | 1.000 | 110 | 9.900 |
+
+Mức **1.200** không có ante. Blind tăng mỗi 30 phút, lần lượt là 100/200, 200/300 và 300/400. Mức **6.600** mặc định thu 300 NT$ khi vào bàn hoặc mua thêm ở cấp 3 nếu đồng hồ còn tối đa 50 phút. Có thể sửa phí đã trả. Số liệu cũ giữ nguyên.
+
+Với mức TS mặc định, lấy chip cuối nhân vốn rồi chia cho chip ban đầu. Trừ 1% giá mua vào cho quỹ thưởng, làm tròn đến hàng trăm và lấy tối thiểu 0. Ước tính chưa gồm thưởng ba hạng đầu. Bạn có thể lưu trước, sau đó vào **Chi tiết** để xác nhận hoặc sửa thực nhận. Đừng cộng thưởng lần nữa nếu đã tính trong thực nhận.
+
+Omaha mặc định có số chip ban đầu bằng vốn, có thể sửa. Khoản trừ quỹ dựa trên vốn mua đầu cộng phí. Nếu để trống chip ban đầu, hãy nhập tiền nhận trực tiếp. EV all-in khi đó chỉ hiển thị bằng chip.
+
+### Tính bài và All-in EV
+
+| Tính năng | Hold’em tính giờ | Omaha | Giải đấu |
+| --- | --- | --- | --- |
+| Chốt và mua thêm | Có | Có | Có |
+| Ước tính từ chip | Có | Có | Nhập thưởng |
+| All-in EV | Có | PLO4, PLO5 | — |
+| Ghi bài, trò chuyện và xem lại | Có | — | Ván Hold’em |
+
+**Tính bài** luôn mở ở NLH. Chọn PLO4 hoặc PLO5 nếu cần. Lá trống được chia ngẫu nhiên. Chỉ NLH hỗ trợ khoảng bài. NLH và PLO4 hỗ trợ tối đa 10 người, PLO5 tối đa 9. Omaha bắt buộc dùng đúng hai lá tẩy và ba lá chung. Mỗi chế độ giữ bài đã chọn cho tới khi đóng máy tính.
+
+Trong hồ sơ người chơi, đặt tên, nhãn và cỡ cược cho khoảng bài tẩy. Kéo thanh trượt để chọn từ mạnh đến yếu hoặc loại từ yếu đến mạnh. Tỷ lệ tính trên 1.326 tổ hợp. Chạm hoặc kéo để sửa, đếm số lần thấy bài và hoàn tác. Bài đã thấy vẫn được giữ.
+
+Chọn **Ghi all-in** khi chốt hoặc mở buổi đã lưu. Nhập phần góp từng người và chip chết. Khi tự chia pot, ứng dụng trả lại phần không ai theo, đưa chip chết vào pot chính và tính riêng từng pot. Nếu còn chip phía sau, có thể tự chia pot.
+
+- **Tổng quan** hiển thị buổi hoặc ngày gần nhất trong bộ lọc. Chạm hoặc kéo biểu đồ rồi mở thẻ bên dưới. Quay lại vẫn giữ điểm và bộ lọc. EV/giờ bằng lãi EV chia tổng giờ chơi.
+- **Chi tiết** có tổng theo ngày và thêm tổng EV nếu có all-in. **EV − thực** là phần chênh lệch của ván. Cộng tất cả chênh lệch vào lãi thực để được lãi EV của buổi. Mở chi tiết pot để xem hai số tiền. **EV Diff** ở tổng quan tính theo chiều ngược lại, thực tế trừ EV. Tiền thực nhận vẫn giữ nguyên.
+- **Phân tích** so sánh theo mức, tự đánh giá, mua thêm, giờ bắt đầu, thứ, tháng, năm và người cùng bàn. Thu chi riêng không tính vào kết quả của từng mức.
+
+## Ghi và xem lại ván
+
+**Ghi trên bàn** cho phép chọn vị trí, bài, stack và hành động. Bỏ qua ghế chưa tham gia trước flop sẽ ghi fold. Sau flop, ứng dụng ghi check nếu hợp lệ. Hãy kiểm tra thứ tự và số chip trước khi lưu.
+
+**Trò chuyện** cho phép gõ hoặc dùng nhập giọng nói của bàn phím. Bạn có thể kể theo bất kỳ thứ tự nào. Cho biết số người, mức, vị trí, stack, bài và cỡ cược bằng chip, BB hoặc tỷ lệ pot. Nếu chỉ nhớ `JJ`, `AQo` hoặc `KJs`, ứng dụng chọn chất minh họa không trùng và đánh dấu ước tính. Bạn cũng có thể nhập mã này vào ô bài tẩy khi kiểm tra.
+
+Khi ghi tắt trên máy, bắt đầu mỗi hành động bằng vị trí. Đặt biệt danh trong ngoặc. Tố ghi tổng mức cược của vòng, theo chỉ tính phần còn thiếu.
+
+> 8 người 200/400 tôi LJ AsKh open 2.5BB, HJ 3B 9BB, LJ C. Flop Qh7s2c, LJ X, HJ B 6BB, LJ F. Ghi chú: Cược flop hơi lớn.
+
+Kiểm tra diễn biến, trả lời các câu hỏi còn thiếu hoặc chọn **Ước giúp tôi**. Dùng `~2.5BB` cho số ước tính. Bàn dừng ở đầu ván để bạn xem từng bước. Chỉ khi nhấn **Lưu ván** thì ván mới vào lịch sử. Kiểm tra chất và chip trước khi chuyển sang All-in EV.
+
+Sơ đồ hiển thị bài chung, pot và cược từng vòng. Có thể đổi giữa chip và BB, chép ghi tắt, sửa liên kết buổi chơi hoặc lưu PNG. Ảnh ẩn tên và ghi chú riêng nhưng có bài và stack. Nút chuyển hành động bỏ qua fold trước flop và giữ fold sau flop. Dùng nút từng bước để xem mọi hành động.
+
+### Trò chuyện trực tuyến và quyền riêng tư
+
+Dịch vụ hiện dùng Gemini Helium. Khi nhấn **Gửi**, nội dung ván này, thông tin bàn, biệt danh được nhắc và phần sửa sẽ đến dịch vụ và nhà cung cấp mô hình. Việc đối chiếu hồ sơ diễn ra trên máy. Ghi trên bàn, ghi tắt cục bộ, ghi all-in và chốt buổi không gọi mô hình.
+
+Khi hiện **Đã nhận**, bạn có thể chuyển ứng dụng. Mở lại **Ván bài** để nhận kết quả. Kết quả chờ lấy nằm trong bộ nhớ máy chủ 15 phút và mất nếu dịch vụ khởi động lại. Máy lưu tạm nội dung đang chờ bên ngoài sổ cho tới khi xem, bỏ hoặc mở lại sau 24 giờ. Nếu hết hạn, gửi lại nội dung đã lưu. Giữ kín mã tác vụ.
+
+Trong giai đoạn thử nghiệm, máy chủ giữ nội dung đã gửi, câu hỏi, phần bổ sung, câu trả lời và kết quả để cải thiện việc ghi bài. Chỉ quản trị viên máy chủ có thể xem hoặc xóa bản ghi này. Xóa dữ liệu điện thoại không xóa bản ghi trên máy chủ. Hãy dùng biệt danh và tránh thông tin cá nhân. Nội dung chưa gửi và chỉnh sửa ván sau đó vẫn nằm trên thiết bị.
+
+## Sao lưu, cập nhật và đổi máy
+
+**Xuất bản sao lưu JSON đầy đủ trước khi cập nhật.** Buổi chơi, hồ sơ và ghi chú lưu trên máy. GitHub Pages cung cấp ứng dụng và bản cập nhật, không nhận sổ của bạn. Thống kê sử dụng mặc định tắt và được xuất riêng.
+
+1. Trong **Sổ và sao lưu**, chọn **Xuất sao lưu đầy đủ · JSON**. Trên iPhone chọn **Lưu vào Tệp**, nên lưu thêm vào iCloud Drive. Nếu tải trực tiếp, kiểm tra mục Tải về.
+2. Trên Android, cài APK mới đè lên bản cũ. Trên iPhone, mở từ biểu tượng cũ khi có mạng rồi chọn **Kiểm tra cập nhật**. Lưu việc đang làm, đóng mọi cửa sổ ứng dụng rồi mở lại từ biểu tượng cũ. Kiểm tra phiên bản trong cài đặt.
+3. Khi đổi máy, chọn **Khôi phục toàn bộ sổ**, kiểm tra số lượng rồi mới xác nhận thay thế. Hãy sao lưu trước vì thao tác này thay dữ liệu trên máy. Chọn **Gộp lịch sử hoặc bản sao** nếu chỉ muốn thêm mục còn thiếu. Trùng mã giữ bản trên máy. Người trùng tên được giữ riêng trừ khi bạn xác nhận là cùng người.
+
+Địa điểm và mức tự tạo dùng định dạng sao lưu v3 từ phiên bản 0.9.38. Vẫn nhập được v1 và v2. Buổi nhập vào giữ quy tắc lúc mở bàn.
+
+Ứng dụng giữ bản trước cập nhật và bản trước khôi phục riêng trên máy nếu đủ dung lượng. Tải các bản này trong cài đặt. Lần cập nhật hoặc khôi phục tiếp theo có thể thay bản trước. Nếu không thấy sổ, kiểm tra đúng trình duyệt, thiết bị và biểu tượng. Đừng xóa dữ liệu web, gỡ ứng dụng hoặc ghi đè lên bản tốt. Lưu riêng tệp gốc bị lỗi. Tệp rỗng không khôi phục được dữ liệu đã mất.
+
+## Dành cho nhà phát triển và trợ lý chuyển dữ liệu
+
+[Định dạng sổ](format/ledger.md) · [Định dạng ván bài](format/README.md) · [JSON Schema](format/hand-history.schema.json) · [Ví dụ giả lập](format/example.json) · [Công cụ kiểm tra](format/check-hands.cjs)
+
+<details>
+<summary>Tự triển khai dịch vụ ghi bài bằng chữ</summary>
+
+Chạy [hand_service.py](server/hand_service.py) bằng Python 3 cùng thư mục với [hand_terms.md](server/hand_terms.md) và [hand_names.txt](server/hand_names.txt). Địa chỉ mặc định là `127.0.0.1:8765/hand`. Dùng HTTPS cho web và Android. Đặt `HAND_PROVIDER` thành `gemini` hoặc `deepseek` và cấu hình `GEMINI_API_KEY` hoặc `DEEPSEEK_API_KEY` trên máy chủ. Cũng có thể chọn `ollama` và `HAND_OLLAMA_PORT` (mặc định 11434). Chọn `HAND_MODEL` và tên hiển thị `LPL_HAND_MODEL`. Không đưa khóa vào ứng dụng.
+
+Với `helium`, chỉ [tiến trình riêng](server/hand_helium.py) nhận thông tin đăng nhập mô hình. API liên lạc qua Unix socket. Giữ tối đa hai cuộc trò chuyện nhàn rỗi trong mười phút. Khi hết hạn, dịch vụ dùng tin nhắn và bản nháp trước để tiếp tục. Có thể bật `HAND_CACHE_STATS=1` để xem số liệu [bộ nhớ đệm Gemini](https://ai.google.dev/gemini-api/docs/caching).
+
+Gửi POST với `task` ngẫu nhiên gồm 32 ký tự hex viết thường và nội dung ván. Sau HTTP 202, chỉ dùng mã tác vụ để lấy kết quả. Khi bổ sung, gửi mã mới và `previousTask`. Kiểm tra trạng thái không tính vào giới hạn. Mặc định tối đa 60 lần gọi mô hình mỗi giờ cho một tiến trình và 45 lần mỗi nguồn qua Tailscale Funnel cục bộ. Chỉnh bằng `HAND_LIMIT_PER_HOUR` và `HAND_LIMIT_PER_SOURCE`. Giới hạn này không xác thực người dùng.
+
+Nếu cần lưu lịch sử, chạy [hand_archive.py](server/hand_archive.py) với `serve` bằng tài khoản Linux riêng, vùng lưu riêng và systemd socket giới hạn quyền. Đặt `HAND_ARCHIVE_SOCKET` trỏ đến socket đó. Không cấp quyền đọc cơ sở dữ liệu cho API. Không cấu hình socket thì không ghi kho lưu trữ này.
+
+</details>
+
+Triển khai `docs/` qua HTTPS, giữ đường dẫn tương đối và `sw.js`. Bản Web ZIP chứa trang tĩnh. Với Android, đóng gói tệp web vào gốc `assets/` của dự án WebView trong `android/`. Khóa ký không được phân phối cùng mã nguồn.
+
+## Giấy phép
+
+Mã nguồn, tài liệu và dữ liệu mẫu dùng [giấy phép MIT](LICENSE).

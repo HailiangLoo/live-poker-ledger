@@ -27,28 +27,29 @@ const LPL = (() => {
    view?.addEventListener('resize',refit);
    view?.addEventListener('scroll',refit)
  }
- const locale = 'zh-Hant';
- const version='0.9.42';
- const label = (cn,tw,en) => I18n.current==='en' ? en : I18n.current==='zh-Hant' ? tw : cn;
+ const locale = /^vi(?:-|$)/i.test(navigator.language)?'vi':'zh-Hant';
+ const version='1.0.0';
+ const label = I18n.word;
  const repo='https://github.com/HailiangLoo/live-poker-ledger';
  const url=repo+'/releases/latest';
  function guideHelp(){
    const link=(path,title)=>`<a href="${repo}${path}" ${window.Ledger?'':'target="_blank"'} rel="noopener noreferrer">${title}</a>`;
-   const format=link('/blob/main/format/ledger.md',label('GitHub 格式','GitHub 格式','GitHub format'));
-   const contact=link('/issues',label('联系开发者','聯絡開發者','Contact the developer'));
+   const format=link('/blob/main/format/ledger.md',label('GitHub 格式','GitHub 格式','GitHub format','định dạng trên GitHub'));
+   const contact=link('/issues',label('联系开发者','聯絡開發者','Contact the developer','liên hệ nhà phát triển'));
    return `<div class="tourHelp"><div>${label(
      `从其他 App 导出后，可请 AI 按${format}转档。`,
      `從其他 App 匯出後，可請 AI 依${format}轉檔再匯入。`,
-     `Export your old records and ask an AI assistant to convert them to the ${format} before importing.`
-   )}</div><div>${label(`有问题可${contact}，公开留言请勿附账本。`,`有問題可${contact}，公開留言請勿附帳本。`,`Questions? ${contact}. Issues are public. Keep backups private.`)}</div></div>`
+     `Export your old records and ask an AI assistant to convert them to the ${format} before importing.`,
+     `Xuất dữ liệu từ ứng dụng cũ rồi nhờ AI chuyển sang ${format} trước khi nhập.`
+   )}</div><div>${label(`有问题可${contact}，公开留言请勿附账本。`,`有問題可${contact}，公開留言請勿附帳本。`,`Questions? ${contact}. Issues are public. Keep backups private.`,`Nếu cần, hãy ${contact}. Không đính kèm sổ vào bài đăng công khai.`)}</div></div>`
  }
  let state = window.Ledger?'native':'loading', tryWeb = false;
  function status() {
    return `<span class="localStatus ${state}">${({
-    native:label('本机保存','本機儲存','On device'),
-    loading:label('准备离线资源…','準備離線資源…','Preparing offline mode…'),
-    ready:label('可离线使用','可離線使用','Offline ready'),
-    online:label('离线未就绪，请联网重开','離線未就緒，請連網重開','Reconnect and reopen for offline use')
+    native:label('本机保存','本機儲存','On device','Lưu trên máy'),
+    loading:label('准备离线资源…','準備離線資源…','Preparing offline mode…','Chuẩn bị ngoại tuyến…'),
+    ready:label('可离线使用','可離線使用','Offline ready','Dùng được ngoại tuyến'),
+    online:label('离线未就绪，请联网重开','離線未就緒，請連網重開','Reconnect and reopen for offline use','Chưa sẵn sàng. Mở lại khi có mạng')
    })[state]}</span>`
  }
  function refresh(value) {
@@ -82,9 +83,9 @@ const LPL = (() => {
  const shareIcon='<svg width="18" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 5 12 1l4 4M12 1v14M6 9H3v13h18V9h-3"/></svg>';
  function instructions() {
    return `<ol class="installSteps">
-   <li>${label('用 Safari 打开本页，点','用 Safari 打開本頁，點','Open this page in Safari. Tap ')}<b>${shareIcon}${label('分享','分享','Share')}</b></li>
-   <li>${label('向下滑，选「添加到主屏幕」','向下滑，選「加入主畫面」','Scroll to “Add to Home Screen”.')}</li>
-   <li>${label('如有「作为网页 App 打开」，保持开启。点「添加」。','若有「打開為網頁 App」，保持開啟，再點「加入」。','Leave “Open as Web App” on if shown, then tap “Add”.')}</li></ol>`
+   <li>${label('用 Safari 打开本页，点','用 Safari 打開本頁，點','Open this page in Safari. Tap ','Mở bằng Safari, nhấn')}<b>${shareIcon}${label('分享','分享','Share','Chia sẻ')}</b></li>
+   <li>${label('向下滑，选「添加到主屏幕」','向下滑，選「加入主畫面」','Scroll to “Add to Home Screen”.','Cuộn xuống, chọn «Thêm vào MH chính»')}</li>
+   <li>${label('如有「作为网页 App 打开」，保持开启。点「添加」。','若有「打開為網頁 App」，保持開啟，再點「加入」。','Leave “Open as Web App” on if shown, then tap “Add”.','Bật «Mở dưới dạng ứng dụng web» nếu có. Nhấn «Thêm».')}</li></ol>`
  }
  // Example rows are view inputs only. No ids, drafts or entries in the real book.
  let preview=null,step=0,previewSource,previewGames;
@@ -120,9 +121,9 @@ const LPL = (() => {
    const {table,caption,count}=HandBook.previewFrame(h,step);
    const end=step+1===count;
    return `<div class="notebook tourReplay">${table}<div class="tourControls">
-     ${btn('‹','tour:prev','outline',`aria-label="${label('上一步','上一步','Previous')}" ${!step?'disabled':''}`)}
+     ${btn('‹','tour:prev','outline',`aria-label="${label('上一步','上一步','Previous','Trước')}" ${!step?'disabled':''}`)}
      <div aria-live="polite"><b>${esc(caption)}</b><small>${step+1} / ${count}</small></div>
-     ${btn(end?'↻':'›','tour:'+(end?'reset':'next'),'outline',`aria-label="${end?T('重播'):label('下一步','下一步','Next')}"`)}
+     ${btn(end?'↻':'›','tour:'+(end?'reset':'next'),'outline',`aria-label="${end?T('重播'):label('下一步','下一步','Next','Sau')}"`)}
    </div></div>`
  }
  function tour(action){
@@ -130,7 +131,7 @@ const LPL = (() => {
    if(action.startsWith('entry-')){
      if(!preview||!$('tourBody')||previewSource!==loadedBook)return;
      const e=previewGames?.[Number(action.slice(6))];
-     if(e)sheet(nameOf(e),`<small class="accent">${label('虚构示例 · 仅供预览','虛構範例 · 僅供預覽','Fictional example · read only')}</small>
+     if(e)sheet(nameOf(e),`<small class="accent">${label('虚构示例 · 仅供预览','虛構範例 · 僅供預覽','Fictional example · read only','Dữ liệu mẫu · Chỉ xem')}</small>
        ${sessionHeader(e,true)}${handSummary(e)}${handRows(e)}`);
      return
    }
@@ -151,17 +152,17 @@ const LPL = (() => {
  function transcriptionGuide(){
    if(!HandText.online())return '';
    return `<div class="tourText">
-     <b>${label('手牌转写','手牌轉寫','Hand transcription')}</b>
-     <span>${T('手牌')} → ${label('记一手','記一手','Record hand')} → ${T('文字对话')}</span>
+     <b>${label('手牌转写','手牌轉寫','Hand transcription','Ghi bài bằng lời')}</b>
+     <span>${T('手牌')} → ${label('记一手','記一手','Record hand','Ghi ván bài')} → ${T('文字对话')}</span>
      <p>${HandText.dictationTip()}</p><small>${HandText.retentionNote()}</small>
    </div>`
  }
  function guide(){
    const a=exampleGames();
    const tips={
-     home:label('离桌后点下方「＋」→「结算一场」，填入实领，就能看到净利和时薪。','離桌後點下方「＋」→「結算一場」，填入實領，就能看到淨利和時薪。','After playing, tap + and settle a session. Enter your payout to see profit and hourly rate.'),
-     list:label('点开任一场看结算明细。有跑马的场次，还能展开底池明细，对比这手的实际输赢和 EV。','點開任一場看結算明細。有跑馬的場次，還能展開底池明細，比較這手的實際輸贏和 EV。','Tap any session for the payout breakdown. For all-ins, expand the pot details to compare the actual result with EV.'),
-     hand:label('用左右键逐步回放。点下方「手牌」→「记一手」，可用图形或文字记录。','用左右鍵逐步回放。點下方「手牌」→「記一手」，可用圖形或文字記錄。','Step through the hand using the arrows. In Hands, record your own by tapping seats or describing the action.')
+     home:label('离桌后点下方「＋」→「结算一场」，填入实领，就能看到净利和时薪。','離桌後點下方「＋」→「結算一場」，填入實領，就能看到淨利和時薪。','After playing, tap + and settle a session. Enter your payout to see profit and hourly rate.','Khi rời bàn, nhấn «＋» → «Ghi kết quả». Nhập số thực nhận để xem lãi ròng và lãi theo giờ.'),
+     list:label('点开任一场看结算明细。有跑马的场次，还能展开底池明细，对比这手的实际输赢和 EV。','點開任一場看結算明細。有跑馬的場次，還能展開底池明細，比較這手的實際輸贏和 EV。','Tap any session for the payout breakdown. For all-ins, expand the pot details to compare the actual result with EV.','Chạm một buổi để xem chi tiết. Nếu có all-in, mở chi tiết pot để so sánh kết quả thực và EV.'),
+     hand:label('用左右键逐步回放。点下方「手牌」→「记一手」，可用图形或文字记录。','用左右鍵逐步回放。點下方「手牌」→「記一手」，可用圖形或文字記錄。','Step through the hand using the arrows. In Hands, record your own by tapping seats or describing the action.','Dùng mũi tên để xem từng bước. Chọn «Ván bài» → «Ghi ván bài» để ghi trên bàn hoặc bằng chữ.')
    };
    let body;
    if(preview==='home'){
@@ -173,14 +174,14 @@ const LPL = (() => {
      body=[...by].map(pair=>dayMarkup(pair,true,'all')).join('')
    }else body=exampleReplay();
    return `<section class="tourIntro">
-      <div class="spread"><div><h2>${label('新手引导','新手導覽','Quick tour')}</h2>
-      <small>${label('虚构示例，不会存入账本','虛構範例，不會存入帳本','Fictional data · never saved')}</small></div>
-      ${btn(label('开始记账','開始記帳','Start logging'),'tour:finish','primary')}</div>
+      <div class="spread"><div><h2>${label('新手引导','新手導覽','Quick tour','Hướng dẫn')}</h2>
+      <small>${label('虚构示例，不会存入账本','虛構範例，不會存入帳本','Fictional data · never saved','Dữ liệu mẫu không lưu vào sổ')}</small></div>
+      ${btn(label('开始记账','開始記帳','Start logging','Bắt đầu ghi'),'tour:finish','primary')}</div>
       ${seg('tour',preview,[['home',T('总览')],['list',T('明细')],['hand',T('手牌回放')]])}
       <p>${tips[preview]}</p>${preview==='home'?transcriptionGuide()+guideHelp():''}
     </section><div id="tourBody">${body}</div>
     ${preview==='hand'&&HandText.online()?`<section class="tourNote">${transcriptionGuide()}</section>`:''}
-    <div class="tourFooter">${status()}${btn(label('导入备份','匯入備份','Import backup'),'import','sub accent')}</div>`
+    <div class="tourFooter">${status()}${btn(label('导入备份','匯入備份','Import backup','Nhập bản sao'),'import','sub accent')}</div>`
  }
  function first(){
    const install=!installed&&!tryWeb;
@@ -191,23 +192,23 @@ const LPL = (() => {
      preview=preview||'home';previewSource=loadedBook;
      return links+guide()
    }
-   const title=install&&apple?label('添加到主屏幕','加入主畫面','Add to Home Screen'):T('记下第一场牌局');
-   const intro=label('账本只存在这台设备上。记完后，请从右上角设置导出备份。','帳本只存在這台裝置上。記完後，請從右上角設定匯出備份。','Saved on this device. Export backups from Settings at the top right.');
+   const title=install&&apple?label('添加到主屏幕','加入主畫面','Add to Home Screen','Thêm vào màn hình chính'):T('记下第一场牌局');
+   const intro=label('账本只存在这台设备上。记完后，请从右上角设置导出备份。','帳本只存在這台裝置上。記完後，請從右上角設定匯出備份。','Saved on this device. Export backups from Settings at the top right.','Sổ chỉ lưu trên thiết bị này. Ghi xong, mở cài đặt ở góc trên bên phải để sao lưu.');
    return links+`<section class="welcome">
      <div class="introMark"><img src="./icon-180.png" width="54" height="54" alt=""><div><b>Live Poker Ledger</b>${status()}</div></div>
      <h1>${title}</h1>
-     ${install&&apple ? instructions()+`<p class="iosTip">${label('从主屏幕图标联网打开一次。看到「可离线使用」后再开始记账。Safari 试用的记录不会自动转移。','從主畫面圖示連網開啟一次。看到「可離線使用」後再開始記帳。Safari 試用的記錄不會自動轉移。','Open the Home Screen icon online once. Wait for “Offline ready” before logging. Safari trial data does not automatically transfer.')}</p>`+
-       btn(label('先在 Safari 试用','先在 Safari 試用','Try in Safari first'),'tryWeb','outline')
+     ${install&&apple ? instructions()+`<p class="iosTip">${label('从主屏幕图标联网打开一次。看到「可离线使用」后再开始记账。Safari 试用的记录不会自动转移。','從主畫面圖示連網開啟一次。看到「可離線使用」後再開始記帳。Safari 試用的記錄不會自動轉移。','Open the Home Screen icon online once. Wait for “Offline ready” before logging. Safari trial data does not automatically transfer.','Mở từ biểu tượng màn hình chính khi có mạng. Đợi «Dùng được ngoại tuyến» rồi ghi. Dữ liệu thử trong Safari không tự chuyển.')}</p>`+
+       btn(label('先在 Safari 试用','先在 Safari 試用','Try in Safari first','Thử trong Safari'),'tryWeb','outline')
       : `${firstActions()}
-       ${btn(label('导入备份','匯入備份','Import backup'),'import','outline')}
-       ${empty?btn(label('查看虚构示例','查看虛構範例','View examples'),'tour:home','sub accent'):''}
+       ${btn(label('导入备份','匯入備份','Import backup','Nhập bản sao'),'import','outline')}
+       ${empty?btn(label('查看虚构示例','查看虛構範例','View examples','Xem dữ liệu mẫu'),'tour:home','sub accent'):''}
        <small>${intro}</small>${guideHelp()}`}
    </section>`
  }
  function mobileLinks(){
-   return `<section class="mobileLinks"><div><b>${label('手机安装','手機安裝','Get the app')}</b>
+   return `<section class="mobileLinks"><div><b>${label('手机安装','手機安裝','Get the app','Cài trên điện thoại')}</b>
     <a href="${url}/download/Live-Poker-Ledger-Android.apk" rel="noreferrer">Android · APK</a>
-    <small>${label('iPhone 扫码后，在 Safari 里点分享，选「添加到主屏幕」。','iPhone 掃碼後，在 Safari 點分享，選「加入主畫面」。','Scan with iPhone, open in Safari and choose Share, then Add to Home Screen.')}</small></div>
+    <small>${label('iPhone 扫码后，在 Safari 里点分享，选「添加到主屏幕」。','iPhone 掃碼後，在 Safari 點分享，選「加入主畫面」。','Scan with iPhone, open in Safari and choose Share, then Add to Home Screen.','Quét mã bằng iPhone, mở Safari, nhấn Chia sẻ rồi chọn «Thêm vào MH chính».')}</small></div>
     <img src="./install.png" alt="QR" width="108" height="108"></section>`
  }
  let updateNote='';
@@ -217,12 +218,12 @@ const LPL = (() => {
    if(node){node.hidden=!msg;node.textContent=msg}
  }
  function readyNote(){
-   showUpdate(label('新版已就绪。保存后关闭所有牌账窗口，再从原图标打开。','新版已就緒。儲存後關閉所有牌帳視窗，再從原圖示開啟。','Update ready. Save, close all ledger windows and reopen the original icon.'))
+   showUpdate(label('新版已就绪。保存后关闭所有牌账窗口，再从原图标打开。','新版已就緒。儲存後關閉所有牌帳視窗，再從原圖示開啟。','Update ready. Save, close all ledger windows and reopen the original icon.','Có bản mới. Lưu, đóng mọi cửa sổ Poker Ledger rồi mở lại từ biểu tượng cũ.'))
  }
  async function checkUpdate(){
    const button=document.querySelector('[data-do="updateWeb"]');
    if(button)button.disabled=true;
-   showUpdate(label('检查中…','檢查中…','Checking…'));
+   showUpdate(label('检查中…','檢查中…','Checking…','Đang kiểm tra…'));
    try{
      const reg=await navigator.serviceWorker.getRegistration();
      if(!reg)throw Error();
@@ -241,14 +242,14 @@ const LPL = (() => {
        });
        return readyNote()
      }
-     showUpdate(label('未发现新版本。','未發現新版本。','No updates found.'))
-   }catch{showUpdate(label('无法检查更新，请联网后重试。','無法檢查更新，請連網後再試。','Connect to the internet and try again.'))}
+     showUpdate(label('未发现新版本。','未發現新版本。','No updates found.','Đã dùng bản mới nhất.'))
+   }catch{showUpdate(label('无法检查更新，请联网后重试。','無法檢查更新，請連網後再試。','Connect to the internet and try again.','Không kiểm tra được. Thử lại khi có mạng.'))}
    finally{if(button)button.disabled=false}
  }
  function help(){
    return `<div class="versionPanel"><div class="lplStatus"><b>Live Poker Ledger · ${version}</b>${status()}</div>
-     ${window.Ledger?'':`<div class="spread"><small>${label('更新请保留原图标和网站数据。','更新請保留原圖示和網站資料。','Keep the original icon and website data.')}</small>${btn(label('检查更新','檢查更新','Check for updates'),'updateWeb','sub')}</div><small id="updateNote" role="status" ${updateNote?'':'hidden'}>${updateNote}</small>`}
-     ${guideHelp()}${apple&&!installed?`<details><summary>${label('添加到主屏幕','加入主畫面','Add to Home Screen')}</summary>${instructions()}</details>`:''}</div>`
+     ${window.Ledger?'':`<div class="spread"><small>${label('更新请保留原图标和网站数据。','更新請保留原圖示和網站資料。','Keep the original icon and website data.','Giữ biểu tượng cũ và dữ liệu trang web khi cập nhật.')}</small>${btn(label('检查更新','檢查更新','Check for updates','Kiểm tra cập nhật'),'updateWeb','sub')}</div><small id="updateNote" role="status" ${updateNote?'':'hidden'}>${updateNote}</small>`}
+     ${guideHelp()}${apple&&!installed?`<details><summary>${label('添加到主屏幕','加入主畫面','Add to Home Screen','Thêm vào màn hình chính')}</summary>${instructions()}</details>`:''}</div>`
  }
  // Independent undo points for updates and explicit replacements. Neither
  // reading nor deleting one of them can modify the active ledger.
@@ -293,11 +294,11 @@ const LPL = (() => {
    })
  }
  function copyControls(){
-   if(copyFailed)return `<small class="gold">${label('本机升级副本不可用，请导出完整备份。','本機升級副本無法使用，請匯出完整備份。','Local upgrade copy unavailable. Export a full backup.')}</small>`;
+   if(copyFailed)return `<small class="gold">${label('本机升级副本不可用，请导出完整备份。','本機升級副本無法使用，請匯出完整備份。','Local upgrade copy unavailable. Export a full backup.','Không có bản sao trước cập nhật. Hãy xuất bản đầy đủ.')}</small>`;
    if(!copy)return '';
-   return `<details><summary>${label('升级前副本','升級前副本','Pre-update copy')} · ${esc(copy.at.replace('T',' '))}</summary>
-    <small>${label('只保留一份本机副本，清除网站数据也会删除它。可先下载，再从完整备份恢复。','只保留一份本機副本，清除網站資料也會刪除它。可先下載，再從完整備份還原。','One local copy. Clearing site data removes it. Download it first, then use Restore.')}</small>
-    <div class="spread">${btn(label('下载副本','下載副本','Download copy'),'downloadCopy','sub accent')+btn(label('删除副本','刪除副本','Delete copy'),'deleteCopy','sub neg')}</div></details>`
+   return `<details><summary>${label('升级前副本','升級前副本','Pre-update copy','Bản trước cập nhật')} · ${esc(copy.at.replace('T',' '))}</summary>
+    <small>${label('只保留一份本机副本，清除网站数据也会删除它。可先下载，再从完整备份恢复。','只保留一份本機副本，清除網站資料也會刪除它。可先下載，再從完整備份還原。','One local copy. Clearing site data removes it. Download it first, then use Restore.','Chỉ giữ một bản trên máy. Xóa dữ liệu trang web cũng xóa bản này. Có thể tải về rồi khôi phục từ bản đầy đủ.')}</small>
+    <div class="spread">${btn(label('下载副本','下載副本','Download copy','Tải bản sao'),'downloadCopy','sub accent')+btn(label('删除副本','刪除副本','Delete copy','Xóa bản sao'),'deleteCopy','sub neg')}</div></details>`
  }
  function refreshPrevious(){
    const node=document.getElementById('restoreCopy');
@@ -325,17 +326,17 @@ const LPL = (() => {
  async function manageCopy(remove){
    if(!copy)return;
    if(!remove)return exportJSON('Poker-Ledger-'+copy.at.replace('T','_').replace(':','-')+'.json',copy.raw,true);
-   if(!await ask(label('删除升级前副本？','刪除升級前副本？','Delete pre-update copy?'),
-       label('当前账本保留，副本删除后无法撤销。','目前帳本保留，副本刪除後無法復原。','Keeps your current ledger. Deleting this copy cannot be undone.'),
-       label('删除副本','刪除副本','Delete copy'),true))return;
+   if(!await ask(label('删除升级前副本？','刪除升級前副本？','Delete pre-update copy?','Xóa bản trước cập nhật?'),
+       label('当前账本保留，副本删除后无法撤销。','目前帳本保留，副本刪除後無法復原。','Keeps your current ledger. Deleting this copy cannot be undone.','Giữ sổ hiện tại. Xóa bản sao không thể hoàn tác.'),
+       label('删除副本','刪除副本','Delete copy','Xóa bản sao'),true))return;
    try{copy=await recovery('clear');document.getElementById('upgradeCopy').innerHTML=copyControls()}
-   catch{toast(label('未能删除副本。','未能刪除副本。','Could not delete copy.'))}
+   catch{toast(label('未能删除副本。','未能刪除副本。','Could not delete copy.','Không xóa được bản sao.'))}
  }
  function backupHelp(){
    if(window.Ledger)return '';
    const recoveryPanel=`<div id="upgradeCopy">${copyControls()}</div>`;
    if(!apple)return recoveryPanel;
-   return `<div class="backupHint"><small>${label('在分享菜单选「储存到文件」，建议存入 iCloud 云盘。恢复时从「文件」选取 JSON。','在分享選單點「儲存到檔案」，建議存入 iCloud 雲碟。還原時從「檔案」選取 JSON。','Choose Save to Files in the share sheet. Save in iCloud Drive, then select the JSON in Files to restore.')}</small>${btn(label('直接下载 JSON','直接下載 JSON','Download JSON'),'downloadJSON','sub')}</div>`+recoveryPanel
+   return `<div class="backupHint"><small>${label('在分享菜单选「储存到文件」，建议存入 iCloud 云盘。恢复时从「文件」选取 JSON。','在分享選單點「儲存到檔案」，建議存入 iCloud 雲碟。還原時從「檔案」選取 JSON。','Choose Save to Files in the share sheet. Save in iCloud Drive, then select the JSON in Files to restore.','Chọn «Lưu vào Tệp» trong mục chia sẻ. Nên lưu vào iCloud Drive. Để khôi phục, chọn JSON trong Tệp.')}</small>${btn(label('直接下载 JSON','直接下載 JSON','Download JSON','Tải JSON trực tiếp'),'downloadJSON','sub')}</div>`+recoveryPanel
  }
  async function exportJSON(name,bytes,download=false) {
    const file=new File([bytes],name,{type:'application/json'});

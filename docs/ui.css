@@ -303,13 +303,13 @@ body:has(#playerEditor) #sheet{padding-top:0}.handMemo .spread{gap:6px}#atTable 
 .filterNote{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 9px}
 .filterTag{font-size:12px;font-weight:550;min-height:32px;background:var(--light-mint,#15332f);border-color:var(--light-outline,#245348);color:var(--accent);padding:3px 9px;border-radius:9px}
 .filterTag span{font-size:15px;line-height:1;margin-left:5px}
-html:lang(en) .filterSet{grid-template-columns:43px minmax(0,1fr)}
-html:lang(en) .filterButtons button:not(.monthPage){white-space:normal;font-size:12px;line-height:1.15}
+html:is(:lang(en),:lang(vi)) .filterSet{grid-template-columns:43px minmax(0,1fr)}
+html:is(:lang(en),:lang(vi)) .filterButtons button:not(.monthPage){white-space:normal;font-size:12px;line-height:1.15}
 @container (max-width:315px){
  .filterButtons{gap:3px}.filterButtons button{font-size:12px}
  .filterSet{grid-template-columns:28px minmax(0,1fr)}
  .timeFilters.paged .filterButtons{grid-template-columns:1fr 28px 1fr 1fr 28px}
- .timeFilters button:not(.monthPage),html:lang(en) .filterButtons button:not(.monthPage){font-size:11px}
+ .timeFilters button:not(.monthPage),html:is(:lang(en),:lang(vi)) .filterButtons button:not(.monthPage){font-size:11px}
 }
 .ledgerTools{padding-left:6px}
 .ledgerTools small{font-size:12px}
@@ -354,9 +354,9 @@ html:lang(en) .filterButtons button:not(.monthPage){white-space:normal;font-size
  .odGames button{flex:1}
 }
 @container (max-width:397px){
- html:lang(en) .odHeader{flex-wrap:wrap;row-gap:4px}
- html:lang(en) .odGames{order:3;width:100%}
- html:lang(en) .odGames button{flex:1}
+ html:is(:lang(en),:lang(vi)) .odHeader{flex-wrap:wrap;row-gap:4px}
+ html:is(:lang(en),:lang(vi)) .odGames{order:3;width:100%}
+ html:is(:lang(en),:lang(vi)) .odGames button{flex:1}
 }
 .odSettings{display:grid;gap:7px;padding:8px 6px;border-bottom:1px solid var(--line)}
 .odSettings button,.odPicker button{margin-left:3px}
@@ -390,7 +390,7 @@ html:lang(en) .filterButtons button:not(.monthPage){white-space:normal;font-size
 .odPlo .odResult strong{font-size:clamp(16px,4.9cqw,23px)}
 #odds .odPlo .odResult small{white-space:nowrap;font-size:clamp(10px,3cqw,12px)}
 #odds .odPlo .sub{padding-inline:0}
-html:lang(en) #odds .odPlo .odName{font-size:clamp(10px,3cqw,13px)}
+html:is(:lang(en),:lang(vi)) #odds .odPlo .odName{font-size:clamp(10px,3cqw,13px)}
 .odStatus{padding:0 4px}
 .odStatus button{color:var(--accent)}
 #odds .odUse button{min-height:39px}
@@ -699,32 +699,37 @@ details[open]>.fold::after{transform:rotate(225deg);margin-top:3px}
 
 /* Language picker and narrow English labels */
 .languagePicker h3{margin:0 0 8px}
+html:lang(vi) nav button{padding-inline:0;font-size:clamp(10px,3vw,12px);white-space:nowrap}
+html:lang(vi) .entryTime,html:lang(vi) .odName{line-height:1.25}
+html:lang(vi) .metrics .stat small{overflow-wrap:anywhere}
 .languagePicker .seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.languagePicker .seg:has([data-do="language:vi"]){grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:370px){.languagePicker .seg:has([data-do="language:vi"]){grid-template-columns:repeat(2,minmax(0,1fr))}}
 .languagePicker button{padding:7px 2px;min-height:39px;font-size:14px}
-html:lang(en) .table .seatModes button{font-size:12px}
-html:lang(en) .headline .metrics small,html:lang(en) .summaryTabs button{font-size:12px}
-html:lang(en) .seat span{font-size:11.5px}
-html:lang(en) .plotSettings{flex-wrap:wrap;gap:6px}
-html:lang(en) .analytics{gap:3px}
-html:lang(en) .shell>header{gap:3px;container-type:inline-size}
-html:lang(en) .actions{gap:0}
-html:lang(en) .actions:has(.pill) .analytics svg{display:none}
-html:lang(en) .brand h1{letter-spacing:0}
+html:is(:lang(en),:lang(vi)) .table .seatModes button{font-size:12px}
+html:is(:lang(en),:lang(vi)) .headline .metrics small,html:is(:lang(en),:lang(vi)) .summaryTabs button{font-size:12px}
+html:is(:lang(en),:lang(vi)) .seat span{font-size:11.5px}
+html:is(:lang(en),:lang(vi)) .plotSettings{flex-wrap:wrap;gap:6px}
+html:is(:lang(en),:lang(vi)) .analytics{gap:3px}
+html:is(:lang(en),:lang(vi)) .shell>header{gap:3px;container-type:inline-size}
+html:is(:lang(en),:lang(vi)) .actions{gap:0}
+html:is(:lang(en),:lang(vi)) .actions:has(.pill) .analytics svg{display:none}
+html:is(:lang(en),:lang(vi)) .brand h1{letter-spacing:0}
 @container (max-width:350px){
- html:lang(en) .brand h1{font-size:16px}
- html:lang(en) .actions button{padding-inline:4px}
- html:lang(en) .actions .analytics svg{display:none}
+ html:is(:lang(en),:lang(vi)) .brand h1{font-size:16px}
+ html:is(:lang(en),:lang(vi)) .actions button{padding-inline:4px}
+ html:is(:lang(en),:lang(vi)) .actions .analytics svg{display:none}
 }
-html:lang(en) .seatEditor button{font-size:12px}
-html:lang(en) .cardField>span{font-size:12px}
-html:lang(en) .ddrow>div{flex-wrap:wrap}
-html:lang(en) .stakeOptions span{font-size:12px}
-html:lang(en) .metrics .stat small,html:lang(en) .entryTime{white-space:normal}
+html:is(:lang(en),:lang(vi)) .seatEditor button{font-size:12px}
+html:is(:lang(en),:lang(vi)) .cardField>span{font-size:12px}
+html:is(:lang(en),:lang(vi)) .ddrow>div{flex-wrap:wrap}
+html:is(:lang(en),:lang(vi)) .stakeOptions span{font-size:12px}
+html:is(:lang(en),:lang(vi)) .metrics .stat small,html:is(:lang(en),:lang(vi)) .entryTime{white-space:normal}
 @media(max-width:370px){
- html:lang(en) .brand h1{font-size:15px}
- html:lang(en) .actions .analytics svg{display:none}
- html:lang(en) .summaryTabs button{padding-inline:4px}
- html:lang(en) .seatModes button,html:lang(en) .tableCounts{font-size:11px}
+ html:is(:lang(en),:lang(vi)) .brand h1{font-size:15px}
+ html:is(:lang(en),:lang(vi)) .actions .analytics svg{display:none}
+ html:is(:lang(en),:lang(vi)) .summaryTabs button{padding-inline:4px}
+ html:is(:lang(en),:lang(vi)) .seatModes button,html:is(:lang(en),:lang(vi)) .tableCounts{font-size:11px}
 }
 
 /* Session reconciliation and result hierarchy */
@@ -1131,7 +1136,7 @@ html:lang(en) .metrics .stat small,html:lang(en) .entryTime{white-space:normal}
 .hbTable .seat.selected{z-index:2}
 .hbTable .seat.selected:after{pointer-events:none}
 .hbBottom{background:var(--light-surface,#101922)}
-html[lang=en] .hbCount{font-size:11px;padding-inline:2px}
+html:is(:lang(en),:lang(vi)) .hbCount{font-size:11px;padding-inline:2px}
 /* Hold a seat to pick a profile. Keep vertical dragging available. */
 .felt button.seat{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .poolSearch input{flex:1;padding:9px;min-width:0;font-size:14px}
@@ -1505,7 +1510,7 @@ button.durationKey{display:inline-flex;gap:7px;align-items:center;min-height:34p
 .analysisFlow{grid-template-columns:repeat(2,minmax(0,1fr));border-bottom:1px solid var(--line);margin-bottom:9px}
 .analysisFlow button.stat{padding:3px 8px;background:var(--light-control,#1c2a37);justify-content:center;text-align:left}
 @media(max-width:355px){.analysisMatrix{padding-inline:10px}.analysisRow{gap:4px}}
-:lang(en) .analysisMatrix .stat small{overflow-wrap:anywhere}
+:is(:lang(en),:lang(vi)) .analysisMatrix .stat small{overflow-wrap:anywhere}
 .tagPicker .tagManage{border:1px dashed var(--line);background:transparent;color:var(--accent)}
 .roleChoices{flex-wrap:wrap;gap:6px}
 .roleChoices label{flex:1 1 auto;min-width:74px}
@@ -1540,9 +1545,9 @@ button.durationKey{display:inline-flex;gap:7px;align-items:center;min-height:34p
  .headerTools .minor{padding:3px 6px;font-size:12px}
  .headerTools .minor svg{display:none}
 }
-html:lang(en) .shell>header.hasMid .brand h1{display:none}
-html:lang(en) .shell>header.hasMid .actions .analytics svg{display:none}
-html:lang(en) .headerSeg button{padding:3px 7px;font-size:12px}
+html:is(:lang(en),:lang(vi)) .shell>header.hasMid .brand h1{display:none}
+html:is(:lang(en),:lang(vi)) .shell>header.hasMid .actions .analytics svg{display:none}
+html:is(:lang(en),:lang(vi)) .headerSeg button{padding:3px 7px;font-size:12px}
 .hbTopRow{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 6px}
 .hbStakeTag{display:inline-flex;align-items:center;font-size:11.5px;font-weight:700;padding:1.5px 6px;border-radius:6px;line-height:1.25;white-space:nowrap;font-variant-numeric:tabular-nums;color:#93c0ff;background:#1a2944;border:1px solid #2c4670}
 .hbStakeTag.isEmpty{color:var(--dim);background:var(--light-control,#15202a);border-color:var(--line);font-weight:500}
@@ -1861,10 +1866,17 @@ html:lang(en) .headerSeg button{padding:3px 7px;font-size:12px}
  .shell>header.hasMid .venueBrand{font-size:14px;gap:4px}
  .shell>header.hasMid .venueBrand b{width:24px;height:24px;font-size:16px}
 }
-@media(max-width:355px){
- .shell>header.hasMid .venueBrand b,.shell.form>header .venueBrand b{display:none}
+/* Keep the spade and venue switch visible. The calculator also has an accessible name. */
+@media(max-width:379px){
+ html:is(:lang(en),:lang(vi)) .shell>header.hasMid .actions .analytics{font-size:0;gap:0;min-width:32px;justify-content:center}
+ html:is(:lang(en),:lang(vi)) .shell>header.hasMid .actions .analytics svg{display:block}
 }
-html:lang(en) .shell>header.hasMid .venueBrand b{display:none}
+@media(max-width:355px){
+ .shell>header.hasMid{gap:3px}
+ .shell>header.hasMid .venueBrand,.shell.form>header .venueBrand{gap:3px;font-size:12px}
+ .shell.form>header .venueBrand b{width:24px;height:24px;font-size:16px}
+ html:is(:lang(en),:lang(vi)) .shell>header.hasMid .headerSeg button{padding-inline:5px;font-size:11.5px}
+}
 .vBody,.vBody>*{min-width:0}.sheetHead h2,.vBody .vCopies button,.hbLevels button.hbStakeKey{overflow-wrap:anywhere;white-space:normal}
 .vBody .vCopies{grid-template-columns:repeat(auto-fit,minmax(68px,1fr))}
 .vBody .vCopies:has(:nth-child(5)){grid-template-columns:repeat(2,minmax(0,1fr))}

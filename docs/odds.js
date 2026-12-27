@@ -274,7 +274,7 @@ const Odds=typeof document==='undefined'?null:(()=>{
  function slots(a,i){
    return a.map((c,k)=>button(c==null?'＋':face(c),'slot:'+i+':'+k,
      'odCard '+(c==null?'vacant':suitClass(c))+(i===player&&slot===k?' current':''),
-     `aria-label="${title(i)} ${I18n.en?'#'+(k+1):T('第')+(k+1)+T('张')} ${c==null?T('空'):H.notation(c)}"`)).join('')
+     `aria-label="${title(i)} ${I18n.latin?'#'+(k+1):T('第')+(k+1)+T('张')} ${c==null?T('空'):H.notation(c)}"`)).join('')
  }
  function rangeSummary(range,i){
    const n=H.size(range),pct=(n/13.26).toFixed(1)+'%',parts=H.rangeParts(range);

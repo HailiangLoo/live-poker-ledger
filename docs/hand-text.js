@@ -2,7 +2,7 @@
 // Text describes a hand, never a ledger patch. Interpret positions and amounts
 // locally and pass a single checked draft to the regular graphical editor.
 const HandText=(()=>{
- const L=(cn,tw,en)=>I18n.en?en:I18n.current==='zh-Hant'?tw:cn;
+ const L=I18n.word;
  // The optional parser receives one hand only. No provider-specific data enters the app.
  const endpoint=()=>ctx?.seed?.venueId?null:document.querySelector('meta[name="hand-endpoint"]')?.content;
  const modelName=()=>endpoint()&&document.querySelector('meta[name="hand-model"]')?.content;
@@ -13,19 +13,20 @@ const HandText=(()=>{
  function dictationTip(){
    return L('想省事，建议用手机键盘的语音输入，也可以直接打字。说个大概就好，我来整理行动线，缺的再问你。',
      '想省事，建議用手機鍵盤的語音輸入，也可以直接打字。說個大概就好，我來整理行動線，缺的再問你。',
-     'For a quick start, try dictation on your phone’s keyboard or type directly. Tell me what you remember. I’ll put the actions in order and ask about missing details.')
+     'For a quick start, try dictation on your phone’s keyboard or type directly. Tell me what you remember. I’ll put the actions in order and ask about missing details.','Dùng nhập giọng nói trên bàn phím điện thoại cho nhanh hoặc gõ trực tiếp. Cứ kể những gì bạn nhớ, tôi sẽ sắp xếp và hỏi thêm nếu cần.')
  }
  function retentionNote(){
-   const model=esc(modelName()||L('模型','模型','the model'));
+   const model=esc(modelName()||L('模型','模型','the model','Mô hình'));
    return L(`测试期间，服务器会保留已发送的手牌对话、桌况和模型回复，用于调整 ${model} 的系统提示词，改善手牌转写与追问。请用代称。`,
      `測試期間，伺服器會保留已傳送的手牌對話、桌況與模型回覆，用來調整 ${model} 的系統提示詞，改善手牌轉寫與追問。請用代稱。`,
-     `During testing, the server keeps submitted messages, table context and model replies to refine the system prompt for ${model} and improve hand transcription and follow-ups. Use aliases.`)
+     `During testing, the server keeps submitted messages, table context and model replies to refine the system prompt for ${model} and improve hand transcription and follow-ups. Use aliases.`,
+     `Trong giai đoạn thử nghiệm, máy chủ lưu nội dung bạn gửi, thông tin bàn và phản hồi của mô hình để điều chỉnh hướng dẫn cho ${model}, cải thiện việc ghi ván bài và hỏi thêm. Hãy dùng biệt danh.`)
  }
  let seq=0,job,ctx,watcher;
- const bad=()=>L('请补充位置和行动，例如 LJ open 2.5BB，HJ call。','請補充位置和行動，例如 LJ open 2.5BB，HJ call。','Add positions and actions, e.g. LJ open 2.5BB, HJ call.');
- const unavailable=code=>code===429?L('本小时解析已满，原文已保留。','本小時解析已滿，原文已保留。','Hourly limit reached. Text retained.'):
-   code===422?L('这次没整理成功，原文还在，可以重试。','這次沒整理成功，原文還在，可以重試。','Could not parse. Text retained for retry.'):
-   L('在线解析暂时不可用，原文已保留。','線上解析暫時無法使用，原文已保留。','Online parsing unavailable. Text retained.');
+ const bad=()=>L('请补充位置和行动，例如 LJ open 2.5BB，HJ call。','請補充位置和行動，例如 LJ open 2.5BB，HJ call。','Add positions and actions, e.g. LJ open 2.5BB, HJ call.','Thêm vị trí và hành động, ví dụ LJ open 2.5BB, HJ call.');
+ const unavailable=code=>code===429?L('本小时解析已满，原文已保留。','本小時解析已滿，原文已保留。','Hourly limit reached. Text retained.','Đã đạt giới hạn giờ này. Vẫn giữ nội dung.'):
+   code===422?L('这次没整理成功，原文还在，可以重试。','這次沒整理成功，原文還在，可以重試。','Could not parse. Text retained for retry.','Chưa xử lý được. Nội dung vẫn còn, bạn có thể thử lại.'):
+   L('在线解析暂时不可用，原文已保留。','線上解析暫時無法使用，原文已保留。','Online parsing unavailable. Text retained.','Tạm ngưng xử lý trực tuyến. Vẫn giữ nội dung.');
  // Send only nicknames already present in this hand. No ids or profiles.
  function mentions(messages){
    const text=messages.filter(m=>typeof m==='string').join('\n').trim(),result=[],folded=nicknameKey(text);
@@ -108,8 +109,8 @@ const HandText=(()=>{
  window.addEventListener('pageshow',window.resumeHand);
  window.addEventListener('online',window.resumeHand);
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)window.resumeHand()});
- const failedLabel=()=>L('转写未完成，点此取回原文','轉寫未完成，點此取回原文','Transcription failed · Retrieve text');
- const readyLabel=()=>L('手牌已整理好，点此核对','手牌已整理好，點此核對','Hand ready · Review');
+ const failedLabel=()=>L('转写未完成，点此取回原文','轉寫未完成，點此取回原文','Transcription failed · Retrieve text','Chưa xong. Chạm để lấy lại nội dung');
+ const readyLabel=()=>L('手牌已整理好，点此核对','手牌已整理好，點此核對','Hand ready · Review','Đã xong. Chạm để kiểm tra');
  function stopWatching(){
    if(!watcher)return;
    watcher.wake?.();watcher.abort?.();watcher=null;
@@ -136,7 +137,7 @@ const HandText=(()=>{
        if(!storeRequest({...r,ready:data}))return;
        if($('htResume'))$('htResume').textContent=readyLabel();
        if(!document.hidden&&!document.querySelector('dialog[open]'))
-         toast(L('手牌已整理好，请到「手牌」核对','手牌已整理好，請到「手牌」核對','Ready to review in Hands'));
+         toast(L('手牌已整理好，请到「手牌」核对','手牌已整理好，請到「手牌」核對','Ready to review in Hands','Đã xong. Kiểm tra ở «Ván bài»'));
        return
      }
    }finally{if(watcher===state)watcher=null}
@@ -148,29 +149,29 @@ const HandText=(()=>{
    const submit=JSON.stringify({...payload(r.seed,messages),task:r.task,previousTask:r.previousTask});
    const poll=JSON.stringify({task:r.task});
    let failures=0,query=recover||r.accepted;
-   let processing=L('已接收，正在整理行动线','已接收，正在整理行動線','Received · Parsing actions');
+   let processing=L('已接收，正在整理行动线','已接收，正在整理行動線','Received · Parsing actions','Đã nhận, đang sắp xếp hành động');
    const keep=()=>{state.savedId=r.task;state.stored=storeRequest(r)};
    keep();
    for(;;){
      if(ctx!==state)return;
      if(document.hidden){await delay(state,30000);continue}
-     state.stage=failures?L('连接中断，正在重连','連線中斷，正在重連','Reconnecting'):
+     state.stage=failures?L('连接中断，正在重连','連線中斷，正在重連','Reconnecting','Mất kết nối, đang nối lại'):
        r.accepted?processing:
-       query?L('正在找回上次结果','正在找回上次結果','Retrieving result'):L('正在发送','正在傳送','Sending');
+       query?L('正在找回上次结果','正在找回上次結果','Retrieving result','Đang lấy kết quả trước'):L('正在发送','正在傳送','Sending','Đang gửi');
      state.progress();
      const {code,data}=await exchange(query?poll:submit,state);
      if(ctx!==state)return;
      if(code===200){
        while(ctx===state&&document.hidden)await delay(state,30000);
        if(ctx!==state)return;
-       state.stage=L('正在核对牌面和行动','正在核對牌面和行動','Checking cards and actions');
+       state.stage=L('正在核对牌面和行动','正在核對牌面和行動','Checking cards and actions','Đang kiểm tra bài và hành động');
        state.progress();return data
      }
      if(code===202){
        if(!r.accepted){r.accepted=true;keep()}
        failures=0;query=true;
-       processing=data?.state==='retrying'?L('笔电正在重试','筆電正在重試','Server retrying')+' · '+data.attempt+'/2':
-         L('已接收，正在整理行动线','已接收，正在整理行動線','Received · Parsing actions');
+       processing=data?.state==='retrying'?L('笔电正在重试','筆電正在重試','Server retrying','Máy chủ đang thử lại')+' · '+data.attempt+'/2':
+         L('已接收，正在整理行动线','已接收，正在整理行動線','Received · Parsing actions','Đã nhận, đang sắp xếp hành động');
        state.stage=processing;
        state.progress();
        await delay(state,2500);continue
@@ -179,15 +180,15 @@ const HandText=(()=>{
      if(code===404&&query){
        if(!recover&&!r.accepted&&failures<3){query=false;continue}
        state.request=null;
-       throw Error(L('未找到上次结果，原文已保留，请重新发送。','未找到上次結果，原文已保留，請重新傳送。','Result unavailable. Text retained. Send again.'))
+       throw Error(L('未找到上次结果，原文已保留，请重新发送。','未找到上次結果，原文已保留，請重新傳送。','Result unavailable. Text retained. Send again.','Không tìm thấy kết quả trước. Vẫn giữ nội dung, vui lòng gửi lại.'))
      }
      if([0,408,502,503,504].includes(code)&&data?.state!=='failed'){
        query=true;
        if(++failures<=4||r.accepted&&Date.now()-r.started<900000){
-         state.stage=L('连接中断，正在重连','連線中斷，正在重連','Reconnecting');
+         state.stage=L('连接中断，正在重连','連線中斷，正在重連','Reconnecting','Mất kết nối, đang nối lại');
          state.progress();await delay(state,Math.min(15000,failures*1500));continue
        }
-       throw Error(L('连接中断，恢复网络后点发送再试。','連線中斷，恢復網路後點傳送再試。','Connection interrupted. Reconnect and tap Send.'))
+       throw Error(L('连接中断，恢复网络后点发送再试。','連線中斷，恢復網路後點傳送再試。','Connection interrupted. Reconnect and tap Send.','Mất kết nối. Có mạng thì nhấn Gửi để thử lại.'))
      }
      state.request=null;
      throw Error(unavailable(code))
@@ -203,15 +204,16 @@ const HandText=(()=>{
  const noAnte=/(?:沒有?|没有?|無|无|取消|\bno)\s*(?:前注|ante|anti|BBA)/i;
  const moves={open:'Raise',raise:'Raise',r:'Raise',squeeze:'Raise',sqz:'Raise',加注:'Raise',開到:'Raise',开到:'Raise',
   check:'Check',x:'Check',过牌:'Check',過牌:'Check',call:'Call',cc:'Call',flat:'Call',core:'Call',c:'Call',跟注:'Call',跟:'Call',
-  fold:'Fold',fo:'Fold',f:'Fold',弃牌:'Fold',棄牌:'Fold',bet:'Bet',b:'Bet',下注:'Bet',allin:'All-in',jam:'All-in',shove:'All-in',全下:'All-in',limp:'Limp'};
+  theo:'Call',bỏ:'Fold',cược:'Bet',tố:'Raise',fold:'Fold',fo:'Fold',f:'Fold',弃牌:'Fold',棄牌:'Fold',bet:'Bet',b:'Bet',下注:'Bet',allin:'All-in',jam:'All-in',shove:'All-in',全下:'All-in',limp:'Limp'};
  const priorRaises=a=>a.facing?a.facing-1:a.raiseNo?a.raiseNo-2:0;
  // Only the selected tier can disambiguate e.g. 100/200 with or without BBA.
  function presetFor(stake,sb,bb){
    return ctx.presets[stake]?.find(([a,b])=>a===sb&&b===bb)
  }
  function local(input){
-   const [body,...notes]=input.normalize('NFKC').split(/(?:备注|備註|笔记|筆記|note)\s*[:：]?/i);
+   const [body,...notes]=input.normalize('NFKC').split(/(?:备注|備註|笔记|筆記|note|ghi chú)\s*[:：]?/i);
    const src=spokenPositions(body).split(/(\([^)]*\))/).map((part,i)=>i%2?part:part
+     .replace(/(^|[\s,，;])(?:tôi|mình)(?:\s+ở)?(?=\s+(?:UTG|LJ|HJ|CO|BTN|SB|BB)\b)/ig,'$1Hero')
      .replace(/(?:cold[\s-]*call|cc|冷跟(?:注)?)\s*([3-9])\s*[- ]?b(?:et)?(?![a-z])/gi,'cc$1b')
      .replace(/cold[\s-]*call|冷跟(?:注)?/gi,'cc').replace(/([3-9])[- ]bet\b/gi,'$1b')
      .replace(/(^|[\s,，。:;、])C(?=\s+(?:open|r(?:aise)?|[3-9]b|cc|call|flat|x|f(?:o|old)?|bet|b|jam|limp|c)(?![a-z]))/gi,'$1CO')
@@ -412,14 +414,14 @@ const HandText=(()=>{
        .replace(/([♠♥♦♣])\s*(10|[2-9TJQKA])/ig,'$2$1').replace(/10/g,'T').replace(/\s/g,'').toLowerCase();
      const supplied=c=>{const tag=H.notation(c).toLowerCase().replace('10','t');return source.includes(tag)||source.includes(tag[0]+'♠♥♦♣'['shdc'.indexOf(tag[1])])};
      const uncertain=d.suitCheck.some(c=>!supplied(c)||d.guessedCards?.includes(c));
-     if(uncertain&&!assumptions.some(t=>/花色|suit/i.test(t)))assumptions.push(L('花色未确认，按示意牌回放','花色未確認，按示意牌回放','Unconfirmed suits shown for replay'))
+     if(uncertain&&!assumptions.some(t=>/花色|suit|chất/i.test(t)))assumptions.push(L('花色未确认，按示意牌回放','花色未確認，按示意牌回放','Unconfirmed suits shown for replay','Chất chưa rõ, dùng chất minh họa'))
    }
    if(d.stake&&ctx.seed.stake&&d.stake!==ctx.seed.stake)assumptions.push(T('级别')+' '+ctx.seed.stake);
    if(ctx.messages.some(x=>/\bstraddle\b|抓盲|抓[头頭]/i.test(x)&&!/(?:no |沒有|没有|不打|無|无)\s*(?:straddle|抓盲|抓[头頭])/i.test(x)))
-     assumptions.push(L('暂不支持 Straddle，请核对底池','暫不支援 Straddle，請核對底池','Straddle unsupported. Check pot.'));
+     assumptions.push(L('暂不支持 Straddle，请核对底池','暫不支援 Straddle，請核對底池','Straddle unsupported. Check pot.','Chưa hỗ trợ straddle. Kiểm tra pot'));
    if(!d.count)assumptions.push(T('在桌人数')+' 8');
    if(d.ante<0&&h.level==null)assumptions.push('BBA = '+h.bb);
-   if(activeCount(seats)>1&&activeCount(seats)!==count)assumptions.push(L('人数不同，未套用原座位','人數不同，未套用原座位','Different player count, lineup omitted'));
+   if(activeCount(seats)>1&&activeCount(seats)!==count)assumptions.push(L('人数不同，未套用原座位','人數不同，未套用原座位','Different player count, lineup omitted','Số người khác, không dùng lại ghế cũ'));
    const index=p=>{
      const x=cleanPos(p),i=['HERO','我'].includes(x)?me:labels.indexOf(x);
      if(i<0)throw Error(T('请核对位置')+' · '+x);
@@ -452,7 +454,7 @@ const HandText=(()=>{
    }
    if(pending.length){
      assignExampleSuits(h,pending);
-     assumptions.push(L('底牌花色为示意','底牌花色為示意','Estimated hole card suits'))
+     assumptions.push(L('底牌花色为示意','底牌花色為示意','Estimated hole card suits','Chất bài tẩy chỉ để minh họa'))
    }
    const all=h.board.concat(h.seats.flatMap(s=>s.cards));
    if(new Set(all).size!==all.length)throw Error(T('有重复的牌'));
@@ -471,14 +473,14 @@ const HandText=(()=>{
      if(['Bet','Raise','All-in'].includes(move)&&amount==null)throw Error(labels[i]+' '+move+' · '+T('请核对码量'));
      if(move==='Check'||move==='Fold')amount=null;
      if(!['Fold','Check','Call','Bet','Raise','All-in','Limp'].includes(move))throw Error(bad());
-     if(cap!=null&&amount!=null&&['All-in','Bet','Raise'].includes(move)&&amount>cap)throw Error(labels[i]+' · '+L('本街上限','本街上限','Street maximum')+' '+fmt(cap)+(st===0&&h.ante?' · '+(d.each?'Ante ':'BBA ')+fmt(d.each?d.ante:h.ante):''));
+     if(cap!=null&&amount!=null&&['All-in','Bet','Raise'].includes(move)&&amount>cap)throw Error(labels[i]+' · '+L('本街上限','本街上限','Street maximum','Tối đa vòng này')+' '+fmt(cap)+(st===0&&h.ante?' · '+(d.each?'Ante ':'BBA ')+fmt(d.each?d.ante:h.ante):''));
      const a={seat:i,move,amount,...(auto?{auto:true}:{})};
      const err=ctx.legalMoveError(h,st,h.lines[st],a);
      if(err)throw Error(labels[i]+' · '+err);
      if(['Bet','Raise','All-in'].includes(move)&&rs.high!=null&&amount>rs.high){
        const increment=amount-rs.high;
        if(increment>=fullRaise)fullRaise=increment;
-       else if(move!=='All-in'&&amount!==cap)assumptions.push(['PF','Flop','Turn','River'][st]+' '+labels[i]+' '+move+' '+fmt(amount)+' · '+L('低于常规最小值，请核对','低於一般最小值，請核對','Below normal minimum, check size')+' '+fmt(rs.high+fullRaise))
+       else if(move!=='All-in'&&amount!==cap)assumptions.push(['PF','Flop','Turn','River'][st]+' '+labels[i]+' '+move+' '+fmt(amount)+' · '+L('低于常规最小值，请核对','低於一般最小值，請核對','Below normal minimum, check size','Dưới mức tối thiểu, vui lòng kiểm tra')+' '+fmt(rs.high+fullRaise))
      }
      h.lines[st].push(a)
    };
@@ -501,13 +503,13 @@ const HandText=(()=>{
            append(i,act,null,act==='Fold')
          }
        }
-       if(ctx.roundState(h,st).live.size<2)throw Error(['PF','Flop','Turn'][st]+' · '+L('谁跟到了下一街？','誰跟到了下一街？','Who continued?'));
+       if(ctx.roundState(h,st).live.size<2)throw Error(['PF','Flop','Turn'][st]+' · '+L('谁跟到了下一街？','誰跟到了下一街？','Who continued?','Ai theo đến vòng sau?'));
        st++;fullRaise=h.bb
      }
      if(j===d.actions.length)break;
      const target=index(a.position);
      if(priorRaises(a)&&h.lines[st].filter(x=>['Raise','All-in'].includes(x.move)).length<priorRaises(a))
-       throw Error((a.raiseNo||a.facing)+'B · '+L('请补前面的加注','請補前面的加注','Add the earlier raise'));
+       throw Error((a.raiseNo||a.facing)+'B · '+L('请补前面的加注','請補前面的加注','Add the earlier raise','Bổ sung lần tố trước'));
      for(const {seat:i,move:inferred} of ctx.skipped(h,st,target)){
        const actsAgain=d.actions.slice(j+1).some(x=>index(x.position)===i);
        const move=inferred==='Fold'&&actsAgain?'Call':inferred;
@@ -527,18 +529,18 @@ const HandText=(()=>{
    if(!ctx.validRecord(h))throw Error(T('请核对独立手牌记录'));
    return {h,assumptions:[...new Set(assumptions)]}
  }
- const estimate=()=>L('推算','推算','Estimated');
+ const estimate=()=>L('推算','推算','Estimated','Ước tính');
  const example=()=>L('8人 200/400 我 LJ AsKh open 2.5BB，HJ 3B 9BB，LJ C。Flop Qh7s2c，LJ X，HJ B 6BB，LJ F。备注：翻牌下注偏大。',
    '8人 200/400 我 LJ AsKh open 2.5BB，HJ 3B 9BB，LJ C。Flop Qh7s2c，LJ X，HJ B 6BB，LJ F。備註：翻牌下注偏大。',
-   '8 handed 200/400 Hero LJ AsKh open 2.5BB, HJ 3B 9BB, LJ C. Flop Qh7s2c LJ X HJ B 6BB LJ F. Note: Large flop bet.');
+   '8 handed 200/400 Hero LJ AsKh open 2.5BB, HJ 3B 9BB, LJ C. Flop Qh7s2c LJ X HJ B 6BB LJ F. Note: Large flop bet.','8 người 200/400 tôi LJ AsKh open 2.5BB, HJ 3B 9BB, LJ C. Flop Qh7s2c, LJ X, HJ B 6BB, LJ F. Ghi chú: Cược flop hơi lớn.');
  const field=(label,id,value,ph='',mode='text')=>`<label>${label}<input id="${id}" inputmode="${mode}" autocomplete="off" placeholder="${esc(ph)}" value="${esc(value)}"></label>`;
  const options=(list,value)=>list.map(x=>`<option value="${x}" ${x===value?'selected':''}>${x||'—'}</option>`).join('');
  function hints(){
    const rows=[
-     [L('桌况','桌況','Table'),L('几人桌、买入级别、第几级或盲注','幾人桌、買入級別、第幾級或盲注','Players, buy-in, level or blinds')],
-     [L('玩家','玩家','Players'),L('我和对手的位置、昵称、总码量','我和對手的位置、暱稱、總碼量','Positions, nicknames and starting stacks')],
-     [L('牌面','牌面','Cards'),L('底牌、公共牌，花色记不清也可以','底牌、公共牌，花色記不清也可以','Hole cards, board, suits if known')],
-     [L('行动','行動','Action'),L('每街谁做了什么，大小可用码、BB 或几成池','每街誰做了什麼，大小可用碼、BB 或幾成池','Who did what on each street, in chips, BB or pot fractions')]
+     [L('桌况','桌況','Table','Bàn'),L('几人桌、买入级别、第几级或盲注','幾人桌、買入級別、第幾級或盲注','Players, buy-in, level or blinds','Số người, mức mua, cấp hoặc blind')],
+     [L('玩家','玩家','Players','Người'),L('我和对手的位置、昵称、总码量','我和對手的位置、暱稱、總碼量','Positions, nicknames and starting stacks','Vị trí, tên và stack của từng người')],
+     [L('牌面','牌面','Cards','Bài'),L('底牌、公共牌，花色记不清也可以','底牌、公共牌，花色記不清也可以','Hole cards, board, suits if known','Bài tẩy, bài chung, không cần nhớ rõ chất')],
+     [L('行动','行動','Action','Cược'),L('每街谁做了什么，大小可用码、BB 或几成池','每街誰做了什麼，大小可用碼、BB 或幾成池','Who did what on each street, in chips, BB or pot fractions','Ai làm gì ở mỗi vòng, cỡ cược tính bằng chip, BB hoặc phần pot')]
    ];
    return `<strong>${dictationTip()}</strong>
      <ul class="htHints">${rows.map(([title,tip])=>`<li><b>${title}</b><span>${tip}</span></li>`).join('')}</ul>`
@@ -547,10 +549,10 @@ const HandText=(()=>{
    const choices=[];
    if(/(?:起手|翻前|初始|開局|开局|starting|preflop)/i.test(q)&&/(?:河牌|river)/i.test(q)&&
       /[碼码組组剩]|後手|后手|stack|behind/i.test(q)){
-     choices.push(L('起手总码量','起手總碼量','Starting stack'),L('河牌剩余','河牌剩餘','Left on river'))
+     choices.push(L('起手总码量','起手總碼量','Starting stack','Stack đầu'),L('河牌剩余','河牌剩餘','Left on river','Còn ở river'))
    }
    if(/花色|暫用|暂用|牌面|suit|board/i.test(q)&&/(?:[2-9TJQKA][shdc♠♥♦♣][ ,、，]*){3}/i.test(q))
-     choices.push(L('用建议花色，标为估算','用建議花色，標為估算','Use suggested suits as estimates'));
+     choices.push(L('用建议花色，标为估算','用建議花色，標為估算','Use suggested suits as estimates','Dùng chất gợi ý và đánh dấu ước tính'));
    return choices.length?`<div class="htChoices">${choices.map((label,j)=>btn(label,'ht:answer'+i+'-'+j,'sub smallbtn')).join('')}</div>`:''
  }
  function outline(d){
@@ -563,7 +565,7 @@ const HandText=(()=>{
      });
      return line.length?`<div><b>${street}</b><span>${line.join(' · ')}</span></div>`:''
    }).join('');
-   return rows?`<div class="htOutline"><strong>${L('已整理 · 待核对','已整理 · 待核對','Draft · Check details')}</strong>${rows}</div>`:''
+   return rows?`<div class="htOutline"><strong>${L('已整理 · 待核对','已整理 · 待核對','Draft · Check details','Đã sắp xếp · Chờ kiểm tra')}</strong>${rows}</div>`:''
  }
  function resumeButton(){
    const r=endpoint()&&pending();
@@ -573,16 +575,16 @@ const HandText=(()=>{
  function open(config,recovery){
    stopWatching();
    ctx={...config,messages:[],busy:false};
-   sheet(endpoint()?chatTitle():L('文字记录 · 本机简写','文字記錄 · 本機簡寫','Text · Offline shorthand'),`<div id="handChat">
+   sheet(endpoint()?chatTitle():L('文字记录 · 本机简写','文字記錄 · 本機簡寫','Text · Offline shorthand','Ghi tắt trên máy'),`<div id="handChat">
     <div id="htHistory"></div><div id="htResult"></div>
-    <div id="htIntro">${endpoint()?hints():`<small>${L('用位置和行动简写就能记。没参与的座位可以跳过。','用位置和行動簡寫就能記。沒參與的座位可以跳過。','Use positions and actions. Skip uninvolved seats.')}</small>
+    <div id="htIntro">${endpoint()?hints():`<small>${L('用位置和行动简写就能记。没参与的座位可以跳过。','用位置和行動簡寫就能記。沒參與的座位可以跳過。','Use positions and actions. Skip uninvolved seats.','Ghi tắt vị trí và hành động. Bỏ qua người không tham gia.')}</small>
     ${btn(esc(example()),'ht:example','htSample')}`}</div>
     ${endpoint()?`<small>${retentionNote()}</small>
-    <small class="accent">${L('整理通常需要几十秒。显示「已接收」后就能切到后台。','整理通常需要幾十秒。顯示「已接收」後就能切到背景。','Usually takes tens of seconds. Switch apps once you see “Received”.')}</small>`:''}
-    <div class="htCompose"><textarea rows="3" id="htInput" maxlength="6000" placeholder="${L('描述这手牌或补充细节…','描述這手牌或補充細節…','Describe a hand or add details…')}"></textarea>
-    ${btn(L('发送','傳送','Send'),'ht:send','primary','id="htSend"')}</div>
+    <small class="accent">${L('整理通常需要几十秒。显示「已接收」后就能切到后台。','整理通常需要幾十秒。顯示「已接收」後就能切到背景。','Usually takes tens of seconds. Switch apps once you see “Received”.','Thường mất vài chục giây. Có thể chuyển ứng dụng khi hiện «Đã nhận».')}</small>`:''}
+    <div class="htCompose"><textarea rows="3" id="htInput" maxlength="6000" placeholder="${L('描述这手牌或补充细节…','描述這手牌或補充細節…','Describe a hand or add details…','Kể lại ván bài hoặc bổ sung…')}"></textarea>
+    ${btn(L('发送','傳送','Send','Gửi'),'ht:send','primary','id="htSend"')}</div>
     <div id="htProgress" hidden><div class="spread"><b id="htStage" role="status"></b><small id="htElapsed"></small></div><small id="htHint"></small></div>
-    <small role="status" id="htStatus"></small>${endpoint()?btn(L('改用本机简写','改用本機簡寫','Use offline shorthand'),'ht:offline','sub accent','id="htLocal" hidden'):''}</div>`);
+    <small role="status" id="htStatus"></small>${endpoint()?btn(L('改用本机简写','改用本機簡寫','Use offline shorthand','Ghi tắt trên máy'),'ht:offline','sub accent','id="htLocal" hidden'):''}</div>`);
    $('handChat').addEventListener('input',e=>{
      if(e.target.closest('#htResult')&&ctx?.data){
        if(e.target.id==='htLevel'&&e.target.value){
@@ -695,29 +697,29 @@ const HandText=(()=>{
    $('htIntro').hidden=true;
    $('htHistory').innerHTML=ctx.messages.map(m=>`<div class="htBubble">${esc(m)}</div>`).join('');
    $('htResult').innerHTML=`<div id="htSummary"></div><div id="htLine">${outline(d)}</div>
-   ${ctx.countConflict?`<div class="htQuestions" id="htCountCheck"><strong>${L('请确认在桌人数','請確認在桌人數','Confirm table size')}</strong><div class="two">${[ctx.countConflict,d.count].map(n=>btn(n+' '+T('人'),'ht:count'+n,'outline')).join('')}</div></div>`:''}${ctx.conflict?`<div class="htQuestions">
-    <b class="gold">${L('两条行动线有出入，请核对','兩條行動線有出入，請核對','Check these different lines')}</b>
-    <small>${L('原文简写','原文簡寫','Shorthand')} · ${esc(ctx.conflict.raw)}</small>
-    <small>${L('模型整理','模型整理','Model')} · ${esc(ctx.conflict.model)||'—'}</small>
-    <div class="two">${btn(L('用原文简写','用原文簡寫','Use shorthand'),'ht:raw','outline accent')}${btn(L('用模型结果','用模型結果','Use model'),'ht:model','outline')}</div></div>`:''}${d.questions.length?`<div class="htQuestions">
-   <div class="spread"><b>${L('补充细节','補充細節','Clarify')} · ${d.questions.length}</b><small id="htAnswered"></small></div>
+   ${ctx.countConflict?`<div class="htQuestions" id="htCountCheck"><strong>${L('请确认在桌人数','請確認在桌人數','Confirm table size','Xác nhận số người')}</strong><div class="two">${[ctx.countConflict,d.count].map(n=>btn(n+' '+T('人'),'ht:count'+n,'outline')).join('')}</div></div>`:''}${ctx.conflict?`<div class="htQuestions">
+    <b class="gold">${L('两条行动线有出入，请核对','兩條行動線有出入，請核對','Check these different lines','Hai diễn biến khác nhau. Vui lòng kiểm tra')}</b>
+    <small>${L('原文简写','原文簡寫','Shorthand','Bản ghi tắt')} · ${esc(ctx.conflict.raw)}</small>
+    <small>${L('模型整理','模型整理','Model','Bản đã xử lý')} · ${esc(ctx.conflict.model)||'—'}</small>
+    <div class="two">${btn(L('用原文简写','用原文簡寫','Use shorthand','Dùng ghi tắt'),'ht:raw','outline accent')}${btn(L('用模型结果','用模型結果','Use model','Dùng bản đã xử lý'),'ht:model','outline')}</div></div>`:''}${d.questions.length?`<div class="htQuestions">
+   <div class="spread"><b>${L('补充细节','補充細節','Clarify','Bổ sung')} · ${d.questions.length}</b><small id="htAnswered"></small></div>
    ${d.questions.map((q,i)=>`<div>${field((i+1)+'. '+esc(q),'htQ'+i,'')}
-     ${btn(L('帮我估','幫我估','Estimate'),'ht:guess'+i,'sub accent smallbtn')}${quickAnswers(q,i)}</div>`).join('')}
-   ${btn(L('发送补充','傳送補充','Send answers'),'ht:reply','outline accent full','id="htReply"')}</div>`:''}
+     ${btn(L('帮我估','幫我估','Estimate','Ước giúp tôi'),'ht:guess'+i,'sub accent smallbtn')}${quickAnswers(q,i)}</div>`).join('')}
+   ${btn(L('发送补充','傳送補充','Send answers','Gửi bổ sung'),'ht:reply','outline accent full','id="htReply"')}</div>`:''}
    <div class="two"><label>${T('在桌人数')}<select id="htCount">${options(['',...numbers],d.count||'')}</select></label>
    <label>${T('我坐哪')}<select id="htHero">${options(['',...positions(d.count||8,d.onlyBB)],d.hero)}</select></label></div>
    ${(!d.sb||!d.bb)&&levels.length?`<label>${T('盲注级别')}<select id="htLevel">${options(['',...levels.map(([a,b])=>a+'/'+b)],'')}</select></label>`:''}
    <div class="htBlinds">${field('SB','htSB',d.onlyBB?0:d.sb||'','','numeric')+field('BB','htBB',d.bb||'','','numeric')+field(d.each?T('每人 Ante'):'BBA','htAnte',d.ante<0?'':d.ante,d.each?'':noBBA?'0':'= BB','numeric')}</div>
        <div class="htBoardEdit">${field(T('公共牌'),'htBoard',d.board.trim(),'Qh 7s 2c …')}${btn(T('选牌'),'ht:pickBoard','outline accent')}</div>
-   ${ctx.gaps.map(st=>field(['Preflop','Flop','Turn'][st]+' · '+(st===0&&gap>=0?L('补前面的行动','補前面的行動','Earlier actions'):T('行动简写')),'htGap'+st,'',st?'LJ x HJ x':'LJ open 2.5BB HJ call')).join('')}
+   ${ctx.gaps.map(st=>field(['Preflop','Flop','Turn'][st]+' · '+(st===0&&gap>=0?L('补前面的行动','補前面的行動','Earlier actions','Thêm hành động trước'):T('行动简写')),'htGap'+st,'',st?'LJ x HJ x':'LJ open 2.5BB HJ call')).join('')}
    ${noSize.length?`<details id="htSizes" ${noSize.some(([a])=>!a.amount&&a.move!=='All-in')?'open':''}><summary>${T('下注尺寸')} · ${noSize.length}</summary><div class="two">${noSize.map(([a,i])=>field(['PF','Flop','Turn','River'][a.street]+' · '+esc(a.position)+' '+esc(a.move),'htAmount'+i,a.amount,'2.5BB / 1000')).join('')}</div>
-      <small>${L('估计值前加 ~，如 ~3BB。全下可用总码量推算。','估計值前加 ~，如 ~3BB。全下可用總碼量推算。','Use ~3BB for estimates. All-in can use the known stack.')}</small></details>`:''}
+      <small>${L('估计值前加 ~，如 ~3BB。全下可用总码量推算。','估計值前加 ~，如 ~3BB。全下可用總碼量推算。','Use ~3BB for estimates. All-in can use the known stack.','Thêm ~ trước số ước tính, VD ~3BB. Có thể suy ra all-in từ stack.')}</small></details>`:''}
    ${d.players.length?`<div class="htPlayers"><small>${T('位置')}</small><small>${T('昵称')}</small><small>${T('总码量')}</small><small>${T('底牌')}</small>
          ${d.players.map((p,i)=>`<b id="htPos${i}">${esc(p.position)}</b>${['name','stack','cards'].map((k,j)=>`${k==='cards'?'<div class="htHoles">':''}<input id="ht${k}${i}" aria-label="${esc(p.position)} ${[T('昵称'),T('总码量'),T('底牌')][j]}" placeholder="—" value="${esc(p[k].trim())}">${k==='cards'?btn('♠','ht:pick'+i,'sub accent','aria-label="'+T('选牌')+'"')+'</div>':''}`).join('')}`).join('')}</div>`:''}
    <label>${T('备注')}<textarea id="htNote" rows="2">${esc(d.note)}</textarea></label>
    <div id="htPreview" aria-live="polite"></div>
-   ${btn(L('回放核对','回放核對','Review replay'),'ht:use','primary full','id="htUse"')}
-   ${btn(L('修改原文','修改原文','Revise text'),'ht:revise','sub smallbtn')}`;
+   ${btn(L('回放核对','回放核對','Review replay','Xem lại'),'ht:use','primary full','id="htUse"')}
+   ${btn(L('修改原文','修改原文','Revise text','Sửa mô tả'),'ht:revise','sub smallbtn')}`;
    preview();
    $('htInput').blur();
    $('htResult').scrollIntoView({block:'start'})
@@ -727,7 +729,7 @@ const HandText=(()=>{
    if(!from||!to||from===to){if(to)ctx.heroAnchor=to;return}
    const affected=[...d.actions,...d.players];
    if(affected.some(x=>x.position===to)){
-     el.value=from;toast(L('该位置已有对手，请在原文中更正','該位置已有對手，請在原文中更正','Seat occupied. Correct the position in your description.'));return
+     el.value=from;toast(L('该位置已有对手，请在原文中更正','該位置已有對手，請在原文中更正','Seat occupied. Correct the position in your description.','Vị trí đã có đối thủ. Sửa mô tả ban đầu'));return
    }
    for(const row of affected)if(row.position===from)row.position=to;
    ctx.heroAnchor=to;
@@ -787,9 +789,9 @@ const HandText=(()=>{
      summary(assumptions);
      box.innerHTML=`<div id="htImage"></div>`;
      if(!d.questions.length)$('htLine').innerHTML=`<div class="spread"><b>${T('行动简写')}</b>${btn(T('行动线图'),'ht:diagram','accent sub smallbtn')}</div><div class="hbText">${esc(ctx.shortLines(h))}</div>`;
-     $('htUse').textContent=assumptions.length?L('接受推算并核对牌桌','接受推算並核對牌桌','Accept estimates and review'):L('回放核对','回放核對','Review replay');
+     $('htUse').textContent=assumptions.length?L('接受推算并核对牌桌','接受推算並核對牌桌','Accept estimates and review','Chấp nhận ước tính và xem lại'):L('回放核对','回放核對','Review replay','Xem lại');
      if(d.questions.length){
-       box.innerHTML+=`<small>${L('请先回答上面的问题，记不清的可选「帮我估」。','請先回答上面的問題，記不清的可選「幫我估」。','Send the answers above, or choose Estimate.')}</small>`
+       box.innerHTML+=`<small>${L('请先回答上面的问题，记不清的可选「帮我估」。','請先回答上面的問題，記不清的可選「幫我估」。','Send the answers above, or choose Estimate.','Trả lời câu hỏi trên. Nếu không nhớ, chọn «Ước giúp tôi».')}</small>`
      }
      else $('htUse').disabled=ctx.busy||!!ctx.conflict||!!ctx.countConflict;
      return {h,assumptions}
@@ -838,7 +840,7 @@ const HandText=(()=>{
  function explicitCount(text){
    const t=text.normalize('NFKC');
    const num='(10|[2-9二兩两三四五六七八九十])';
-   const pattern=new RegExp('(?:^|[^0-9])'+num+'\\s*(?:人[桌台臺座]|人滿桌|人满桌|[ -]?(?:handed|max)\\b)|(?:在桌|共坐|滿桌|满桌|桌上|桌型|全桌|人數|人数)\\s*(?:是|有|改成|[:：])?\\s*'+num+'(?![0-9])\\s*人?|(?:其實|其实|更正|改成|改為|改为|原來|原来|不[是對对].{0,9}?[,，])\\s*是?\\s*'+num+'\\s*人(?![跟入看底])','ig');
+   const pattern=new RegExp('(?:^|[^0-9])'+num+'\\s*(?:人[桌台臺座]|人滿桌|人满桌|[ -]?(?:handed|max|người|players)\\b)|(?:在桌|共坐|滿桌|满桌|桌上|桌型|全桌|人數|人数)\\s*(?:是|有|改成|[:：])?\\s*'+num+'(?![0-9])\\s*人?|(?:其實|其实|更正|改成|改為|改为|原來|原来|不[是對对].{0,9}?[,，])\\s*是?\\s*'+num+'\\s*人(?![跟入看底])','ig');
    const m=[...t.matchAll(pattern)].at(-1);
    const v=m?.slice(1).find(Boolean)||t.match(new RegExp('^\\s*(?:(?:1200|2300|6600|11000|L(?:v\\.?|evel)?\\s*[123]|\\d+\\s*\\/\\s*\\d+)[\\s,，]+)*'+num+'\\s*人(?=\\s*[,，。;；、]?\\s*(?:$|\\d+\\s*\\/|1200|2300|6600|11000|我|hero\\b|L\\d|UTG|LJ|HJ|CO|BTN|SB|BB))','i'))?.[1];
    return !v?0:+v||'〇一二三四五六七八九十'.indexOf(v.replace(/[兩两]/,'二'))
@@ -875,7 +877,7 @@ const HandText=(()=>{
    const message=recovery?.messages.at(-1)||[...answers.map(([q,a])=>q+' '+a),text].filter(Boolean).join('\n');
    if(!message){input.focus();return}
    const messages=recovery?.messages||(state.revising?[message]:[...state.messages,message]);
-   if(messages.join('').length>16000)throw Error(L('请缩短描述','請縮短描述','Shorten the description'));
+   if(messages.join('').length>16000)throw Error(L('请缩短描述','請縮短描述','Shorten the description','Rút ngắn mô tả'));
    state.busy=true;$('htSend').disabled=true;$('htResult').inert=true;input.readOnly=true;
    status.textContent='';input.blur();
    const panel=$('htProgress');
@@ -884,9 +886,9 @@ const HandText=(()=>{
      const seconds=Math.max(0,Math.floor((Date.now()-state.request.started)/1000));
      $('htStage').textContent=state.stage;
      $('htElapsed').textContent=seconds+'s';
-     const hint=!state.stored?L('本机无法暂存，请保持窗口打开。','本機無法暫存，請保持視窗開啟。','Local storage unavailable. Keep this window open.'):
-       state.request.accepted?L('可以切到后台，回来会继续取结果。','可以切到背景，回來會繼續取結果。','You can switch apps. Return to retrieve the result.'):
-       L('原文已暂存，正在确认接收。','原文已暫存，正在確認接收。','Text retained. Waiting for confirmation.');
+     const hint=!state.stored?L('本机无法暂存，请保持窗口打开。','本機無法暫存，請保持視窗開啟。','Local storage unavailable. Keep this window open.','Không lưu tạm được. Giữ cửa sổ này mở.'):
+       state.request.accepted?L('可以切到后台，回来会继续取结果。','可以切到背景，回來會繼續取結果。','You can switch apps. Return to retrieve the result.','Có thể chuyển ứng dụng. Sẽ lấy kết quả khi bạn quay lại.'):
+       L('原文已暂存，正在确认接收。','原文已暫存，正在確認接收。','Text retained. Waiting for confirmation.','Đã lưu tạm, chờ xác nhận.');
      $('htHint').textContent=hint;
      if($('htReply'))$('htReply').textContent=state.stage+' · '+seconds+'s'
    };
@@ -923,7 +925,7 @@ const HandText=(()=>{
      display(data);input.value='';
      state.lastTask=state.offline?undefined:state.request?.task;
      if($('htLocal'))$('htLocal').hidden=true;
-     status.textContent=state.offline?L('本机简写','本機簡寫','Offline shorthand'):'';
+     status.textContent=state.offline?L('本机简写','本機簡寫','Offline shorthand','Ghi tắt trên máy'):'';
      if(state.savedId)forget(state.savedId);
      state.request=null
    }catch(err){if(ctx===state){
@@ -937,7 +939,7 @@ const HandText=(()=>{
      if(ctx===state){
        panel.hidden=true;
        state.busy=false;$('htSend').disabled=false;$('htResult').inert=false;input.readOnly=false;
-       if($('htReply'))$('htReply').textContent=L('发送补充','傳送補充','Send answers');
+       if($('htReply'))$('htReply').textContent=L('发送补充','傳送補充','Send answers','Gửi bổ sung');
        if(state.data)preview()
      }
    }
@@ -978,8 +980,8 @@ const HandText=(()=>{
  }
  async function leave(){
    if(ctx?.stored&&ctx?.savedId&&pending()?.task===ctx.savedId){
-     const choice=await askChoice(T('文字对话'),L('可以先离开，之后从「手牌」取回结果。','可以先離開，之後從「手牌」取回結果。','You can retrieve the result later from Hands.'),[
-       {id:'keep',label:L('稍后查看','稍後查看','View later'),cls:'primary full'},
+     const choice=await askChoice(T('文字对话'),L('可以先离开，之后从「手牌」取回结果。','可以先離開，之後從「手牌」取回結果。','You can retrieve the result later from Hands.','Có thể rời và xem kết quả sau ở «Ván bài».'),[
+       {id:'keep',label:L('稍后查看','稍後查看','View later','Xem sau'),cls:'primary full'},
        {id:'discard',label:T('放弃修改'),cls:'outline full neg'},
        {id:'cancel',label:T('取消')}]);
      if(!ctx||!choice||choice==='cancel'||pending()?.task!==ctx.savedId)return false;
@@ -1016,7 +1018,7 @@ const HandText=(()=>{
    }
    if(/^guess\d+$/.test(k)){
      const el=$('htQ'+k.slice(5));
-     if(el){el.value=L('记不清，请估计并标注','記不清，請估計並標註','Estimate and mark as uncertain');preview()}
+     if(el){el.value=L('记不清，请估计并标注','記不清，請估計並標註','Estimate and mark as uncertain','Tôi không nhớ, hãy ước tính và ghi rõ');preview()}
      return
    }
    switch(k){
@@ -1028,7 +1030,7 @@ const HandText=(()=>{
        }
        ctx.conflict=null;display(check(d));break
      }
-     case 'offline':ctx.offline=true;$('htStatus').textContent=L('本机简写','本機簡寫','Offline shorthand');$('htLocal').hidden=true;return send();
+     case 'offline':ctx.offline=true;$('htStatus').textContent=L('本机简写','本機簡寫','Offline shorthand','Ghi tắt trên máy');$('htLocal').hidden=true;return send();
      case 'example':if(!$('htInput').value)$('htInput').value=example();$('htInput').focus();break;
      case 'revise':ctx.revising=true;$('htInput').value=ctx.messages.join('\n');$('htInput').focus();break;
      case 'reply':case 'send':return send();
@@ -1043,7 +1045,7 @@ const HandText=(()=>{
      }
      case 'use':{
        if(ctx.conflict)return;
-       if($('htInput').value.trim())return toast(L('还有未发送的补充，请先发送或清空。','還有未傳送的補充，請先傳送或清空。','Send or clear the remaining text first.'));
+       if($('htInput').value.trim())return toast(L('还有未发送的补充，请先发送或清空。','還有未傳送的補充，請先傳送或清空。','Send or clear the remaining text first.','Còn nội dung chưa gửi. Hãy gửi hoặc xóa trước.'));
        const candidate=preview();
        if(!candidate||ctx.data.questions.length||ctx.conflict||ctx.countConflict)return;
        const {h,assumptions}=candidate;

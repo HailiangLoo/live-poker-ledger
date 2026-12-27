@@ -7,7 +7,7 @@
 
 **[下載 Android 版](https://github.com/HailiangLoo/live-poker-ledger/releases/latest/download/Live-Poker-Ledger-Android.apk)　｜　[在 iPhone 上開啟](https://hailiangloo.github.io/live-poker-ledger/)　｜　[最新版本與更新說明](https://github.com/HailiangLoo/live-poker-ledger/releases/latest)**
 
-繁體中文（臺灣）預設　·　简体中文　·　English
+[繁體中文](README.md) · [简体中文](README.zh-CN.md) · [English](README.en.md) · [Tiếng Việt](README.vi.md)
 
 </div>
 
@@ -34,13 +34,15 @@
 
 ## 第一次打開牌帳
 
+在右上角齒輪 →「介面語言 · Language」切換繁體中文、简体中文、English 或 Tiếng Việt。越南語裝置未指定語言時會優先使用越南語，其他裝置預設為繁體中文。切換語言不會改變幣別、牌日、暱稱或筆記。
+
 第一次在新裝置開啟空白帳本時，**新手導覽**會用 12 場虛構牌局示範總覽、明細和 EV。在「明細」點開任一場，可查看實領、費用與跑馬底池。切到「手牌回放」，按左右鍵看每一步。點「開始記帳」就會收起範例。也能直接按下方「＋」記第一場。
 
 範例只在畫面上顯示，不會寫入帳本或備份。已有紀錄的裝置更新後會直接開啟自己的帳本。
 
 | 新手導覽 | 牌局結算 | 手牌回放 |
 | :--: | :--: | :--: |
-| <img src="media/overview.png" width="245" alt="新手導覽與虛構戰績" /> | <img src="media/session.png" width="245" alt="按結算碼量預估實領" /> | <img src="format/replay.png" width="245" alt="逐步回放河牌行動" /> |
+| <img src="media/overview-zh-TW.png" width="245" alt="新手導覽與虛構戰績" /> | <img src="media/session-zh-TW.png" width="245" alt="按結算碼量預估實領" /> | <img src="media/replay-zh-TW.png" width="245" alt="逐步回放河牌行動" /> |
 
 從其他 App 匯出紀錄後，可請 AI 助理依[帳目轉檔指南](format/ledger.md)或[手牌歷史格式](format/README.md)轉檔，再到齒輪設定選「合併匯入歷史或備份」。
 
@@ -82,7 +84,7 @@
 
 **1,200 全程無前注。** 每 30 分鐘升一級，依序為 100/200、200/300、300/400。記手牌時選擇級別與盲注，或直接輸入「1,200 第三級」。
 
-**6,600 的 Level 3 行政費為 300 元。** 已知牌桌剩餘時間在最後 50 分鐘內，入座或重購預設收 300 元。補記重購時可選「Level 3 · 300」。可手動修改費用，已儲存的舊帳不會因更新被重算。
+**6,600 的 Level 3 行政費為 300 元。** 已知牌桌剩餘時間在最後 50 分鐘內，入座或重購預設收 300 元。補記重購時可選「半服 / Level 3 · 300」。可手動修改費用，已儲存的舊帳不會因更新被重算。
 
 填入碼量後，以「結算碼量 × 本金 ÷ 起始碼量」折算，扣買入金額的 1% 作為前三名獎池，四捨五入到整百元，最低為 0 元。預估未含前三名獎金。可先按估算儲存，領錢後再到明細確認或修改。
 
