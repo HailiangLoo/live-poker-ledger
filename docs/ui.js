@@ -2979,31 +2979,47 @@ function confirmationPreview(e,cash){
 }
 function settlementStacks(total){
  if(!total)return '';
- // Use the replay denominations. Split tall stacks into twenties, then cap
- // illustration height and width even for very large custom chip counts.
- const piles=[];
- for(const [value,count] of HandBook.chipGroups(total)){
-   let left=count;
-   for(let i=0;left>0;i++){
-     const take=i<2?Math.min(20,left):left;
-     piles.push([value,take]);
-     left-=take
+ // One white stack = 20 × 5,000. Keep the remainder separate from full stacks.
+ const full=Math.floor(total/100000),rest=HandBook.chipGroups(total%100000);
+ const piles=[],mountain=full>=6;
+ let width,height=48;
+ if(mountain){
+   // Back to front: six stacks form 1 + 2 + 3. Fill new rows from the front.
+   // Cap the illustration at five rows even for very large custom games.
+   const shown=Math.min(15,full);
+   let rows=3;
+   while((rows+1)*(rows+2)/2<=shown)rows++;
+   const extra=shown-rows*(rows+1)/2;
+   const baseWidth=32+(rows-1+(extra?1:0))*29;
+   height+=13*(rows-1);
+   for(let row=1;row<=rows;row++){
+     const size=row+(row>rows-extra?1:0);
+     for(let col=0;col<size;col++){
+       piles.push([5000,20,baseWidth/2+(col-(size-1)/2)*29,6.5+13*(row-1)])
+     }
    }
+   const step=rest.length?Math.min(22,68/rest.length):0;
+   width=baseWidth+step*rest.length;
+   rest.forEach(([v,n],i)=>piles.push([v,n,baseWidth-16+(i+1)*step,height-6.5-n*1.75]))
+ }else{
+   const line=[...Array.from({length:full},()=>[5000,20]),...rest];
+   const gaps=line.length-1,step=gaps?Math.min(23,70/gaps):0;
+   width=32+step*gaps;
+   const base=24+Math.max(...line.map(([,n])=>n))*.875;
+   line.forEach(([v,n],i)=>piles.push([v,n,16+i*step,base-n*1.75]))
  }
- const gaps=piles.length-1,spacing=gaps?Math.min(23,70/gaps):0;
- const width=32+spacing*gaps;
- const base=24+Math.min(20,Math.max(...piles.map(([,n])=>n)))*.875;
- return `<svg class="endStacks" width="${width}" height="48" viewBox="0 0 ${width} 48" aria-hidden="true" focusable="false">${piles.map(([value,count],i)=>{
-   const layers=Math.min(20,count),h=layers*1.75;
-   return `<g class="endPile" data-value="${value}" data-count="${count}" transform="translate(${16+i*spacing} ${base-h})">
+ const badge=full>15?`<i class="endCount" aria-hidden="true">${fmt(full)} ${I18n.word('叠','疊','stacks','chồng')}</i>`:'';
+ return `<svg class="endStacks${mountain?' chipMountain':''}" data-full="${full}" width="${width}" height="${mountain?56:48}" viewBox="0 0 ${width} ${height}" aria-hidden="true" focusable="false">${piles.map(([value,count,x,y])=>{
+   const h=count*1.75;
+   return `<g class="endPile" data-value="${value}" data-count="${count}" transform="translate(${x} ${y})">
     <path fill="var(--chip)" stroke="var(--edge)" d="M-15 0h30v${h}a15 5 0 0 1-30 0Z"/>
     <path fill="none" stroke="var(--rim)" stroke-width="3.5" d="M-11 3v${h}M0 5v${h}M11 3v${h}"/>
-    <path fill="none" stroke="var(--edge)" opacity=".72" stroke-width=".9" d="${Array.from({length:layers},(_,j)=>'M-15 '+((j+1)*1.75)+'a15 5 0 0 0 30 0').join('')}"/>
+    <path fill="none" stroke="var(--edge)" opacity=".72" stroke-width=".9" d="${Array.from({length:count},(_,j)=>'M-15 '+((j+1)*1.75)+'a15 5 0 0 0 30 0').join('')}"/>
     <ellipse rx="15" ry="5.5" fill="var(--chip)" stroke="var(--edge)"/>
     <ellipse rx="12.6" ry="4.3" fill="none" stroke="var(--rim)" stroke-width="2.6" stroke-dasharray="4 7.2"/>
     <ellipse rx="9" ry="3" fill="none" stroke="var(--rim)" stroke-width=".8"/>
    </g>`
- }).join('')}</svg>`
+ }).join('')}</svg>${badge}`
 }
 function settlementChips(e){
  return `<span class="endChips${e.chips>=1e7?' longCount':''}">${settlementStacks(e.chips)}<span>${T('结算码量')}${e.payoutException?` <em class="outlier">${T('特例')}</em>`:''}<strong class="blue">${fmt(e.chips)}</strong></span></span>`

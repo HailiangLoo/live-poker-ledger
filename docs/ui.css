@@ -75,13 +75,16 @@ body:has(dialog[open]) #root{overflow:hidden}
 .quoteSteps .stat:last-child b{color:var(--gold)}
 .payCheck .quoteSteps{margin-bottom:8px}
 .pendingCash{display:grid;gap:9px;border-top:1px solid var(--line);padding:10px 0 4px;font-size:13px}
-.endChips{display:flex;align-items:center;gap:9px;min-width:min-content;color:var(--light-ink,#c6d4df);font-size:12px;font-weight:550;line-height:1.4}
+.endChips{position:relative;display:flex;align-items:center;gap:9px;min-width:min-content;color:var(--light-ink,#c6d4df);font-size:12px;font-weight:550;line-height:1.4}
 .endChips>span{min-width:min-content}
 .endChips strong{display:block;white-space:nowrap;font-size:clamp(21px,6vw,25px);font-weight:750;line-height:1.18;letter-spacing:-.4px}
 .endStacks{display:block;min-width:min(42px,14vw);max-width:clamp(74px,23vw,106px);filter:drop-shadow(0 2px 2px #0003)}
+.chipMountain{max-width:clamp(80px,26vw,118px)}
+.endCount{position:absolute;left:0;bottom:0;border-radius:4px;padding:0 3px;background:#342b19;color:#fff8e9;font:700 10px/1.4 system-ui,sans-serif}
+.longCount .chipMountain{max-width:clamp(70px,calc(100vw - 274px),106px)}
+.longCount .endCount{font-size:9px;padding:0 2px}
 .endStatus{text-align:right;line-height:1.45;font-size:12px;max-width:45%;overflow-wrap:anywhere;text-wrap:balance}
 .endStatus span{display:block}
-.longCount .endStacks{max-width:clamp(46px,calc(100vw - 274px),106px)}
 .longCount>span{max-width:min-content}
 .longCount strong{font-size:clamp(17px,5vw,23px)}
 .confirmFields{display:grid;align-items:end;grid-template-columns:1.2fr 1fr;gap:10px}
