@@ -2977,9 +2977,40 @@ function confirmationPreview(e,cash){
  const q=TS.cashQuote(e,e.chips);
  return `<span>${cashGap(cash-q.face)}</span><span>${T('确认后净利')} <b>${amt(netAtPayout(e,cash))}</b></span>`
 }
+function settlementStacks(total){
+ if(!total)return '';
+ // Use the replay denominations. Split tall stacks into twenties, then cap
+ // illustration height and width even for very large custom chip counts.
+ const piles=[];
+ for(const [value,count] of HandBook.chipGroups(total)){
+   let left=count;
+   for(let i=0;left>0;i++){
+     const take=i<2?Math.min(20,left):left;
+     piles.push([value,take]);
+     left-=take
+   }
+ }
+ const gaps=piles.length-1,spacing=gaps?Math.min(23,70/gaps):0;
+ const width=32+spacing*gaps;
+ const base=24+Math.min(20,Math.max(...piles.map(([,n])=>n)))*.875;
+ return `<svg class="endStacks" width="${width}" height="48" viewBox="0 0 ${width} 48" aria-hidden="true" focusable="false">${piles.map(([value,count],i)=>{
+   const layers=Math.min(20,count),h=layers*1.75;
+   return `<g class="endPile" data-value="${value}" data-count="${count}" transform="translate(${16+i*spacing} ${base-h})">
+    <path fill="var(--chip)" stroke="var(--edge)" d="M-15 0h30v${h}a15 5 0 0 1-30 0Z"/>
+    <path fill="none" stroke="var(--rim)" stroke-width="3.5" d="M-11 3v${h}M0 5v${h}M11 3v${h}"/>
+    <path fill="none" stroke="var(--edge)" opacity=".72" stroke-width=".9" d="${Array.from({length:layers},(_,j)=>'M-15 '+((j+1)*1.75)+'a15 5 0 0 0 30 0').join('')}"/>
+    <ellipse rx="15" ry="5.5" fill="var(--chip)" stroke="var(--edge)"/>
+    <ellipse rx="12.6" ry="4.3" fill="none" stroke="var(--rim)" stroke-width="2.6" stroke-dasharray="4 7.2"/>
+    <ellipse rx="9" ry="3" fill="none" stroke="var(--rim)" stroke-width=".8"/>
+   </g>`
+ }).join('')}</svg>`
+}
+function settlementChips(e){
+ return `<span class="endChips${e.chips>=1e7?' longCount':''}">${settlementStacks(e.chips)}<span>${T('结算码量')}${e.payoutException?` <em class="outlier">${T('特例')}</em>`:''}<strong class="blue">${fmt(e.chips)}</strong></span></span>`
+}
 function pendingCash(e){
  return `<div class="pendingCash">
-   <div class="spread"><strong>${T('结算')} · ${fmt(e.chips)} ${T('码')}</strong><span class="gold">${T('待确认')}${e.structure?'':' · '+T('未含前三名奖金')}</span></div>
+   <div class="spread">${settlementChips(e)}<span class="endStatus gold">${T('待确认')}${e.structure?'':'<span>'+T('未含前三名奖金')+'</span>'}</span></div>
    ${quoteSteps(TS.cashQuote(e,e.chips),e)}
    <div class="confirmFields">
      ${input('actualCash',T('实领 NT$ · 可修改'),e.cash,'number',`data-id="${esc(e.id)}" aria-describedby="actualPreview"`)}
@@ -3010,7 +3041,7 @@ function settlementCheck(e,readOnly=false){
  const label=difference===null?T('码面值')+' '+moneyValue(face)
    :difference===0?T('与预估一致'):T(difference>0?'比预估多 {0} 元':'比预估少 {0} 元',fmt(Math.abs(difference)));
  return `<details class="payCheck">
-   <summary class="fold"><span>${T('结算')} <strong class="blue">${fmt(e.chips)}</strong> ${T('码')}${e.payoutException?` <em class="outlier">${T('特例')}</em>`:''}</span><b>${label}</b></summary>
+   <summary class="fold">${settlementChips(e)}<b class="endStatus">${label}</b></summary>
    ${estimate===null?'':quoteSteps(TS.cashQuote(e,e.chips),e)}
    <div class="two">
     ${stat(T('实领 − 码面值'),(gap>0?'+':'')+moneyValue(gap))}

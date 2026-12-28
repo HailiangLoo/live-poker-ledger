@@ -75,7 +75,15 @@ body:has(dialog[open]) #root{overflow:hidden}
 .quoteSteps .stat:last-child b{color:var(--gold)}
 .payCheck .quoteSteps{margin-bottom:8px}
 .pendingCash{display:grid;gap:9px;border-top:1px solid var(--line);padding:10px 0 4px;font-size:13px}
-.pendingCash .spread strong{font-size:14px}
+.endChips{display:flex;align-items:center;gap:9px;min-width:min-content;color:var(--light-ink,#c6d4df);font-size:12px;font-weight:550;line-height:1.4}
+.endChips>span{min-width:min-content}
+.endChips strong{display:block;white-space:nowrap;font-size:clamp(21px,6vw,25px);font-weight:750;line-height:1.18;letter-spacing:-.4px}
+.endStacks{display:block;min-width:min(42px,14vw);max-width:clamp(74px,23vw,106px);filter:drop-shadow(0 2px 2px #0003)}
+.endStatus{text-align:right;line-height:1.45;font-size:12px;max-width:45%;overflow-wrap:anywhere;text-wrap:balance}
+.endStatus span{display:block}
+.longCount .endStacks{max-width:clamp(46px,calc(100vw - 274px),106px)}
+.longCount>span{max-width:min-content}
+.longCount strong{font-size:clamp(17px,5vw,23px)}
 .confirmFields{display:grid;align-items:end;grid-template-columns:1.2fr 1fr;gap:10px}
 .confirmFields label{font-size:12px;gap:4px}
 .confirmFields .primary,.confirmFields input{min-height:45px;line-height:1.3;padding:8px;font-weight:650}
@@ -762,7 +770,6 @@ html:is(:lang(en),:lang(vi)) .metrics .stat small,html:is(:lang(en),:lang(vi)) .
 .sessionHead .payCheck{border-bottom:0}
 .sessionHead .payCheck:not([open]){margin-bottom:-7px}
 .payCheck .fold{font-size:12.5px;line-height:1.5}
-.payCheck .fold strong{font-size:14px}
 .payCheck .two .stat:first-child b{color:var(--blue)}
 .payCheck .two .stat:nth-child(2) b{color:var(--gold)}
 .evSession{padding-top:9px}
@@ -1240,13 +1247,13 @@ html:is(:lang(en),:lang(vi)) .hbCount{font-size:11px;padding-inline:2px}
 .hbWager .hbChip:only-child,.hbWager .hbChip:first-child:nth-last-child(2),.hbWager .hbChip:nth-child(2):last-child{
   width:clamp(14px,4.65cqw,19px)
 }
-.hbChip[data-value="1"]{--chip:#cfd9e3;--edge:#637180;--rim:#f3f7fb}
-.hbChip[data-value="5"]{--chip:#d63c46;--edge:#7d1c24;--rim:#ffadb0}
-.hbChip[data-value="25"]{--chip:#6c4fd6;--edge:#362182;--rim:#c9bbff}
-.hbChip[data-value="100"]{--chip:#13171e;--edge:#020408;--rim:#a1abb0}
-.hbChip[data-value="500"]{--chip:#13ae78;--edge:#015f4f;--rim:#90e8be}
-.hbChip[data-value="1000"]{--chip:#e14649;--edge:#86202c;--rim:#ffafa1}
-.hbChip[data-value="5000"]{--chip:#fff8e9;--edge:#b99861;--rim:#d7b373}
+:is(.hbChip,.endPile)[data-value="1"]{--chip:#cfd9e3;--edge:#637180;--rim:#f3f7fb}
+:is(.hbChip,.endPile)[data-value="5"]{--chip:#d63c46;--edge:#7d1c24;--rim:#ffadb0}
+:is(.hbChip,.endPile)[data-value="25"]{--chip:#6c4fd6;--edge:#362182;--rim:#c9bbff}
+:is(.hbChip,.endPile)[data-value="100"]{--chip:#13171e;--edge:#020408;--rim:#a1abb0}
+:is(.hbChip,.endPile)[data-value="500"]{--chip:#13ae78;--edge:#015f4f;--rim:#90e8be}
+:is(.hbChip,.endPile)[data-value="1000"]{--chip:#e14649;--edge:#86202c;--rim:#ffafa1}
+:is(.hbChip,.endPile)[data-value="5000"]{--chip:#fff8e9;--edge:#b99861;--rim:#d7b373}
 .hbChip+.hbChip{margin-left:clamp(-10px,-2.2cqw,-6px)}
 .hbMove[data-move="SB"],.hbMove[data-move="BB"]{color:#fae6b2}
 .hbChipKeys{display:grid;grid-template-columns:repeat(4,1fr) auto;gap:5px;margin-top:8px}

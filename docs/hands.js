@@ -389,12 +389,17 @@ const HandBook=(()=>{
    for(let i=3;i<=depth;i+=3)layers.push(`0 ${i-1}px var(--chip),0 ${i}px var(--rim),0 ${i+1}px var(--edge)`);
    return `<i class="hbChip" data-value="${n}" data-count="${count}" style="--depth:${depth}px;--stack:${layers.join(',')}" aria-hidden="true"></i>`
  }
+ function chipGroups(n){
+   const groups=[];
+   for(const v of pileDenominations){
+     const count=Math.floor(n/v);
+     if(count)groups.push([v,count]);
+     n%=v
+   }
+   return groups
+ }
  function pile(n){
-   let left=n;
-   return pileDenominations.map(v=>{
-     const count=Math.floor(left/v);left%=v;
-     return count?chip(v,count):''
-   }).join('')
+   return chipGroups(n).map(([v,count])=>chip(v,count)).join('')
  }
  function wagers(paid){
    return paid.map((n,i)=>{
@@ -2535,6 +2540,6 @@ const HandBook=(()=>{
  function entry(cls,history=false){
    return btn(T(db.pokerDraft?(history?'继续草稿':'继续手牌草稿'):(history?'＋ 记一手':'＋ 记手牌')),'hb:start',cls)
  }
- return {entry,previewFrame,playerPage,linked,forSession,sessionRow,startForSession,pickPlayer,syncPlayer,maybeLoadMore,rememberScroll:t=>{currentPage().top=t},scrollTop:()=>currentPage().top,section,inputEvent,handle,back,validate,merge,incoming,counts,reset,showPlayers,setTab,isHistory:()=>history,
+ return {entry,chipGroups,previewFrame,playerPage,linked,forSession,sessionRow,startForSession,pickPlayer,syncPlayer,maybeLoadMore,rememberScroll:t=>{currentPage().top=t},scrollTop:()=>currentPage().top,section,inputEvent,handle,back,validate,merge,incoming,counts,reset,showPlayers,setTab,isHistory:()=>history,
    screen:()=>screen,view:()=>screen==='editor'?editor(hand):screen==='replay'?replayView(hand):screen==='review'?reviewDraft(hand):detailView(hand)}
 })();
