@@ -125,6 +125,14 @@ Kiểm tra diễn biến, trả lời các câu hỏi còn thiếu hoặc chọn
 
 Sơ đồ hiển thị bài chung, pot và cược từng vòng. Có thể đổi giữa chip và BB, chép ghi tắt, sửa liên kết buổi chơi hoặc lưu PNG. Ảnh ẩn tên và ghi chú riêng nhưng có bài và stack. Nút chuyển hành động bỏ qua fold trước flop và giữ fold sau flop. Dùng nút từng bước để xem mọi hành động.
 
+**Chỗ còn thiếu có màu đỏ.** Ô cần điền có viền và chấm đỏ. Dòng trên cùng cho biết còn thiếu mấy chỗ và đưa bạn tới ô tiếp theo. Dấu `?` đỏ trong diễn biến cũng chạm được. Nếu all-in ở river chưa có số chip, chỉ cần bạn đã nói stack ban đầu hoặc stack hiệu dụng. Ứng dụng trừ phần đã cược và đánh dấu là ước tính.
+
+### Ghi tự do
+
+**Ván bài → Ghi tự do** lưu một ván hoặc suy nghĩ bằng chữ thường, không cần xem lại được từng bước. Có thể liên kết nhiều người chơi và một buổi. Biệt danh đã có sẽ được liên kết tự động và có thể bỏ. Ghi chú xuất hiện trong lịch sử ván, hồ sơ người chơi và chi tiết buổi. Phần viết dở được giữ làm bản nháp.
+
+Khi muốn xem lại từng bước, mở ghi chú và chọn **Chuyển thành ván xem lại được**. Với ván chưa đủ dữ kiện, chọn **Lưu thành ghi tự do** để giữ nguyên văn. Ghi tự do chỉ nằm trên máy và trong bản sao lưu, không ảnh hưởng lãi lỗ hay EV.
+
 ### Trò chuyện trực tuyến và quyền riêng tư
 
 Dịch vụ hiện dùng Gemini Helium. Khi nhấn **Gửi**, nội dung ván này, thông tin bàn, biệt danh được nhắc và phần sửa sẽ đến dịch vụ và nhà cung cấp mô hình. Việc đối chiếu hồ sơ diễn ra trên máy. Ghi trên bàn, ghi tắt cục bộ, ghi all-in và chốt buổi không gọi mô hình.

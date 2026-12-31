@@ -123,6 +123,14 @@ Review the action line, answer outstanding questions and check estimates. Use `~
 
 The action diagram shows pots and bets by street. You can switch between chips and BB, export a PNG without aliases or private notes, copy shorthand, and edit the session link. The image includes visible cards and stacks. Action jumps skip preflop folds but keep postflop folds. The step buttons cover every action.
 
+**Red marks what is missing.** Fields that still need a value have a red outline and dot. The line at the top counts them and jumps to the next one. Red `?` marks in the action line can be tapped too. If a river all-in has no size, a stated starting or effective stack is enough. The app subtracts earlier bets and marks the result as an estimate.
+
+### Free notes
+
+**Hands → Free note** keeps a hand or a thought as plain text. It does not have to be replayable. Link any number of players and one session. Known aliases in the text are linked for you and can be removed. Notes appear in hand history, player profiles and session details. Unfinished text is kept as a draft.
+
+Open a note and choose **Turn into a replayable hand** when you want a replay. From a hand that cannot be completed, choose **Keep as a free note**. Free notes stay on the device and in your backups. They never change P&L or EV.
+
 ### Online transcription and privacy
 
 Online chat currently uses Gemini Helium. Pressing **Send** submits this hand’s messages, table context, mentioned aliases and corrections to the service and model provider. Profile matching happens locally. Visual entry, local shorthand, all-in logging and settlement work without the model.
@@ -133,7 +141,7 @@ During testing, the server retains submitted conversations, questions, estimates
 
 ## Backups, updates and moving devices
 
-**Export a full JSON backup before updating.** Sessions, players and notes stay on the device. GitHub Pages delivers the app and updates. It does not receive your ledger. Optional usage analytics are off by default and exported separately.
+**Export a full JSON backup before updating.** Sessions, players, hands and free notes stay on the device. GitHub Pages delivers the app and updates. It does not receive your ledger. Optional usage analytics are off by default and exported separately.
 
 1. In **Settings & backup**, choose **Export backup**. On iPhone, use **Save to Files** and keep a copy in iCloud Drive, or download the JSON and check Downloads.
 2. On Android install the latest APK over the existing app. On iPhone open the original icon online and use **Check for updates**. Save pending work, close all ledger windows and reopen the same icon. Check the version in settings.

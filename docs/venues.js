@@ -164,7 +164,7 @@ const Venues=(()=>{
  }
  // Only links at this venue count. A saved structure keeps its identity even after repricing.
  function referenced(id,k){
-   const records=[...db.events,db.draft,...(db.pokerHands||[]),db.pokerDraft,HandText.pending()?.seed];
+   const records=[...db.events,db.draft,...(db.pokerHands||[]),db.pokerDraft,...(db.freeHands||[]),db.freeDraft,HandText.pending()?.seed];
    return records.some(e=>{
      if(!e||venue(e)!==id)return false;
      if(k==null)return true;
@@ -307,11 +307,11 @@ const Venues=(()=>{
  }
  function fill(t){
    $('vFields').innerHTML=`<div class="two">
-     ${input('vBuy',T('本金'),t.buy)}${input('vFee',T('行政费'),t.fee??0)}
-     ${input('vChips',T('起始码量'),t.chips)}${input('vMins',word('时长（分钟）','時長（分鐘）','Duration (min)','Thời lượng (phút)'),t.mins)}
+     ${input('vBuy',T('本金'),t.buy,'number','required')}${input('vFee',T('行政费'),t.fee??0,'number','required')}
+     ${input('vChips',T('起始码量'),t.chips,'number','required')}${input('vMins',word('时长（分钟）','時長（分鐘）','Duration (min)','Thời lượng (phút)'),t.mins,'number','required')}
    </div>
    <div class="two">${input('vLabel',word('级别简称（选填）','級別簡稱（選填）','Label (optional)','Tên ngắn (tùy chọn)'),t.label||'','text',`maxlength="16" placeholder="${word('例如 晚场','例如 晚場','e.g. Evening','VD Buổi tối')}"`)}
-    <label>${T('手数/h')}<input type="number" inputmode="decimal" step="any" id="vHph" value="${t.hph??TS.defaultHph}"></label></div>
+    <label>${T('手数/h')}<input type="number" inputmode="decimal" step="any" required id="vHph" value="${t.hph??TS.defaultHph}"></label></div>
    <details class="vExtras"><summary>${word('奖池与取整','獎池與取整','Payout rules','Quỹ và làm tròn')}<small id="vPayoutInfo"></small></summary>
     <div class="two">
      <label>${word('扣买入比例（%）','扣買入比例（%）','Buy-in deduction (%)','Trừ theo mua vào (%)')}<input type="number" id="vCut" inputmode="decimal" min="0" max="100" value="${t.cut??0}"></label>

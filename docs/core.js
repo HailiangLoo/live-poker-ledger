@@ -60,7 +60,8 @@ const TS=(()=>{
     return count?{count,hits,avgGap:gap/count,avgError:error/count}:null
   }
   function calc(d){
-    const rb=sum(d.rebuys,x=>x.buy),cost=d.entry+sum(d.rebuys,x=>x.fee)+d.misc;
+    const typed=n=>n===''?0:n; // A cleared field is not text to join.
+    const rb=sum(d.rebuys,x=>typed(x.buy)),cost=typed(d.entry)+sum(d.rebuys,x=>typed(x.fee))+typed(d.misc);
     // Keep the field empty while typing so a later chip entry can still offer an estimate.
     const cash=d.cash===''?0:d.cash;
     return {cash,rb,n:d.rebuys.length,fee:cost,net:cash-d.buy-rb-cost};

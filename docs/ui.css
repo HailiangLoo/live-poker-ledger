@@ -1201,6 +1201,7 @@ html:is(:lang(en),:lang(vi)) .hbCount{font-size:11px;padding-inline:2px}
 .poolSearch input{flex:1;padding:9px;min-width:0;font-size:14px}
 .poolSearch button{flex:none;min-height:44px;white-space:nowrap}
 .poolList{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;max-height:min(46dvh,400px);overflow-y:auto;overscroll-behavior:contain}
+.poolCurrent{flex-wrap:wrap}
 .poolCurrent b{min-width:0;overflow-wrap:anywhere}
 .poolCurrent button{flex:none}
 #poolCreate label{min-width:0}
@@ -1829,7 +1830,7 @@ html:is(:lang(en),:lang(vi)) .headerSeg button{padding:3px 7px;font-size:12px}
 .sessTableBox{display:grid;gap:5px;min-width:0;overflow:hidden;padding:8px 9px;border:1px solid var(--line);border-radius:14px;background:var(--light-subtle,#0e171f)}
 .sessTableBox h3{font-size:14px}
 .sessTableBox>.spread small{font-size:11.5px}
-.felt.sessionFelt{aspect-ratio:2.25;min-height:142px;width:100%;max-width:410px;margin:0 auto}
+.felt.sessionFelt{min-width:0;aspect-ratio:2.25;min-height:142px;width:100%;max-width:410px;margin:0 auto}
 .sessionFelt .oval{inset:11% 8% 12%;border-width:5px}
 .sessionFelt .oval b{font-size:14px}
 .sessionFelt .oval small{font-size:10.5px}
@@ -1901,6 +1902,37 @@ html:is(:lang(en),:lang(vi)) .headerSeg button{padding:3px 7px;font-size:12px}
 #htSummary,#htSizes[open],#htLine{min-width:0;overflow-wrap:anywhere}
 #htLine:empty,#htPreview:empty{display:none}
 #htSizes summary{cursor:pointer;color:var(--accent);padding:8px 0}
+/* One marker for every blank that blocks saving: red outline and a dot in the corner. */
+:is(input,select,textarea).need,:is(input,select,textarea):required:invalid{border-color:var(--red)!important;background-image:radial-gradient(circle at calc(100% - 9px) 9px,var(--red) 3.5px,transparent 4px);background-repeat:no-repeat}
+#htNeed:not([hidden]),#htPreview:has(.htNeedLink){display:grid;gap:6px}
+#htJam{margin-top:8px}
+#htJam [aria-pressed=true]{color:var(--accent);box-shadow:inset 0 0 0 1px currentColor}
+.hbTools .row{gap:6px}
+.addItem.freeform{--ink:#f0c98b;--fill:#33291a;--edge:#584829}
+:root[data-theme=light] .addItem.freeform{--ink:#7a4d00;--fill:#fbf0da;--edge:#ecd6a8}
+.addMenu .addItem.freeform{background:var(--fill);border-color:var(--edge);color:var(--ink)}
+.addMenu .addItem.freeform small{color:var(--text);opacity:.74}
+.fnField{display:grid;gap:7px;min-width:0}
+.fnLabel{display:flex;align-items:center;gap:7px;color:var(--dim);font-size:13px}
+.fnChips{display:flex;flex-wrap:wrap;gap:7px;min-width:0}
+.fnChips:empty{display:none}
+.fnPerson{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-height:38px;padding:6px 11px;border:1px solid var(--line);border-radius:19px;background:transparent;font-size:14px;font-weight:550}
+.fnPerson.on{background:var(--light-mint,#163d33);border-color:var(--light-outline,#286050);color:var(--accent)}
+.fnPerson span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fnPerson i:not(.hbDot){font-style:normal;opacity:.75}
+#freeNote textarea{line-height:1.6;resize:vertical;min-height:150px}
+#freeNote .dateField{width:100%}
+.fnBody{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7;font-size:15px;user-select:text;-webkit-user-select:text}
+.fnHead{display:flex;align-items:center;flex-wrap:wrap;gap:5px 8px;min-width:0}
+.fnTag{flex:none;padding:2px 7px;border-radius:6px;font-size:11.5px;font-weight:650;line-height:1.35;color:var(--gold);background:var(--light-gold,#33291a)}
+.fnPills{display:flex;align-items:center;flex-wrap:wrap;gap:3px 9px;min-width:0}
+.fnPills .hbWhoPill{max-width:130px}
+.fnExcerpt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;white-space:pre-line;overflow-wrap:anywhere;font-size:13.5px;font-weight:400;line-height:1.5;color:var(--light-ink,#c9d8e5)}
+.hbSessionCard .fnExcerpt{margin:5px 0}
+.htNeedLink{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:left;padding:8px 12px;font-size:14px;line-height:1.4;border:1px solid var(--red);background:transparent;color:var(--red)}
+.htNeedLink span{min-width:0;overflow-wrap:anywhere}
+.htNeedLink b{flex:none;font-weight:600}
+.htOutline button.htMiss{min-height:0;padding:0 8px;border-radius:7px;border:1px solid var(--red);background:transparent;color:var(--red);font-weight:700;line-height:1.4}
 #htSizes .two{row-gap:6px}
 .htBoardEdit,.htHoles{display:flex;align-items:end;gap:4px;min-width:0}
 .htBoardEdit label,.htHoles input{flex:1}

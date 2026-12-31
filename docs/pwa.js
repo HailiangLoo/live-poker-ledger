@@ -28,7 +28,7 @@ const LPL = (() => {
    view?.addEventListener('scroll',refit)
  }
  const locale = /^vi(?:-|$)/i.test(navigator.language)?'vi':'zh-Hant';
- const version='1.0.5';
+ const version='1.0.6';
  const label = I18n.word;
  const repo='https://github.com/HailiangLoo/live-poker-ledger';
  const url=repo+'/releases/latest';
@@ -59,7 +59,7 @@ const LPL = (() => {
  async function start(){
    if (window.Ledger) return;
    // Use the original serialized ledger, before any edits or in-memory defaults.
-   const hasBook=db.events.length||db.players.length||db.venues?.length||db.draft||db.setup||db.pokerHands?.length||db.pokerDraft;
+   const hasBook=db.events.length||db.players.length||db.venues?.length||db.draft||db.setup||db.pokerHands?.length||db.pokerDraft||db.freeHands?.length||db.freeDraft;
    keepCopy(!storageIssue&&hasBook?loadedBook:null);
    if (!('serviceWorker' in navigator) || !isSecureContext) return refresh('online');
    // WebKit decides whether a Home Screen app qualifies. Backups remain essential.
@@ -187,7 +187,7 @@ const LPL = (() => {
    const install=!installed&&!tryWeb;
    const links=install&&!apple?mobileLinks():'';
    if(previewSource!==loadedBook){preview=null;step=0;previewGames=null}
-   const empty=!db.players.length&&!db.draft&&!db.setup&&!db.pokerHands?.length&&!db.pokerDraft;
+   const empty=!db.players.length&&!db.draft&&!db.setup&&!db.pokerHands?.length&&!db.pokerDraft&&!db.freeHands?.length&&!db.freeDraft;
    if(empty&&!(install&&apple)&&(preview||!loadedBook)){
      preview=preview||'home';previewSource=loadedBook;
      return links+guide()
