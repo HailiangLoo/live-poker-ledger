@@ -1,41 +1,29 @@
-# Live Poker Ledger 1.0.7
+# Live Poker Ledger 1.0.8
 
-**[Android APK](https://github.com/HailiangLoo/live-poker-ledger/releases/download/v1.0.7/Live-Poker-Ledger-Android.apk) · [iPhone / Web](https://hailiangloo.github.io/live-poker-ledger/)**
+**[Android APK](https://github.com/HailiangLoo/live-poker-ledger/releases/download/v1.0.8/Live-Poker-Ledger-Android.apk) · [iPhone / Web](https://hailiangloo.github.io/live-poker-ledger/)**
 
 [繁體中文](https://github.com/HailiangLoo/live-poker-ledger/blob/main/README.md) · [简体中文](https://github.com/HailiangLoo/live-poker-ledger/blob/main/README.zh-CN.md) · [English](https://github.com/HailiangLoo/live-poker-ledger/blob/main/README.en.md) · [Tiếng Việt](https://github.com/HailiangLoo/live-poker-ledger/blob/main/README.vi.md)
 
 ## 繁體中文
-- **自動恢復點**：更新後、每天第一次開啟時、有改動後和匯入前，自動在本機的獨立空間留一份帳本。到「帳本與備份 → 自動恢復點」可隨時恢復。恢復點與帳本在同一台裝置上，首頁會定期提醒另存一份。
-- **自由記錄**：用純文字記一手牌，可關聯玩家和場次，不必能回放。
-- **紅點提示**：還沒填的欄位會標紅，點「去填」直接跳過去。
-- **推算 All-in**：說過起始或有效碼量，River 全下沒說大小也能算出來，並標為推算。
-- **手牌修正**：先記行動、後改碼量、盲注或 BTN，跟注、全下和底池會一起更新。同一手跑馬不會重複計入兩場。沒人全下的邊池不再算進 EV。
-- **牌局修正**：手動選的開始時間不再被結束時間帶動。結束時間晚於現在會提醒。未確認的實領不會無聲消失。
+- **Android 自動備份**：Android 10 以上會自動把帳本存到手機的 `Download/Live Poker Ledger` 資料夾，不用選位置。每次都是新檔案，不會取代或刪除舊備份，也不會自動換掉帳本。解除安裝 App 後檔案還在，重裝後點「匯入資料」選一份即可恢復。檔案沒有加密，請留意誰能開啟這個資料夾。
+- **首頁不再催備份**：Android 只有自動備份沒存成功時才提醒。
+- **修正**：備份完成後，首頁的備份提醒會立刻消失。
 - 舊帳本直接沿用，已儲存的金額不會重算。
 
 ## 简体中文
-- **自动恢复点**：更新后、每天第一次打开时、有改动后和导入前，自动在本机的独立空间留一份账本。到「账本与备份 → 自动恢复点」可随时恢复。恢复点与账本在同一台设备上，首页会定期提醒另存一份。
-- **自由记录**：用纯文字记一手牌，可关联玩家和场次，不必能回放。
-- **红点提示**：还没填的字段会标红，点「去填」直接跳过去。
-- **推算 All-in**：说过起始或有效码量，River 全下没说大小也能算出来，并标为推算。
-- **手牌修正**：先记行动、后改码量、盲注或 BTN，跟注、全下和底池会一起更新。同一手跑马不会重复计入两场。没人全下的边池不再算进 EV。
-- **牌局修正**：手动选的开始时间不再被结束时间带动。结束时间晚于现在会提醒。未确认的实领不会无声消失。
+- **Android 自动备份**：Android 10 以上会自动把账本存到手机的 `Download/Live Poker Ledger` 文件夹，不用选位置。每次都是新文件，不会替换或删除旧备份，也不会自动换掉账本。卸载 App 后文件还在，重装后点「导入数据」选一份即可恢复。文件没有加密，请留意谁能打开这个文件夹。
+- **首页不再催备份**：Android 只有自动备份没存成功时才提醒。
+- **修正**：备份完成后，首页的备份提醒会立刻消失。
 - 旧账本直接沿用，已保存的金额不会重算。
 
 ## English
-- **Automatic restore points**: a copy of the ledger is kept in its own space on the device after an update, when first opened each day, after changes and before an import. Restore from **Settings & backup → Restore points**. Copies live on the same device, so Home reminds you from time to time to save one elsewhere.
-- **Free notes**: keep a hand as plain text and link players or a session. No replay needed.
-- **Red markers**: fields that still need a value are marked in red, with a link that jumps to them.
-- **All-in sizes**: a river all-in without a size is worked out from the starting or effective stack and marked as an estimate.
-- **Hand fixes**: changing a stack, the blinds or the button after recording actions now updates calls, all-ins and pots. One all-in no longer counts in two sessions. A side pot with nobody all-in is left out of EV.
-- **Session fixes**: setting the end time no longer moves a start time you chose. An end time in the future asks first. A payout you typed but did not confirm is no longer lost silently.
+- **Automatic backup on Android**: on Android 10 and later, the ledger is saved to `Download/Live Poker Ledger` by itself, with no folder to choose. Every backup is a new file. Older ones are never replaced or deleted, and a backup never replaces your ledger by itself. The files stay after an uninstall. To restore, reinstall, tap **Import data** and pick a file. They are not encrypted, so mind who can open that folder.
+- **No more backup requests on Home**: Android only asks when the automatic backup fails.
+- **Fix**: the backup reminder now goes away as soon as a backup is saved.
 - Existing ledgers open as before. Saved amounts are not recalculated.
 
 ## Tiếng Việt
-- **Điểm khôi phục tự động**: ứng dụng tự giữ một bản sổ ở vùng riêng trên máy sau khi cập nhật, khi mở lần đầu trong ngày, sau khi có thay đổi và trước khi nhập dữ liệu. Khôi phục trong **Sổ và sao lưu → Điểm khôi phục**. Các bản này nằm trên cùng thiết bị, nên trang chính thỉnh thoảng sẽ nhắc bạn lưu thêm một bản ở nơi khác.
-- **Ghi tự do**: lưu ván bằng chữ thường, liên kết người chơi hoặc buổi. Không cần xem lại từng bước.
-- **Dấu đỏ**: ô còn thiếu được đánh dấu đỏ, chạm để tới đúng chỗ.
-- **Số chip all-in**: all-in ở river không ghi số chip sẽ được tính từ stack ban đầu hoặc hiệu dụng và đánh dấu là ước tính.
-- **Sửa ghi ván**: đổi stack, blind hoặc BTN sau khi ghi hành động sẽ cập nhật call, all-in và pot. Một ván all-in không còn bị tính ở hai buổi. Pot phụ không có ai all-in không tính vào EV.
-- **Sửa ghi buổi**: chỉnh giờ kết thúc không còn làm đổi giờ bắt đầu bạn đã chọn. Giờ kết thúc ở tương lai sẽ được nhắc. Số tiền đã nhập nhưng chưa xác nhận không còn mất mà không báo.
+- **Sao lưu tự động trên Android**: từ Android 10, sổ được tự lưu vào thư mục `Download/Live Poker Ledger`, không cần chọn thư mục. Mỗi lần là một tệp mới. Bản cũ không bị thay hay xóa, và bản sao lưu không tự thay sổ của bạn. Tệp vẫn còn sau khi gỡ ứng dụng. Để khôi phục, cài lại, chọn **Nhập dữ liệu** rồi chọn một tệp. Tệp không được mã hóa, hãy lưu ý ai có thể mở thư mục này.
+- **Trang chính không còn nhắc sao lưu**: trên Android chỉ nhắc khi sao lưu tự động không thành công.
+- **Sửa lỗi**: lời nhắc sao lưu biến mất ngay sau khi lưu xong.
 - Sổ cũ mở bình thường. Số tiền đã lưu không bị tính lại.
