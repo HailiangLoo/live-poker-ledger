@@ -155,7 +155,7 @@ Restore points live on the same device. Removing the app or clearing site data d
 
 **Automatic backup on Android (from 1.0.8).** On Android 10 and later, the ledger is also saved to `Download/Live Poker Ledger`. There is no folder to choose and no permission to grant. A new record or hand is saved right away. Other edits wait up to three hours of use, or until you open the app the next day. Every backup is a new file. The app never replaces or deletes an older one, and a backup never replaces your ledger by itself. Delete files yourself if they pile up. Names start with the date and time. The files stay after an uninstall. To restore, reinstall, tap **Import data** and pick a file. They are not encrypted, so anyone who can open that folder can read them. Keep this in mind if you lend the phone or sync your downloads. Home only asks for a backup when the automatic one fails. A lost phone takes these files with it, so save a copy to a computer or cloud drive now and then.
 
-**iPhone.** A web app cannot write to iCloud by itself, so Home reminds you from time to time to save a backup to iCloud Drive.
+**iPhone.** A web app cannot write to iCloud by itself, so Home reminds you at most once a month to save a backup to iCloud Drive. The reminder stays for one day and never appears right after an update.
 
 The app keeps separate local copies before an upgrade and before a full restore where storage permits. Download these copies in settings. A later operation can replace them. If records disappear, check the original browser, device and icon. Avoid clearing site data, removing the app or overwriting a good backup. Save any unreadable original separately. An empty or damaged file cannot reconstruct missing records.
 

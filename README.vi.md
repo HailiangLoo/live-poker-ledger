@@ -157,7 +157,7 @@ Trong giai đoạn thử nghiệm, máy chủ giữ nội dung đã gửi, câu 
 
 **Sao lưu tự động trên Android (từ 1.0.8).** Từ Android 10, sổ cũng được tự lưu vào thư mục `Download/Live Poker Ledger`. Không cần chọn thư mục hay cấp quyền. Mục hoặc ván mới được lưu ngay. Các chỉnh sửa khác chờ tối đa ba giờ, hoặc đến lần mở đầu tiên của ngày hôm sau. Mỗi lần là một tệp mới. Ứng dụng không thay hay xóa bản cũ, và bản sao lưu không tự thay sổ của bạn. Nếu có quá nhiều tệp, bạn có thể tự xóa. Tên tệp bắt đầu bằng ngày giờ. Tệp vẫn còn sau khi gỡ ứng dụng. Để khôi phục, cài lại, chọn **Nhập dữ liệu** rồi chọn một tệp. Tệp không được mã hóa, ai mở được thư mục này đều đọc được. Hãy lưu ý khi cho mượn máy hoặc đồng bộ thư mục tải xuống. Trang chính chỉ nhắc khi sao lưu tự động không thành công. Nếu mất máy, các tệp này cũng mất theo, nên thỉnh thoảng hãy lưu thêm một bản vào máy tính hoặc đám mây.
 
-**iPhone.** Ứng dụng web không thể tự ghi vào iCloud, nên trang chính thỉnh thoảng sẽ nhắc bạn lưu một bản vào iCloud Drive.
+**iPhone.** Ứng dụng web không thể tự ghi vào iCloud, nên trang chính nhắc bạn lưu một bản vào iCloud Drive, nhiều nhất mỗi tháng một lần. Lời nhắc chỉ hiện trong một ngày và không xuất hiện ngay sau khi cập nhật.
 
 Ứng dụng giữ bản trước cập nhật và bản trước khôi phục riêng trên máy nếu đủ dung lượng. Tải các bản này trong cài đặt. Lần cập nhật hoặc khôi phục tiếp theo có thể thay bản trước. Nếu không thấy sổ, kiểm tra đúng trình duyệt, thiết bị và biểu tượng. Đừng xóa dữ liệu web, gỡ ứng dụng hoặc ghi đè lên bản tốt. Lưu riêng tệp gốc bị lỗi. Tệp rỗng không khôi phục được dữ liệu đã mất.
 

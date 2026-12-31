@@ -195,24 +195,40 @@ const Vault=(()=>{
  }
  const missed=()=>word('自动备份没有存成功，请手动备份一份。','自動備份沒有存成功，請手動備份一份。','The automatic backup was not saved. Save one yourself.','Chưa sao lưu tự động được. Hãy tự lưu một bản.');
  const panel=()=>`<div class="vaultPoints">${rows()}</div>`;
- // Android copies by itself and only asks when that fails. An iPhone web app cannot write files alone,
- // so ask there, at most every two weeks.
+ // Android 10 and later copy by themselves and only speak up when that fails. An iPhone web app cannot
+ // write files alone, so ask there, quietly: once a month at most, for one day, never because of an update.
+ const alone=()=>!!native?.copyOut&&!/Android 9\b/.test(navigator.userAgent);
+ function quiet(n){
+   const now=Date.now();
+   let m=recall();
+   if(m.v!==release()){
+     remember({v:release(),since:m.since||now,later:Math.max(m.later||0,now+3*day)});
+     return true
+   }
+   if(now<(m.later||0)||m.at&&m.n===n)return true;
+   if(m.asked&&now>=m.asked&&now-m.asked<day)return false;
+   if(now-Math.max(m.at||0,m.asked||0,m.since||now)<30*day)return true;
+   remember({asked:now});
+   return false
+ }
  function card(){
    if(!db.events.length&&!loadedBook&&names.length){
      const p=parse(names.at(-1));
      return `<div class="vaultCard"><b>${word('找到这台设备的自动恢复点','找到這台裝置的自動恢復點','Restore point found on this device','Có điểm khôi phục trên máy này')}</b>
        <small>${when(p)} · ${amount(p)}</small>${btn(word('查看并恢复','查看並恢復','Review and restore','Xem và khôi phục'),'vault:restore:'+p.name,'primary smallbtn')}</div>`
    }
-   if(native?.copyOut&&outside!==false&&!failed)return '';
-   const now=Date.now(),n=db.events.length,memo=recall();
-   if(n<5||now<(memo.later||0)||memo.at&&(now-memo.at<14*day||memo.n===n))return '';
-   const age=native?.copyOut?missed():memo.at?word('上次备份到别处是 {0} 天前。','上次備份到別處是 {0} 天前。','Last backup outside this device: {0} days ago.','Lần sao lưu ra ngoài gần nhất: {0} ngày trước.').replace('{0}',Math.floor((now-memo.at)/day)):
+   if(alone()&&outside!==false&&!failed)return '';
+   const now=Date.now(),n=db.events.length;
+   if(n<5||!alone()&&quiet(n))return '';
+   const memo=recall();
+   if(alone()&&(now<(memo.later||0)||memo.at&&(now-memo.at<14*day||memo.n===n)))return '';
+   const age=alone()?missed():memo.at?word('上次备份到别处是 {0} 天前。','上次備份到別處是 {0} 天前。','Last backup outside this device: {0} days ago.','Lần sao lưu ra ngoài gần nhất: {0} ngày trước.').replace('{0}',Math.floor((now-memo.at)/day)):
      word('这台设备还没有备份记录。','這台裝置還沒有備份記錄。','No backup recorded on this device yet.','Máy này chưa ghi nhận bản sao lưu nào.');
    const go=/iPhone|iPad|iPod/.test(navigator.userAgent)&&!native?word('存到 iCloud 云盘','存到 iCloud 雲碟','Save to iCloud Drive','Lưu vào iCloud Drive'):word('备份一份','備份一份','Back up now','Sao lưu ngay');
    return `<div class="vaultCard"><small>${age}</small><div class="row">${btn(go,'vault:offsite','outline smallbtn accent')}${btn(word('以后','以後','Later','Để sau'),'vault:later','sub small')}</div></div>`
  }
  async function handle(k,name){
-   if(k==='later'){remember({later:Date.now()+7*day});return render()}
+   if(k==='later'){remember({later:Date.now()+(alone()?7:30)*day});return render()}
    if(k==='offsite'){if(!native)settings();return act('export')}
    if(k!=='restore'||!form.test(name))return;
    const p=parse(name),raw=await device().read(name).catch(()=>null);
