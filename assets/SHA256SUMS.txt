@@ -1,0 +1,4 @@
+c544be8e5c1970876834e1219f27c13a0d1fb25e2fa110609c0444cf5e83a1bf *Live-Poker-Ledger-Android.apk
+4079cc2d634206075636e8059f7aadfd9c247bc4eddc8a7cea3a9c7de0b09714 *Live-Poker-Ledger-Hand-History.zip
+e55bd5546e71053cb3ec8356284586c40dd600b15662555846d1149ddbc54ce8 *Live-Poker-Ledger-Install.png
+0624b425b2ad299829e8bed70c57ef355079078630b2e398d96907d431bde669 *Live-Poker-Ledger-Web.zip

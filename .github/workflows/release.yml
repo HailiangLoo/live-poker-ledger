@@ -1,0 +1,35 @@
+name: Publish release
+
+on:
+  push:
+    branches: [publish]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check files
+        run: |
+          cd assets
+          sha256sum -c SHA256SUMS.txt
+      - name: Publish
+        run: |
+          set -euo pipefail
+          tag="$(cat VERSION)"
+          commit="$(cat COMMIT)"
+          # A published version is never overwritten.
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag already exists"; exit 1
+          fi
+          gh release create "$tag" assets/* --draft --target "$commit" \
+            --title "Live Poker Ledger $tag" --notes-file notes.md
+          test "$(gh release view "$tag" --json assets --jq '.assets | length')" = 5
+          gh release edit "$tag" --draft=false --latest
