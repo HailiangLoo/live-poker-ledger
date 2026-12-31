@@ -3985,7 +3985,7 @@ function exportFile(download=false){
  // Use the actual Taipei export time, even before the 08:00 poker-day boundary.
  const [day,hour,minute]=clock().split(/[T:]/);
  const filename=(storageIssue?T('待修复原件')+'-':'')+T('牌账备份 {0} {1}时{2}分.json',day,hour,minute);
- if(native){$('fileStatus').hidden=true;Vault.exporting(!storageIssue&&!saveFailed);native.exportFile(filename);return}
+ if(native){if($('fileStatus'))$('fileStatus').hidden=true;Vault.exporting(!storageIssue&&!saveFailed);native.exportFile(filename);return}
  const s=stored&&(saveFailed||storageIssue||stored!==loadedBook)?stored:JSON.stringify({...db,view:viewPrefs()});
  const whole=!storageIssue&&!saveFailed;return LPL.exportJSON(filename,s,download).then(ok=>{if(ok!==false&&whole)Vault.exported()})
 

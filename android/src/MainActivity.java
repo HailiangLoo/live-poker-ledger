@@ -1,11 +1,17 @@
 package local.tamsui.ledger;
 
 import android.app.Activity;
+import android.content.ContentResolver;
+import android.content.ContentUris;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.content.res.Configuration;
 import android.view.View;
+import android.database.Cursor;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Bundle;
+import android.provider.MediaStore;
 import android.util.AtomicFile;
 import android.webkit.*;
 import android.widget.FrameLayout;
@@ -18,12 +24,14 @@ import javax.net.ssl.HttpsURLConnection;
 public class MainActivity extends Activity {
     private WebView view;
     private FrameLayout frame;
-    private AtomicFile book,usage,handPending,beforeRestore,beforeUpgrade,vault;
+    private AtomicFile book,usage,handPending,beforeRestore,beforeUpgrade,vault,exported;
     private File points;
     // Activity instances may outlive one another. Compare and commit under one process lock.
     private static final Object LEDGER_LOCK=new Object();
     // Restore points are named by the web layer: time, version, reason, record counts, size and checksum.
     private static final java.util.regex.Pattern POINT=java.util.regex.Pattern.compile("\\d{8}T\\d{6}-[0-9.]{1,12}-[uabc]-\\d{1,7}-\\d{1,7}-\\d{1,9}-[0-9a-f]{8}");
+    private static final Object OUTSIDE_LOCK=new Object();
+    private static final String OUTSIDE="Download/Live Poker Ledger/",OUTSIDE_NAME="Live-Poker-Ledger-";
     private String opened;
     private byte[] unreadable;
     private int buildNumber;
@@ -41,6 +49,7 @@ public class MainActivity extends Activity {
         catch(android.content.pm.PackageManager.NameNotFoundException e){throw new IllegalStateException(e);}
         points=new File(getFilesDir(),"restore-points");
         vault=new AtomicFile(new File(getFilesDir(),"vault.json"));
+        exported=new AtomicFile(new File(getFilesDir(),"exported-at"));
         usage=new AtomicFile(new File(getFilesDir(),"usage.json"));
         handPending=new AtomicFile(new File(getFilesDir(),"hand-pending.json"));
         view=new WebView(this);
@@ -248,6 +257,79 @@ public class MainActivity extends Activity {
                 return !file.getBaseFile().exists();
             }
         }
+        // The same points are copied to Download/Live Poker Ledger, where they stay after an uninstall.
+        // Android 10 and later let an app add files there without a permission and show it only its own.
+        // A copy starts from a stored point, so nothing here can touch the ledger. Finished copies are only
+        // ever added: the app has no way to replace or remove one.
+        @JavascriptInterface public String listOutside(){
+            try{
+                StringBuilder out=new StringBuilder();
+                for(String n:outside().keySet())out.append(n).append('\n');
+                return out.toString();
+            }catch(Exception e){return "!";}
+        }
+        @JavascriptInterface public boolean copyOut(String name){
+            if(name==null||!POINT.matcher(name).matches()||android.os.Build.VERSION.SDK_INT<29)return false;
+            final byte[] data;
+            synchronized(LEDGER_LOCK){data=original(new AtomicFile(new File(points,name)));}
+            // Copies add up, so stop well before they could crowd out the ledger itself.
+            if(data==null||data.length==0||points.getUsableSpace()<LIMIT*4L)return false;
+            new Thread(()->{
+                boolean ok=false;
+                synchronized(OUTSIDE_LOCK){
+                    try{ok=outside().containsKey(name)||putOutside(name,data);}catch(Exception e){ok=false;}
+                }
+                tell("window.copiedOut && window.copiedOut("+ok+")");
+            }).start();
+            return true;
+        }
+        private java.util.TreeMap<String,Uri> outside() throws IOException {
+            if(android.os.Build.VERSION.SDK_INT<29)throw new IOException();
+            java.util.TreeMap<String,Uri> found=new java.util.TreeMap<>();
+            try(Cursor c=getContentResolver().query(MediaStore.Downloads.EXTERNAL_CONTENT_URI,new String[]{"_id","_display_name"},
+                    "is_pending=0 AND relative_path=?",new String[]{OUTSIDE},null)){
+                if(c==null)throw new IOException();
+                while(c.moveToNext()){
+                    String n=c.getString(1);
+                    if(n==null||!n.startsWith(OUTSIDE_NAME)||!n.endsWith(".json")||n.length()<OUTSIDE_NAME.length()+5)continue;
+                    n=n.substring(OUTSIDE_NAME.length(),n.length()-5);
+                    if(POINT.matcher(n).matches())found.put(n,ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI,c.getLong(0)));
+                }
+            }
+            return found;
+        }
+        // Stays hidden until every byte reads back. Anything incomplete is removed again.
+        private boolean putOutside(String name,byte[] data) throws IOException {
+            ContentResolver store=getContentResolver();
+            ContentValues row=new ContentValues();
+            row.put("_display_name",OUTSIDE_NAME+name+".json");
+            row.put("mime_type","application/json");
+            row.put("relative_path",OUTSIDE);
+            row.put("is_pending",1);
+            Uri at=store.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,row);
+            if(at==null)return false;
+            boolean ok=false;
+            try{
+                try(OutputStream out=store.openOutputStream(at,"w")){
+                    if(out==null)return false;
+                    out.write(data);
+                }
+                ByteArrayOutputStream back=new ByteArrayOutputStream(data.length);
+                try(InputStream in=store.openInputStream(at)){
+                    if(in==null)return false;
+                    byte[] block=new byte[8192];int n;
+                    while((n=in.read(block))!=-1)back.write(block,0,n);
+                }
+                if(!java.util.Arrays.equals(data,back.toByteArray()))return false;
+                row.clear();
+                row.put("is_pending",0);
+                store.update(at,row,null,null);
+                ok=outside().containsKey(name);
+                return ok;
+            }finally{if(!ok)store.delete(at,null,null);}
+        }
+        // When the last ledger export was written. The page may not be running to hear about it.
+        @JavascriptInterface public String exportedAt(){String s=readData(exported);return "!".equals(s)?"":s;}
         @JavascriptInterface public String loadVault(){String s=readData(vault);return "!".equals(s)?"":s;}
         @JavascriptInterface public boolean saveVault(String s){return s!=null&&s.length()<4096&&writeData(vault,s);}
         // Keep network loads disabled in the file WebView. Only a user-submitted
@@ -330,6 +412,9 @@ public class MainActivity extends Activity {
         runOnUiThread(()->view.evaluateJavascript(
             "window.notifyLedger && window.notifyLedger("+JSONObject.quote(s)+")",null));
     }
+    private void tell(String script){
+        runOnUiThread(()->{if(!isDestroyed())view.evaluateJavascript(script,null);});
+    }
 
     @Override protected void onActivityResult(int code,int result,Intent data){
         super.onActivityResult(code,result,data);
@@ -368,6 +453,7 @@ public class MainActivity extends Activity {
                     try(OutputStream out=getContentResolver().openOutputStream(data.getData(),"wt")){
                         out.write(dataBytes);
                     }
+                    if(code==SAVE)writeData(exported,Long.toString(System.currentTimeMillis()));
                     message(code==SAVE_USAGE?"已导出使用分析":"已导出本机备份");
                 }
             }catch(Exception ex){message("文件读写失败，请检查空间和文件大小");}

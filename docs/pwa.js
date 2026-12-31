@@ -28,7 +28,7 @@ const LPL = (() => {
    view?.addEventListener('scroll',refit)
  }
  const locale = /^vi(?:-|$)/i.test(navigator.language)?'vi':'zh-Hant';
- const version='1.0.7';
+ const version='1.0.8';
  const label = I18n.word;
  const repo='https://github.com/HailiangLoo/live-poker-ledger';
  const url=repo+'/releases/latest';
