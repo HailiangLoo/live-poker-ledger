@@ -151,6 +151,10 @@ Trong giai đoạn thử nghiệm, máy chủ giữ nội dung đã gửi, câu 
 
 Địa điểm và mức tự tạo dùng định dạng sao lưu v3 từ phiên bản 0.9.38. Vẫn nhập được v1 và v2. Buổi nhập vào giữ quy tắc lúc mở bàn.
 
+**Điểm khôi phục tự động (từ 1.0.7).** Ứng dụng tự giữ một bản sổ ở vùng riêng trên máy sau khi cập nhật, khi mở lần đầu trong ngày, sau khi có thay đổi và trước khi nhập dữ liệu. Giữ từng ngày trong một tuần, sau đó theo tuần và tháng, tối đa khoảng 24 bản. Vào **Sổ và sao lưu**, mở **Điểm khôi phục** rồi chọn **Khôi phục** để gộp hoặc thay toàn bộ sổ. Nếu không lưu được điểm khôi phục, sổ vẫn được lưu bình thường và phần cài đặt sẽ nhắc bạn xuất bản sao.
+
+Điểm khôi phục nằm trên cùng thiết bị. Gỡ ứng dụng hoặc xóa dữ liệu web sẽ xóa các bản này. Ứng dụng web trên iPhone không thể tự ghi vào iCloud, nên trang chính thỉnh thoảng sẽ nhắc bạn lưu một bản vào iCloud Drive.
+
 Ứng dụng giữ bản trước cập nhật và bản trước khôi phục riêng trên máy nếu đủ dung lượng. Tải các bản này trong cài đặt. Lần cập nhật hoặc khôi phục tiếp theo có thể thay bản trước. Nếu không thấy sổ, kiểm tra đúng trình duyệt, thiết bị và biểu tượng. Đừng xóa dữ liệu web, gỡ ứng dụng hoặc ghi đè lên bản tốt. Lưu riêng tệp gốc bị lỗi. Tệp rỗng không khôi phục được dữ liệu đã mất.
 
 ## Dành cho nhà phát triển và trợ lý chuyển dữ liệu

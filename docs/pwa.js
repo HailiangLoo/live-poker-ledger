@@ -28,7 +28,7 @@ const LPL = (() => {
    view?.addEventListener('scroll',refit)
  }
  const locale = /^vi(?:-|$)/i.test(navigator.language)?'vi':'zh-Hant';
- const version='1.0.6';
+ const version='1.0.7';
  const label = I18n.word;
  const repo='https://github.com/HailiangLoo/live-poker-ledger';
  const url=repo+'/releases/latest';
@@ -342,12 +342,12 @@ const LPL = (() => {
    const file=new File([bytes],name,{type:'application/json'});
    if (!download && navigator.share) {
      try { if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file]}); return} }
-     catch(e) {if(e.name==='AbortError')return}
+     catch(e) {if(e.name==='AbortError')return false}
    }
    const a=document.createElement('a'),src=URL.createObjectURL(file);
    a.href=src;a.download=name;
    const container=document.querySelector('dialog[open]')||document.body;
    container.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(src),60000)
  }
- return {start,locale,first,tour,exampleGames,help,backupHelp,manageCopy,checkUpdate,exportJSON,savePrevious,managePrevious,hasPrevious:()=>!!previous,openWeb:()=>{tryWeb=true;render();root.scrollTop=0}}
+ return {version,start,locale,first,tour,exampleGames,help,backupHelp,manageCopy,checkUpdate,exportJSON,savePrevious,managePrevious,hasPrevious:()=>!!previous,openWeb:()=>{tryWeb=true;render();root.scrollTop=0}}
 })();

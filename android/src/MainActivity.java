@@ -18,9 +18,12 @@ import javax.net.ssl.HttpsURLConnection;
 public class MainActivity extends Activity {
     private WebView view;
     private FrameLayout frame;
-    private AtomicFile book,usage,handPending,beforeRestore,beforeUpgrade;
+    private AtomicFile book,usage,handPending,beforeRestore,beforeUpgrade,vault;
+    private File points;
     // Activity instances may outlive one another. Compare and commit under one process lock.
     private static final Object LEDGER_LOCK=new Object();
+    // Restore points are named by the web layer: time, version, reason, record counts, size and checksum.
+    private static final java.util.regex.Pattern POINT=java.util.regex.Pattern.compile("\\d{8}T\\d{6}-[0-9.]{1,12}-[uabc]-\\d{1,7}-\\d{1,7}-\\d{1,9}-[0-9a-f]{8}");
     private String opened;
     private byte[] unreadable;
     private int buildNumber;
@@ -36,6 +39,8 @@ public class MainActivity extends Activity {
         beforeUpgrade=new AtomicFile(new File(getFilesDir(),"ts-ledger.before-upgrade"));
         try{buildNumber=getPackageManager().getPackageInfo(getPackageName(),0).versionCode;}
         catch(android.content.pm.PackageManager.NameNotFoundException e){throw new IllegalStateException(e);}
+        points=new File(getFilesDir(),"restore-points");
+        vault=new AtomicFile(new File(getFilesDir(),"vault.json"));
         usage=new AtomicFile(new File(getFilesDir(),"usage.json"));
         handPending=new AtomicFile(new File(getFilesDir(),"hand-pending.json"));
         view=new WebView(this);
@@ -205,6 +210,46 @@ public class MainActivity extends Activity {
                 return "".equals(readData(beforeRestore));
             }
         }
+        // Restore points sit in their own folder. No method here touches the ledger file.
+        @JavascriptInterface public String listPoints(){
+            synchronized(LEDGER_LOCK){
+                String[] all=points.list();
+                StringBuilder out=new StringBuilder();
+                if(all!=null){
+                    java.util.Arrays.sort(all);
+                    for(String n:all)if(POINT.matcher(n).matches())out.append(n).append('\n');
+                }
+                return out.toString();
+            }
+        }
+        // Copies exactly what is stored, and only while this window holds the same ledger.
+        @JavascriptInterface public boolean savePoint(String name){
+            synchronized(LEDGER_LOCK){
+                if(name==null||!POINT.matcher(name).matches()||opened==null||opened.isEmpty()||"!".equals(opened)||!opened.equals(readData(book)))return false;
+                if(!points.isDirectory()&&!points.mkdirs())return false;
+                // Leave room for the ledger itself on a nearly full phone.
+                if(points.getUsableSpace()<LIMIT*4L)return false;
+                return writeData(new AtomicFile(new File(points,name)),opened);
+            }
+        }
+        @JavascriptInterface public String readPoint(String name){
+            synchronized(LEDGER_LOCK){
+                if(name==null||!POINT.matcher(name).matches())return "";
+                String s=readData(new AtomicFile(new File(points,name)));
+                return "!".equals(s)?"":s;
+            }
+        }
+        // The last three points cannot be removed, whatever the web layer asks for.
+        @JavascriptInterface public boolean deletePoint(String name){
+            synchronized(LEDGER_LOCK){
+                if(name==null||!POINT.matcher(name).matches()||listPoints().split("\n").length<=3)return false;
+                AtomicFile file=new AtomicFile(new File(points,name));
+                file.delete();
+                return !file.getBaseFile().exists();
+            }
+        }
+        @JavascriptInterface public String loadVault(){String s=readData(vault);return "!".equals(s)?"":s;}
+        @JavascriptInterface public boolean saveVault(String s){return s!=null&&s.length()<4096&&writeData(vault,s);}
         // Keep network loads disabled in the file WebView. Only a user-submitted
         // hand can use this fixed API endpoint, with no cookies or redirects.
         @JavascriptInterface public void describeHand(int id,String body){

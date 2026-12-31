@@ -2019,6 +2019,12 @@ html:is(:lang(en),:lang(vi)) .headerSeg button{padding:3px 7px;font-size:12px}
 .hasVenues .filterSet:has([data-do^="scope:t-"]) .filterButtons{display:flex;flex-wrap:wrap;gap:5px}
 .hasVenues .filterSet:has([data-do^="scope:t-"]) .filterButtons button{flex:1 1 auto;max-width:100%;padding-inline:9px;overflow-wrap:anywhere}
 .hasVenues .filterSet:has([data-do^="scope:t-"]) .filterButtons button{flex-basis:42%}
+.vaultCard{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;padding:10px 12px;margin-bottom:10px;border:1px solid var(--line);border-radius:12px}
+.vaultCard .row{flex:none}
+.vaultPoint{padding:8px 0;border-top:1px solid var(--line)}
+.vaultPoint span{min-width:0}
+.vaultPoint b,.vaultPoint small{display:block}
+.vaultPoint button{flex:none;min-height:40px}
 
 /* Leave the top cutout and home indicator clear in standalone mode. */
 html{-webkit-text-size-adjust:100%}

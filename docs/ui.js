@@ -1702,7 +1702,7 @@ function render(){
    root.innerHTML=`<main><section class="stack"><h2>${T('账本与备份')}</h2>
      <p class="neg">${T('本机账本读取失败，已暂停写入。请勿卸载。')}</p>
      <small>${T('先另存原文件，再选择完整备份恢复。')}</small>
-     ${btn(T('账本与备份'),'settings','primary')}</section></main>`;
+     ${btn(T('账本与备份'),'settings','primary')}${Vault.panel()}</section></main>`;
    return
  }
  if(page==='notebook'){root.innerHTML=HandBook.view();return}
@@ -1723,7 +1723,7 @@ function render(){
  ${btn(icon('odds')+T('算牌'),'odds','row sub analytics',`aria-label="${T('算牌')}"`)}
  ${window.tsGuide?btn('<span>?</span>','guide','sub guideButton',`aria-label="${T('问题与答复')}" title="${T('问题与答复 ·')} ${window.tsGuide.length} ${T('项')}"`):''}
  ${btn(icon('settings'),'settings','sub',`aria-label="${T('账本与备份')}" title="${T('账本与备份')}"`)}</div>`}</header>
- <main>${liveBar}
+ <main>${liveBar}${page==='home'?Vault.card():''}
  ${({home,table,stats:analysis,list:ledger,players:playersPage,form})[page]()}
  </main>${page==='form'?'':`<nav aria-label="${T('底部导航')}">${bars}</nav>`}</div>`;
  if(page==='form')preview();
@@ -3934,7 +3934,7 @@ async function previousAction(remove){
  const name='Poker-Ledger-before-restore-'+clock().replace(':','-')+'.json';
  if(remove&&!await ask(T('删除替换前副本？'),T('只删除这份副本，保留当前账本。'),T('删除副本'),true))return;
  if(native){
-   if(!remove)return native.exportPrevious(name);
+   if(!remove){Vault.exporting(false);return native.exportPrevious(name)}
    if(!native.deletePrevious())throw Error(staleMessage())
  }else if(hasRecovery())await LPL.managePrevious(remove,name);
  else if(remove)localStorage.removeItem(key+'.previous');
@@ -3972,7 +3972,7 @@ function settings(){
  ${btn(T(storageIssue?'另存原文件（待修复）':saveFailed?'导出上次保存的账本':'导出备份'),'export','primary')}
  ${btn(T('导入数据'),'import','outline')}
  ${LPL.backupHelp()}<small id="fileStatus" role="status" hidden></small>
- <div id="restoreCopy">${previousControls()}</div>${btn(T('玩家库'),'players','outline')}
+ ${Vault.panel()}<div id="restoreCopy">${previousControls()}</div>${btn(T('玩家库'),'players','outline')}
 
  <details><summary>${T('结算口径')}</summary>${db.venues?.length?`<small>${Venues.word('下列为 TS 初始预设。已修改和新增的级别按开场时保存的规则结算。','下列為 TS 初始預設。已修改和新增的級別按開場時儲存的規則結算。','The original TS presets are shown below. Edited and new stakes use the terms saved at buy-in.','Dưới đây là mức TS ban đầu. Mức mới hoặc đã sửa áp dụng quy tắc khi vào bàn.')}</small>`:''}${estimateHistory()}<p class="dim">${T('现金兑出已含名次奖励。扣除各组本金、实付行政费和场内杂费后得到净利。按各级别本金与起始码量换算，扣买入的 1% 作为前三名奖池，再四舍五入到整百。1,200 扣 12 元，2,300 扣 23 元，6,600 扣 66 元，11,000 扣 110 元。预估未含前三名奖金，实际领到的金额可直接修改。6,600 第三级（最后 50 分钟）入座及重购行政费默认 300。限时桌沿用 PBT 分类。跑马支持 2～10 人。按各池锁定时已知的牌枚举，只有本人能争的池计入 EV。橙线按每码本金估算，实际结算不变。')}</p></details>`)
 }
@@ -3985,9 +3985,9 @@ function exportFile(download=false){
  // Use the actual Taipei export time, even before the 08:00 poker-day boundary.
  const [day,hour,minute]=clock().split(/[T:]/);
  const filename=(storageIssue?T('待修复原件')+'-':'')+T('牌账备份 {0} {1}时{2}分.json',day,hour,minute);
- if(native){$('fileStatus').hidden=true;native.exportFile(filename);return}
+ if(native){$('fileStatus').hidden=true;Vault.exporting(!storageIssue&&!saveFailed);native.exportFile(filename);return}
  const s=stored&&(saveFailed||storageIssue||stored!==loadedBook)?stored:JSON.stringify({...db,view:viewPrefs()});
- return LPL.exportJSON(filename,s,download)
+ const whole=!storageIssue&&!saveFailed;return LPL.exportJSON(filename,s,download).then(ok=>{if(ok!==false&&whole)Vault.exported()})
 
 }
 
@@ -4090,6 +4090,7 @@ async function confirmReplacement(incoming){
  if(!Object.hasOwn(incoming,'draft'))return;
  if(!storageIssue)flushLiveNote();
  const expected=loadedBook;
+ Vault.capture('c');
  const review=importReview(incoming.events,[...(incoming.pokerHands||[]),incoming.pokerDraft,...(incoming.freeHands||[])],incoming.draft);
  if(!await ask(T('替换本机账本？'),`${T('整本恢复会替换本机全部记录、玩家与现场草稿。')}\n${T('当前')}　${storageIssue?T('本机账本无法读取'):inventory(db)}\n${T('备份')}　${inventory(incoming)}\n${T('请先另存当前备份。确定替换吗？')}`,T('替换账本'),true,review))return;
  try{await replaceLedger(incoming,expected)}catch(e){toast(e.message);return}
@@ -4134,6 +4135,7 @@ window.receiveLedger=async function(s){
   ].filter(Boolean).join('\n');
   const replaceOption=full?`<button type="button" data-choice="replace" class="sub neg full replaceOption">${T('用备份替换整个账本…')}</button>`:'';
   const info=full||incoming.players.length||moreHands||notes.length?`<small class="fileInventory">${esc(inventory(incoming))}</small>`:'';
+  Vault.capture('c');
   const choice=await decisionDialog(T(full?'导入完整备份':'导入历史记录'),message,
     confirmButtons(T('合并导入'))+replaceOption,false,info+review);
   if(choice==='replace'&&full)return await confirmReplacement(incoming);
@@ -4157,6 +4159,7 @@ $('import').onchange=async e=>{
  finally{e.target.value=''}
 };
 window.notifyLedger=msg=>{
+ if(msg==='已导出本机备份'&&Vault.waiting())Vault.exported();
  const status=$('fileStatus');
  if(!modal.open||!status){toast(T(msg));return}
  status.textContent=T(msg);
@@ -4194,6 +4197,7 @@ async function act(action,trigger){
  if(page==='form'&&!modal.open)collect();
  if((k==='quick'||k==='separate'||k==='nav'&&v==='table'&&!d)&&!Venues.choices().length)return Venues.handle('tierEdit',Venues.active());
  switch(k){
+ case 'vault':return Vault.handle(v,action.split(':')[2]);
  case 'note':return FreeNotes.handle(v,...action.split(':').slice(2));
  case 'hb':return HandBook.handle(v,...action.split(':').slice(2));
  case 'ht':return HandText.handle(v);
@@ -4246,7 +4250,7 @@ async function act(action,trigger){
      change(()=>db.language=v);I18n.set(v);render();settings()
    }
    break;
- case 'upgradeBackup':native.exportUpgrade('Poker-Ledger-before-upgrade-'+clock().replace(':','-')+'.json');break;
+ case 'upgradeBackup':Vault.exporting(false);native.exportUpgrade('Poker-Ledger-before-upgrade-'+clock().replace(':','-')+'.json');break;
  case 'upgradeDelete':
    if(await ask(T('删除升级前副本？'),T('只删除这份副本，保留当前账本。'),T('删除副本'),true)){
      if(!native.deleteUpgrade())throw Error(staleMessage());
@@ -4675,5 +4679,6 @@ try{
  storageIssue=true;db=blank();configureBook();render()
 }
 HandText.watchLater();
+Vault.start();
 Usage.init();
 LPL.start()

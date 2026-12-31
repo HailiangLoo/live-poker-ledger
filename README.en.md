@@ -149,6 +149,10 @@ During testing, the server retains submitted conversations, questions, estimates
 
 Custom venues and stakes use backup format v3, supported from 0.9.38. Earlier v1 and v2 ledgers can still be imported. Imported sessions retain their historical terms.
 
+**Automatic restore points (from 1.0.7).** The app keeps a copy of the ledger in its own space on the device after an update, when first opened each day, after changes and before an import. Copies stay daily for a week, then weekly and monthly, up to about 24. Open **Restore points** in **Settings & backup** and tap **Restore** to merge a copy or replace the ledger. If a copy cannot be stored, the ledger still saves and settings asks you to export.
+
+Restore points live on the same device. Removing the app or clearing site data deletes them. An iPhone web app cannot write to iCloud by itself, so Home reminds you from time to time to save a backup to iCloud Drive.
+
 The app keeps separate local copies before an upgrade and before a full restore where storage permits. Download these copies in settings. A later operation can replace them. If records disappear, check the original browser, device and icon. Avoid clearing site data, removing the app or overwriting a good backup. Save any unreadable original separately. An empty or damaged file cannot reconstruct missing records.
 
 ## Developers and data conversion
