@@ -48,6 +48,7 @@ const FreeNotes=(()=>{
  }
  const counts=book=>book.freeHands?.length?' · '+T('自由记录 {0} 条',book.freeHands.length):'';
  const all=()=>[...list(),db.freeDraft].filter(Boolean);
+ function follow(ev){for(const n of all())if(n.sessionId===ev.id&&Venues.venue(n)!==Venues.venue(ev))Venues.assign(n,Venues.venue(ev))}
  function forgetSession(id){for(const n of all())if(n.sessionId===id)delete n.sessionId}
  function forgetPlayer(id){for(const n of all())for(const p of n.players)if(p.id===id){p.name=nameIn(p);delete p.id}}
  // Only the filters a plain note can answer. Position, street and action need a structured hand.
@@ -319,5 +320,5 @@ const FreeNotes=(()=>{
  }
  // Shown in the hand library while something is unsaved.
  const draftRow=()=>db.freeDraft?`<div class="hbDraft spread"><small>${T('自由记录草稿')} · ${esc(db.freeDraft.body.trim().slice(0,16))}</small>${btn(T('继续')+' ›','note:resume','sub accent small')}</div>`:'';
- return {list,validate,incoming,merge,counts,forgetSession,forgetPlayer,matches,searchText,nameIn,item,card,dot,inputEvent,create,close,handle,draftRow,isNote:h=>typeof h?.body==='string'}
+ return {list,validate,incoming,merge,counts,follow,forgetSession,forgetPlayer,matches,searchText,nameIn,item,card,dot,inputEvent,create,close,handle,draftRow,isNote:h=>typeof h?.body==='string'}
 })();

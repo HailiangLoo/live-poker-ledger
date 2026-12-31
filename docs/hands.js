@@ -143,6 +143,14 @@ const HandBook=(()=>{
    modal.close();
    toast(synced?T('已关联牌局，时间同步为 {0}',hand.at.slice(5).replace('T',' ')):T('已关联牌局'))
  }
+ // Hands recorded in a session go with it to another venue. Blinds, cards and actions stay as written.
+ function retarget(h,ev){
+   if(ev.stake!=null)h.stake=ev.stake;
+   delete h.structure;delete h.venueId;Object.assign(h,termsOf(ev))
+ }
+ function follow(ev){
+   for(const h of [...books(),db.pokerDraft])if(h?.sessionId===ev.id&&Venues.venue(h)!==Venues.venue(ev))retarget(h,ev)
+ }
  // A different venue's table is only implied when recording directly from that table.
  function handTable(){
    const d=draft();
@@ -1946,7 +1954,12 @@ const HandBook=(()=>{
      commit(h){
        if(db.pokerDraft||!validRecord(h))throw Error(T('请核对独立手牌记录'));
        if(h.sessionId&&!sessionBy(h.sessionId)&&draft()?.id!==h.sessionId)throw Error(T('未找到原牌局'));
-       change(()=>{db.pokerDraft=h});
+       const ev=sessionBy(h.sessionId);
+       change(()=>{
+         // The session may have moved while the transcription was running.
+         if(ev&&Venues.venue(ev)!==Venues.venue(h))retarget(h,ev);
+         db.pokerDraft=h
+       });
        start(h,true)
      }},recovery)
  }
@@ -2693,6 +2706,6 @@ const HandBook=(()=>{
  function entry(cls,history=false){
    return btn(T(db.pokerDraft?(history?'继续草稿':'继续手牌草稿'):(history?'＋ 记一手':'＋ 记手牌')),'hb:start',cls)
  }
- return {entry,sessionMid,sessionCaption,fromNote,chipGroups,previewFrame,playerPage,linked,forSession,sessionRow,startForSession,pickPlayer,syncPlayer,maybeLoadMore,rememberScroll:t=>{currentPage().top=t},scrollTop:()=>currentPage().top,section,inputEvent,handle,back,validate,merge,incoming,counts,reset,showPlayers,setTab,isHistory:()=>history,
+ return {entry,sessionMid,sessionCaption,fromNote,follow,chipGroups,previewFrame,playerPage,linked,forSession,sessionRow,startForSession,pickPlayer,syncPlayer,maybeLoadMore,rememberScroll:t=>{currentPage().top=t},scrollTop:()=>currentPage().top,section,inputEvent,handle,back,validate,merge,incoming,counts,reset,showPlayers,setTab,isHistory:()=>history,
    screen:()=>screen,view:()=>screen==='editor'?editor(hand):screen==='replay'?replayView(hand):screen==='review'?reviewDraft(hand):detailView(hand)}
 })();

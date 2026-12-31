@@ -162,6 +162,45 @@ const Venues=(()=>{
    if(id===builtin&&!place(id))(db.venues??=[]).push({id,name:'TS 淡水',tiers:[]});
    return place(id)
  }
+ // A record can move to another venue. What was paid is a fact, so only a stake of the same price is
+ // picked for it. Without one, the session keeps its own terms, listed at the new venue on save.
+ function picker(id,e,home=venue(e)){
+   const ids=[builtin,...list().filter(v=>!v.archived||v.id===home).map(v=>v.id)];
+   return ids.length<2?'':`<label class="venueField"><span>${label()}</span><select id="${id}" data-initial="${esc(venue(e))}">${ids.map(v=>
+     `<option value="${esc(v)}" ${v===venue(e)?'selected':''}>${esc(name(v))}</option>`).join('')}</select></label>`
+ }
+ function assign(e,id,home){
+   if(id!==builtin&&id!==home&&(!place(id)||place(id).archived))throw Error(T('场地已不可用'));
+   delete e.venueId;Object.assign(e,stamp(id))
+ }
+ function carry(e,id){
+   const r=rule(e);
+   if(!r||r.buy!==e.buy||price(r)!==e.stake)return null;
+   const t={...(r.id?clone(r):initial(e.stake)),id:'t-'+uid()},names=allTiers(id).map(([,n])=>n),base=(t.label||fmt(t.chips)).slice(0,11).trim();
+   for(let n=1;names.includes(levelName(t));n++)t.label=base+(n>1?' ('+n+')':'');
+   return validTier(t)?{stake:price(t),venueId:id,structure:t}:null
+ }
+ function move(e,id,fresh=false){
+   const v=place(id),stack=rule(e)?.chips;
+   if(id!==builtin&&(!v||v.archived))throw Error(T('场地已不可用'));
+   const rank=k=>(hidden(v,k)?2:0)+(rule(k).chips===stack?0:1);
+   const same=allTiers(id).map(([k])=>k).filter(k=>rule(k).buy===e.buy&&price(rule(k))===e.stake).sort((a,b)=>rank(a)-rank(b))[0];
+   const k=same??(fresh?current(2300,id):null);
+   if(k!=null)return terms(k);
+   const own=carry(e,id);
+   if(!own)throw Error(word('「{0}」没有这个价位的级别，请先在「场地与级别」添加。','「{0}」沒有這個價位的級別，請先在「場地與級別」新增。','{0} has no stake at this price. Add it under Venues & stakes first.','{0} chưa có mức giá này. Hãy thêm trong «Địa điểm và mức» trước.').replace('{0}',()=>name(id)));
+   return own
+ }
+ const unlisted=e=>!!e.structure&&!rule(e.structure.id);
+ function adopt(e){
+   if(!unlisted(e))return;
+   const v=ensureVenue(e.venueId);
+   if(!v)throw Error(T('场地已不可用'));
+   v.tiers.push(clone(e.structure))
+ }
+ const unlistedNote=e=>unlisted(e)?word('「{0}」还没有这个级别，保存时会一并加上。','「{0}」還沒有這個級別，儲存時會一併加上。','{0} does not list this stake yet. Saving adds it.','{0} chưa có mức này. Khi lưu sẽ thêm vào.').replace('{0}',()=>name(venue(e))):'';
+ // Say where a record went when the current view does not show that venue.
+ const elsewhere=e=>inFilter(e)?'':' · '+word('已记到「{0}」','已記到「{0}」','now under {0}','đã ghi ở {0}').replace('{0}',()=>name(venue(e)));
  // Only links at this venue count. A saved structure keeps its identity even after repricing.
  function referenced(id,k){
    const records=[...db.events,db.draft,...(db.pokerHands||[]),db.pokerDraft,...(db.freeHands||[]),db.freeDraft,HandText.pending()?.seed];
@@ -414,5 +453,6 @@ const Venues=(()=>{
    }
  }
  return {builtin,title,label,home,venue,name,active,multi,all,stamp,context,flag,summary,describe,filterStakes,filterKey,inFilter,
-   key,token,rule,rate,choices,terms,current,compact,stakeClass,validate,merge,header,settingsRow,menu,addStake,handle,word}
+   key,token,rule,rate,choices,terms,current,compact,stakeClass,validate,merge,header,settingsRow,menu,addStake,handle,word,
+   picker,assign,move,adopt,unlisted,unlistedNote,elsewhere}
 })();

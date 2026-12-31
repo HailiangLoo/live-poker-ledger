@@ -55,6 +55,7 @@ Tap the venue in the upper left to switch between a single venue and all venues.
 - You can delete unused custom venues and stakes. Archive those linked to records or drafts to keep the history and finish any active session. TS Tamsui stays available, and its built-in stakes can be archived.
 - Find past sessions under all venues. Restore a venue in the venue switcher or a stake under **Manage**. Restoring a venue keeps individual stake archive settings.
 - New defaults apply only to future sessions. Older entries without a venue stay under TS Tamsui. Custom structures support visual entry and local shorthand. Online chat uses the original TS structures.
+- Recorded something at the wrong venue? Open it, tap **Edit** and choose another **Venue** at the top. This works for timed games, tournaments, Omaha and other income or expenses. Hands and notes of the session move with it. Amounts paid, times and the payout stay as recorded. If the new venue has no stake at that price, saving adds it.
 
 ## What to tap under ＋
 

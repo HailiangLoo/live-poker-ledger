@@ -2014,6 +2014,10 @@ html:is(:lang(en),:lang(vi)) .headerSeg button{padding:3px 7px;font-size:12px}
 .vArchive>div{border-top:1px solid var(--line);font-size:14px}
 .vArchive>div span,#decisionTitle{overflow-wrap:anywhere;min-width:0}
 .vArchive button{flex:none}.vManageFoot button{padding-inline:3px;font-size:14px}
+.venueField,.quickForm .venueField{display:flex;align-items:center;gap:10px;font-size:14px}
+.venueField span{flex:none}
+.venueField select{flex:1;min-width:0;width:auto;min-height:42px;padding:7px 10px;font-weight:650;text-overflow:ellipsis}
+.venueNote{line-height:1.5;overflow-wrap:anywhere}
 .venueStakes,.quickSetup .venueStakes{flex-wrap:wrap}
 .quickForm>.seg.venueStakes button,.quickSetup .seg.venueStakes button{flex:1 0 40%;white-space:normal;overflow-wrap:anywhere;max-width:100%;font-size:14px}
 .hasVenues .filterSet:has([data-do^="scope:t-"]) .filterButtons{display:flex;flex-wrap:wrap;gap:5px}

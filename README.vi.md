@@ -55,6 +55,7 @@ Chạm tên ở góc trên bên trái để chọn một địa điểm hoặc *
 - Có thể xóa địa điểm và mức tự tạo chưa từng dùng. Nếu đã có lịch sử hoặc bản nháp, hãy lưu trữ để ẩn khi tạo mới. Bạn vẫn có thể chốt buổi đang chơi. TS Tamsui luôn được giữ lại, các mức có sẵn có thể lưu trữ.
 - Xem lịch sử ở **Tất cả địa điểm**. Khôi phục địa điểm trong trình chọn hoặc khôi phục mức ở phần quản lý. Khôi phục địa điểm không tự mở lại các mức đã lưu trữ.
 - Thay đổi mặc định chỉ áp dụng cho buổi mới. Mục cũ chưa có địa điểm thuộc TS Tamsui. Mức tự tạo hỗ trợ ghi trên bàn và ghi tắt trên máy. Trò chuyện trực tuyến dùng cấu trúc TS ban đầu.
+- Ghi nhầm địa điểm? Mở mục đó, chạm **Sửa** rồi chọn lại **Địa điểm** ở trên cùng. Áp dụng cho bàn tính giờ, giải đấu, Omaha và thu chi. Ván bài và ghi chú của buổi đó cũng chuyển theo. Tiền đã trả, thời gian và số thực nhận giữ nguyên. Nếu nơi mới chưa có mức giá đó, khi lưu sẽ tự thêm.
 
 ## Chọn mục trong nút ＋
 
