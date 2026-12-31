@@ -2937,6 +2937,9 @@ function handFaces(cards){
  }catch{return esc(cards)}
 }
 const equityPct=eq=>(eq*100).toFixed(2)+'%';
+// Hero's share of the money in the pot, which is the equity the hand needs to break even.
+const potOdds=(cost,pot)=>valid(cost)&&pot>0&&cost<=pot?
+ `<div class="spread potOdds"><span>${T('底池赔率 · 投入 ÷ 总池')}</span><b>${equityPct(cost/pot)}</b></div>`:'';
 // Older multiway records store Hero's equity only. Reconstruct opponent
 // shares from the saved cards without changing the ledger or Hero's result.
 async function fillSeatEquity(id,h,opponents){
@@ -2985,6 +2988,7 @@ function handRow(e,i,context=''){
     <details class="handMath"><summary class="fold"><span>${T('底池明细')}</span>${res.delta==null?'':`<b><span class="evLabel">${T('EV − 实际')}</span> ${amt(roundEV(res.delta))} ${T('元')}</b>`}</summary>
      ${handMoney(e,res)}
      <div class="two">${stat(T('本人净投入'),fmt(h.cost))}${stat(T(h.pots?'加权权益':'我的权益'),equityPct(h.eq))}${stat(T('实际分回'),fmt(h.got))}${stat(T('预期分回'),fmt(res.expected))}</div>
+     ${potOdds(h.cost,h.pot)}
      ${h.chipNotes?.dead?`<small>${T('额外死钱')} ${fmt(h.chipNotes.dead)} ${T('码')}</small>`:''}
      <p>${T('净码差额 = EV 净码 − 实际净码。按未取整的权益计算。')}</p>
     </details>
@@ -3346,9 +3350,11 @@ function runQuote(){
  $('runEquity').hidden=!!(s.result&&s.split);
  $('playerResults').innerHTML='';
  box.hidden=true;box.textContent='';
- if(!s.result||(!s.sides.length&&!s.edit&&!s.split))return;
+ if(!s.result)return;
  const d=runNumbers();
  if(!d)return;
+ const odds=potOdds(d.cost,d.pot);
+ if(!s.sides.length&&!s.edit&&!s.split){box.hidden=!odds;box.innerHTML=odds;return}
  if(d.pots||s.split){
    const pots=d.pots||[{...s.result.pots[0],amount:d.pot}];
    const method=s.holeCount>2&&s.split?`<small>${omahaMethod(!s.result.exact,s.result.count)}</small>`:'';
@@ -3360,6 +3366,7 @@ function runQuote(){
  box.hidden=false;
  const old=s.edit&&TS.priceRule(s.session)?roundEV(TS.handResult(JSON.parse(s.edit.original),s.session).delta):null;
  box.innerHTML=`<div class="spread wrap"><small>${T('可争底池')} <b>${fmt(d.pot)}</b></small><small>${T('预期分回')} <b>${fmt(r.expected)}</b></small></div>
+ ${odds}
  <div class="spread wrap"><span><span class="evLabel">${T('EV − 实际')}</span> · NT$</span><b>${old!=null&&old!==delta?amt(old)+' → ':''}${delta==null?'—':amt(delta)}</b></div>`
 }
 function faces(a,n){

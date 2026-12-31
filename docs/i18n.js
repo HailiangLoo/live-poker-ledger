@@ -422,6 +422,7 @@ const I18n=(()=>{
   "实际净利加上各手差额，得到 EV 净利。实领不变。": ["實際淨利加上各手差額，得到 EV 淨利。實領不變。","Add each hand’s difference to actual net profit to get EV net. Your payout stays the same.","Lãi EV bằng lãi thực cộng chênh lệch các ván. Tiền nhận không đổi."],
   "底池明细": ["底池明細","Pot details","Chi tiết pot"],
   "可争底池": ["可爭底池","Eligible pot","Pot tranh"],
+  "底池赔率 · 投入 ÷ 总池": ["底池賠率 · 投入 ÷ 總池","Pot odds · put in ÷ pot","Pot odds · đã góp ÷ pot"],
   "实际分回": ["實際分回","Returned","Thực thu"],
   "预期分回": ["預期分回","Expected return","Kỳ vọng"],
   "净码差额 = EV 净码 − 实际净码。按未取整的权益计算。": ["淨碼差額 = EV 淨碼 − 實際淨碼。按未取整的權益計算。","Chip gap = EV chips − actual net chips, using unrounded equity.","Chênh chip = chip EV − chip thực. Tính theo equity chưa làm tròn."],
