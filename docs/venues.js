@@ -164,10 +164,33 @@ const Venues=(()=>{
  }
  // A record can move to another venue. What was paid is a fact, so only a stake of the same price is
  // picked for it. Without one, the session keeps its own terms, listed at the new venue on save.
- function picker(id,e,home=venue(e)){
-   const ids=[builtin,...list().filter(v=>!v.archived||v.id===home).map(v=>v.id)];
-   return ids.length<2?'':`<label class="venueField"><span>${label()}</span><select id="${id}" data-initial="${esc(venue(e))}">${ids.map(v=>
-     `<option value="${esc(v)}" ${v===venue(e)?'selected':''}>${esc(name(v))}</option>`).join('')}</select></label>`
+ const offered=home=>[builtin,...list().filter(v=>!v.archived||v.id===home).map(v=>v.id)];
+ function picker(id,e,home=venue(e),title=`<small>${label()}</small>`){
+   const own=esc(venue(e)),caption=esc(name(venue(e)));
+   return offered(home).length<2?'':`<div class="spread venueField">${title}<input type="hidden" id="${id}" value="${own}" data-initial="${own}" data-home="${esc(home)}">
+     ${btn(`<span>${caption}</span>`,'pickVenue:'+id,'pill durationKey',`aria-haspopup="dialog" aria-label="${label()} · ${caption}"`)}</div>`
+ }
+ // The phone's own list ignores the app's colours, so the choices open in the app's second sheet.
+ function pick(id){
+   const field=$(id);
+   aux.innerHTML=`<div class="stack vBody venueChoice"><div class="spread"><h2 id="auxTitle">${label()}</h2>${btn(T('取消'),'auxClose','sub')}</div>
+     <div class="venueRows">${offered(field.dataset.home).map(v=>{
+       const on=v===field.value;
+       return `<div class="venueRow">${btn(`<span>${esc(name(v))}</span>`,'pickedVenue:'+id+':'+v,'venueSelect'+(on?' on':''),`aria-pressed="${on}"`)}</div>`
+     }).join('')}</div></div>`;
+   const box=aux.firstElementChild;
+   aux.addEventListener('close',()=>box.remove(),{once:true});
+   aux.showModal();aux.scrollTop=0;document.activeElement?.blur()
+ }
+ function picked(id,to){
+   const field=$(id);
+   aux.close();
+   if(!field||field.value===to)return;
+   const key=field.parentElement.querySelector('button');
+   field.value=to;
+   key.firstElementChild.textContent=name(to);
+   key.setAttribute('aria-label',label()+' · '+name(to));
+   field.dispatchEvent(new Event('change',{bubbles:true}))
  }
  function assign(e,id,home){
    if(id!==builtin&&id!==home&&(!place(id)||place(id).archived))throw Error(T('场地已不可用'));
@@ -406,6 +429,8 @@ const Venues=(()=>{
    case 'venue':detail(id);break;
    case 'catalogRemove':return removeItem(id,x);
    case 'catalogRestore':return restoreItem(id,x);
+   case 'pickVenue':pick(id);break;
+   case 'pickedVenue':picked(id,x);break;
    case 'venueNew':newVenue();break;
    case 'venueSave':{
      const n=unique($('vName').value,''),target='v-'+uid();

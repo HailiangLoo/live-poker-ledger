@@ -2024,13 +2024,14 @@ function moveRecord(e,id){
 function form(){
  const d=working,r=Venues.rule(d),plo=d.kind==='plo';
  const pickStake=mode==='new'||isQuick(d)&&!d.structure&&Venues.current(d.stake,Venues.venue(d))===d.stake||!plo&&Venues.venue(d)!==sessionOrigin.venue;
+ const title=n=>`<h2>${esc(n)} · ${mode==='edit'?T('修订'):T('现场结算')}</h2>`,where=Venues.picker('sessionVenue',d,sessionOrigin.venue,plo||pickStake?undefined:title(baseName(d)));
  const stackInfo=d.structure?`${T('本金')} ${fmt(d.buy)} · ${fmt(r.chips)} ${T('码')}`:r?(I18n.latin?`${T('本金')} ${fmt(d.buy)} · ${r.chips/1000}k`:`${T('本金')} ${fmt(d.buy)} · ${r.chips/10000}${T('万码')}`):`${T('本金')} ${fmt(d.buy)}`;
  return `<div class="stack quickForm">
  ${costWarning()}
- ${Venues.picker('sessionVenue',d,sessionOrigin.venue)}
+ ${where}
  ${plo?`<div class="ploHeader"><b>${T('奥马哈')}</b>${seg('ploMode',d.holeCount,[[5,'PLO5'],[4,'PLO4']])}</div>
  <div class="three ploTerms">${input('ploBuy',T('首购本金'),d.buy,'number','required')}${input('entry',T('行政费'),d.entry)}${input('startChips',T('起始码量'),d.startChips,'number',`placeholder="${T('选填')}"`)}</div>`:
- pickStake?stakePicker(d):`<h2>${esc(nameOf(d))} · ${mode==='edit'?T('修订'):T('现场结算')}</h2>`}
+ pickStake?stakePicker(d):where?'':title(nameOf(d))}
  ${d.line&&d.rawMins!==d.mins?`<p class="gold small">${T('原钟点冲突，保留开场时间，按校正时长估算结束时间。请核对起止日期后保存。')}</p>`:''}
  <div class="spread sessionTop"><small id="stackInfo">${stackInfo}</small><div class="durationWrap"><small>${T('持续时长')}</small>${btn('','duration','pill durationKey',`id="duration" title="${T('修改时长')}"`)}</div></div>
  ${d.quick==='later'?`<small id="quickHint" class="gold">${T('已按整场倒推，点时长可改。')}</small>`:''}
@@ -4295,7 +4296,7 @@ async function act(action,trigger){
    syncStacks();break;
  case 'close':closeSheet();break;
  case 'guide':openGuide();break;
- case 'venues':case 'venue':case 'chooseVenue':case 'venueNew':case 'venueSave':case 'venueRename':case 'tierEdit':
+ case 'pickVenue':case 'pickedVenue':case 'venues':case 'venue':case 'chooseVenue':case 'venueNew':case 'venueSave':case 'venueRename':case 'tierEdit':
  case 'copyTier':case 'addBlind':case 'removeBlind':case 'tierSave':case 'catalogRemove':case 'catalogRestore':
    return Venues.handle(k,v,action.split(':')[2],trigger);
  case 'settings':settings();break;
