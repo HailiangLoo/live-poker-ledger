@@ -279,6 +279,21 @@ const Club=((TS)=>{
  const revOf=p=>[p.v,p.n,p.w].map(n=>Number.isFinite(n)?n:'').join('/');
  // Who has booked, as every signed-in member may see. Only the name and the state, nothing else is taken over.
  const people=raw=>Array.isArray(raw?.who)?raw.who.filter(x=>x&&text(x.n,40)).slice(0,300).map(x=>({name:text(x.n,40),me:!!x.me,state:x.in?'in':x.w?'wait':'booked'})):null;
+ // Members see only how each other's names begin, such as 小○, and some not at all. Nothing tells two of them apart.
+ const startOf=name=>{
+   const n=text(name,40),key=/^(會員|会员|member)$/i.test(n)?'':n.replace(/[○◯〇●⭕＊*＿_]+.*$/u,'').trim();
+   return {id:(key||n).toLowerCase(),key}
+ };
+ // The same beginnings together, those already in the session first.
+ function starts(names){
+   const out=new Map();
+   for(const x of names||[]){
+     if(x.me)continue;
+     const {id,key}=startOf(x.name),y=out.get(id)||{key,label:x.name,count:0,in:0};
+     y.count++;if(x.state==='in')y.in++;out.set(id,y)
+   }
+   return [...out.values()].sort((a,b)=>!!b.key-!!a.key||!!b.in-!!a.in)
+ }
  function hall(state,mine,now){
    const clocks=state?.clocks&&typeof state.clocks==='object'?Object.entries(state.clocks):null,plans=Array.isArray(state?.plan)?state.plan:null;
    const out={running:[],coming:[],odd:(clocks?0:1)+(plans?0:1)},booked=mine?.bk&&typeof mine.bk==='object'?mine.bk:{};
@@ -371,7 +386,7 @@ const Club=((TS)=>{
  // No answer several times in a row: wait twice as long each time, up to five minutes.
  const backoff=(seconds,misses)=>misses?Math.max(seconds,Math.min(300,seconds*2**Math.min(misses,10))):seconds;
  const notices=mine=>list(mine?.log).filter(l=>l&&moment(l.at)&&text(l.t,80)).slice(0,20).map(l=>({at:l.at,title:text(l.t,80),body:text(l.b,160)}));
- return {backoff,people,pace,read,plan,fees,guess,remark,entry,differences,corrected,settledDraft,finished,deleted,marksOf,seenOf,figures,own,day,title,unread,hall,clock,begun,news,noticeMark,prizes,notices}
+ return {backoff,people,startOf,starts,pace,read,plan,fees,guess,remark,entry,differences,corrected,settledDraft,finished,deleted,marksOf,seenOf,figures,own,day,title,unread,hall,clock,begun,news,noticeMark,prizes,notices}
 })(typeof module!=='undefined'?require('./core.js'):TS);
 if(typeof module!=='undefined')module.exports=Club;
 
@@ -713,7 +728,7 @@ const ClubSync=typeof document==='undefined'?null:(()=>{
    let names=null;
    try{names=Club.people(JSON.parse(raw||'null'))}catch{}
    if(names)x.names=names;else x.failed=true;
-   drawHall()
+   drawHall();ClubTable.draw()
  }
  const nameList=names=>`<ol class="hallNames">${names.map(x=>`<li class="${x.me?'me':x.state==='wait'?'wait':''}"><b>${esc(x.name)}</b>${x.me?`<small>${word('你','你','You','Bạn')}</small>`:''}${x.state==='in'?`<small>${word('已报名','已報名','Entered','Đã đăng ký')}</small>`:x.state==='wait'?`<small>${word('候补','候補','Waiting','Chờ')}</small>`:''}</li>`).join('')}</ol>`;
  const whoTitle=()=>word('预约名单','預約名單','Booked','Đã đặt chỗ');
@@ -729,6 +744,16 @@ const ClubSync=typeof document==='undefined'?null:(()=>{
    if(!native.clubWho||!data||signedOut()||!g.plan||!(g.n+g.w))return '';
    const x=lists.get(g.plan),names=x?.names;
    return `<div class="hallWho${mine?' mine':''}"><p><span>${whoTitle()} ${names?howMany(names):`${g.n+g.w} ${T('人')}`}</span>${names?'':`<span>${x?.failed?word('读不到，稍后再试','讀不到，稍後再試','Not available now','Chưa đọc được'):word('读取中…','讀取中…','Loading…','Đang tải…')}</span>`}</p>${names?nameGrid(names):''}</div>`
+ }
+ // The names of the session this table belongs to. Without one there is nothing to offer.
+ function tonight(d){
+   if(!tab()||!native.clubWho||!data||signedOut()||other())return null;
+   if(!live||Date.now()-hallAt>120000)askHall();
+   const h=live?hall():null,all=h?[...h.running,...h.coming].filter(g=>g.plan&&g.n+g.w):[],sid=all.find(g=>g.sid&&Club.own(g.sid)===d.id);
+   const g=sid||all.find(g=>g.my&&(d.kind??'cash')==='cash'&&!d.venueId&&g.name.startsWith(d.stake+'TLT'));
+   if(!g)return null;
+   askWho(g);
+   return Club.starts(lists.get(g.plan)?.names)
  }
  // In the details of a session, always in full.
  function whoBody(g){
@@ -902,7 +927,7 @@ const ClubSync=typeof document==='undefined'?null:(()=>{
      // The club's clock decides the countdown, however wrong the phone's own is.
      gap=Number.isFinite(x.now)&&Math.abs(x.now-Date.now())<86400000?x.now-Date.now():0
    }else{hallLost=true;hallMisses++}
-   drawHall();
+   drawHall();ClubTable.draw();
    if(look()?.live?.begin)settle()
  }
  function tick(){
@@ -988,5 +1013,5 @@ const ClubSync=typeof document==='undefined'?null:(()=>{
  // Switched off, the bottom bar is the same as on iPhone: hands and players apart. Records go on.
  const tab=()=>here()&&db.sessionsTab!==false;
  const tabRow=()=>`<button type="button" class="setSwitch" role="switch" aria-checked="${tab()}" data-do="club:tab:${tab()?'off':'on'}"><span>${word('显示「场次」页','顯示「場次」頁','Show the Sessions tab','Hiện tab Ván')}<small>${tab()?word('手牌和玩家合并成一页。','手牌和玩家合併成一頁。','Hands and players share one tab.','Ván bài và người chơi dùng chung một tab.'):word('手牌和玩家分开。','手牌和玩家分開。','Hands and players are apart.','Ván bài và người chơi tách riêng.')}</small></span><i></i></button>`;
- return {start,card,panel,handle,review,here,tab,name,page:view}
+ return {start,card,panel,handle,review,here,tab,tonight,name,page:view}
 })();

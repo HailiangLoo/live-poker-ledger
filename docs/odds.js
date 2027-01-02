@@ -22,7 +22,10 @@ const Holdem=(P=>{
    ?classByCards[cards[0]*52+cards[1]]:-1;
  const ordered=[...cells].sort((a,b)=>b.score-a.score);
  const weakestFirst=ordered.slice().reverse();
- const size=range=>range.reduce((n,i)=>n+cells[i].combos.length,0);
+ // A range is a list of hand classes. `weights` names only the ones filled below 100%.
+ const weightOf=(r,i)=>r.weights?.[i]??100;
+ const size=(range,weights)=>range.reduce((n,i)=>n+cells[i].combos.length*weightOf({weights},i)/100,0);
+ const gcd=(a,b)=>b?gcd(b,a%b):a;
  // Group the pair diagonal and each fixed high card separately. Never bridge gaps.
  function rangeParts(range){
    const selected=new Set(range),parts=[];
@@ -45,6 +48,11 @@ const Holdem=(P=>{
      }
    }
    return parts
+ }
+ // Parts filled to the same share are listed together, the fullest first.
+ function rangeText(range,weights){
+   const levels=[...new Set(range.map(i=>weightOf({weights},i)))].sort((a,b)=>b-a);
+   return levels.flatMap(w=>rangeParts(range.filter(i=>weightOf({weights},i)===w)).map(x=>w===100?x:x+' '+w+'%'))
  }
  function preset(percent,{exclude=false,seen=null}={}){
    // A sighting is always in range, never eligible for exclusion.
@@ -95,9 +103,15 @@ const Holdem=(P=>{
    rows.forEach((r,i)=>{
      if(!r.range)return;
      if(!r.range.length)throw Error('请在下方选择手牌范围');
-     const choices=[...new Set(r.range)].flatMap(j=>cells[j].combos).filter(([a,b])=>!blocked.has(a)&&!blocked.has(b));
+     const picked=[...new Set(r.range)].map(j=>[j,weightOf(r,j)]);
+     if(picked.some(([,w])=>!Number.isInteger(w)||w<1||w>100))throw Error('请检查牌面');
+     // Only the proportions matter: everything at 50% is the same range as everything at 100%.
+     const unit=picked.reduce((n,[,w])=>gcd(n,w),0);
+     const choices=picked.flatMap(([j,w])=>cells[j].combos.map(([a,b])=>[a,b,w/unit])).filter(([a,b])=>!blocked.has(a)&&!blocked.has(b));
      if(!choices.length)throw Error('已知牌挡住了整个范围，请调整选牌');
-     ranges.push({i,choices})
+     // Dealing stays one draw: a combination appears as often as its share.
+     const pool=choices.flatMap(c=>c[2]===1?[c]:Array(c[2]).fill(c));
+     ranges.push({i,choices,pool})
    });
    ranges.sort((a,b)=>a.choices.length-b.choices.length);
    // Short decks with few possible runouts can also be enumerated before the flop.
@@ -160,8 +174,8 @@ const Holdem=(P=>{
      // would overweight early combinations that block most later hands.
      function sample(){
        attempt++;
-       for(const {i,choices} of ranges){
-         const [a,b]=choices[Math.floor(rand()*choices.length)];
+       for(const {i,pool} of ranges){
+         const [a,b]=pool[Math.floor(rand()*pool.length)];
          if(used[a]===attempt||used[b]===attempt)return;
          used[a]=used[b]=attempt;values[i][0]=a;values[i][1]=b
        }
@@ -317,7 +331,7 @@ const Holdem=(P=>{
    return new Promise(resolve=>{resting.push(resolve);port.postMessage(0)})
  }
  const choose=(n,k)=>{let v=1;for(let i=0;i<k;i++)v=v*(n-i)/(i+1);return v};
- const everyHand=r=>r.range&&new Set(r.range).size===cells.length;
+ const everyHand=r=>r.range&&new Set(r.range).size===cells.length&&cells.every(c=>weightOf(r,c.i)===weightOf(r,0));
  // Count every deal when there are few enough. Otherwise deal until each share is
  // within `goal` at 95% confidence. update(result, progress) may throw to cancel.
  async function solve(rows,community,update=()=>{},holeCount=2,goal=holeCount===2?.0005:.001,limit=1200000){
@@ -331,7 +345,8 @@ const Holdem=(P=>{
    hands.forEach((h,i)=>cards.set(h,i*holeCount));cards.set(board,boardAt);
    const eq=new Float64Array(n),win=new Float64Array(n),tie=new Float64Array(n),scores=new Int32Array(n);
    const {load,rank}=ranker(),plo=omaha&&omahaRanker(holeCount);
-   let count=0;
+   // `mass` is the weight of the deals counted so far. It equals `count` until a range is filled in part.
+   let count=0,mass=0,weight=1;
    function score(){
      if(plo)plo.load(cards,boardAt);else load(0,cards,whole);
      let best=-1,winners=0;
@@ -340,15 +355,16 @@ const Holdem=(P=>{
        if(r>best){best=r;winners=1}else if(r===best)winners++
      }
      for(let i=0;i<n;i++)if(scores[i]===best){
-       eq[i]+=1/winners;
-       if(winners===1)win[i]++;else tie[i]++
+       eq[i]+=weight/winners;
+       if(winners===1)win[i]+=weight;else tie[i]+=weight
      }
-     count++
+     count++;mass+=weight
    }
    // Seats holding the same unknown hand have the same true share.
    const kinds=new Map();
    seats.forEach((r,i)=>{
-     const key=r.range?'r'+[...new Set(r.range)].sort((a,b)=>a-b):hands[i].length?'c'+i:'random';
+     const list=r.range&&[...new Set(r.range)].sort((a,b)=>a-b),unit=list?.reduce((v,j)=>gcd(v,weightOf(r,j)),0);
+     const key=list?'r'+list.map(j=>j+':'+weightOf(r,j)/unit):hands[i].length?'c'+i:'random';
      kinds.set(key,[...kinds.get(key)||[],i])
    });
    function margin(){
@@ -359,7 +375,7 @@ const Holdem=(P=>{
    function summary(exact){
      const results=rows.map(()=>null);
      for(const same of kinds.values()){
-       const mean=a=>same.reduce((v,i)=>v+a[i],0)/same.length/count;
+       const mean=a=>same.reduce((v,i)=>v+a[i],0)/same.length/mass;
        for(const i of same)results[i]={eq:mean(eq),win:mean(win),tie:mean(tie)}
      }
      return {exact,count,margin:exact?0:margin(),results}
@@ -377,14 +393,16 @@ const Holdem=(P=>{
      function* walk(g,k,start){
        const step=steps[g],last=g===steps.length-1;
        if(step.choices){
-         for(const [a,b] of step.choices){
+         const before=weight;
+         for(const [a,b,w] of step.choices){
            if(used[a]||used[b])continue;
-           cards[step.at]=a;cards[step.at+1]=b;
+           cards[step.at]=a;cards[step.at+1]=b;weight=before*w;
            if(last){score();continue}
            used[a]=used[b]=1;
            yield* walk(g+1,0,0);
            used[a]=used[b]=0
          }
+         weight=before
        }else for(let j=start;j<remaining.length;j++){
          const card=remaining[j],full=k===step.need-1;
          if(used[card])continue;
@@ -407,8 +425,8 @@ const Holdem=(P=>{
    function deal(){
      attempt++;
      // Reject the whole deal when ranges collide, as in calculate().
-     for(const {i,choices} of ranges){
-       const [a,b]=choices[pick(choices.length)];
+     for(const {i,pool} of ranges){
+       const [a,b]=pool[pick(pool.length)];
        if(used[a]===attempt||used[b]===attempt)return;
        used[a]=used[b]=attempt;cards[i*2]=a;cards[i*2+1]=b
      }
@@ -449,7 +467,7 @@ const Holdem=(P=>{
    }
    return {...main,pots}
  }
- return {cells,classIndex,notation,describe,size,rangeParts,preset,maxSeats,calculate,calculatePots,solve,ranker,omahaRanker,omahaRank}
+ return {cells,classIndex,notation,describe,size,weightOf,rangeParts,rangeText,preset,maxSeats,calculate,calculatePots,solve,ranker,omahaRanker,omahaRank}
 })(typeof module!=='undefined'?require('./core.js'):TS);
 if(typeof module!=='undefined')module.exports=Holdem;
 
@@ -473,7 +491,7 @@ const Odds=typeof document==='undefined'?null:(()=>{
  const miniFace=face;
  const title=i=>i<0?T('公共牌'):i===0?T('我'):`${T('对手')} `+i;
  // `iterations` is no longer used. It is kept because older versions require it in the ledger.
- let board,rows,player,slot,iterations=10000,display='eq',result,revision=0,timer,apply,settings=false,statusText='';
+ let board,rows,player,slot,share=100,sliding=null,iterations=10000,display='eq',result,revision=0,timer,apply,settings=false,statusText='';
  const selected=()=>player===-1?board:rows[player].cards;
  const occupied=()=>[...board,...rows.flatMap(h=>h.cards)].filter(n=>n!=null);
  const filled=()=>board.filter(n=>n!=null);
@@ -519,7 +537,7 @@ const Odds=typeof document==='undefined'?null:(()=>{
      rows=inputs.slice(0,-1).map((s,index)=>({cards:parse(s,holeCount),origin:index}));board=parse(inputs.at(-1),5);
      if(new Set(occupied()).size!==occupied().length)throw Error(T('发现重复牌，请先核对花色'))
    }else resetSpot();
-   apply=onUse;settings=false;result=null;statusText='';
+   apply=onUse;share=100;settings=false;result=null;statusText='';
    player=rows.findIndex(r=>!r.range&&r.cards.includes(null));slot=Math.max(0,selected().indexOf(null));
    draw();el.showModal();el.scrollTop=0;document.activeElement?.blur();schedule()
  }
@@ -535,24 +553,55 @@ const Odds=typeof document==='undefined'?null:(()=>{
      'odCard '+(c==null?'vacant':suitClass(c))+(i===player&&slot===k?' current':''),
      `aria-label="${title(i)} ${I18n.latin?'#'+(k+1):T('第')+(k+1)+T('张')} ${c==null?T('空'):H.notation(c)}"`)).join('')
  }
- function rangeSummary(range,i){
-   const n=H.size(range),pct=(n/13.26).toFixed(1)+'%',parts=H.rangeParts(range);
-   const label=parts.join(', '),caption=`${n} ${T('组合')}`;
+ // The share to fill in, used by both range editors. One narrow row above the hands.
+ const shares=[20,50,80,100];
+ function shareBar(now,key,id){
+   const typed=!shares.includes(now);
+   return `<div class="shareBar" role="group" aria-label="${T('填入比例')}"><small>${T('比例')}</small>${shares.map(n=>`<button type="button" ${key}${n}" data-share="${n}" aria-pressed="${n===now}">${n}%</button>`).join('')}<label class="${typed?'on':''}"><input id="${id}" inputmode="numeric" maxlength="3" autocomplete="off" enterkeyhint="done" placeholder="0–100" aria-label="${T('自填比例，0 至 100')}" value="${typed?now:''}">%</label></div>`
+ }
+ function showShare(bar,now,typing){
+   bar.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.share===now)));
+   const input=bar.querySelector('input'),own=!shares.includes(now);
+   input.parentNode.classList.toggle('on',own);
+   if(!typing)input.value=own?now:''
+ }
+ // Anything typed is a whole number from 0 to 100. An emptied field goes back to 100%.
+ function typedShare(input){
+   const digits=input.value.normalize('NFKC').replace(/\D/g,''),n=digits?Math.min(100,+digits):100,text=digits?String(n):'';
+   if(input.value!==text)input.value=text;
+   showShare(input.closest('.shareBar'),n,true);
+   return n
+ }
+ document.addEventListener('keydown',e=>{
+   if(e.key==='Enter'&&e.target.closest?.('.shareBar input')){e.preventDefault();e.target.blur()}
+ });
+ const combos=n=>(Math.round(n*10)/10).toLocaleString('en-US');
+ const held=(r,i)=>r.range.includes(i)?H.weightOf(r,i):0;
+ // 0 takes the hand out of the range.
+ function put(r,i,n){
+   const at=r.range.indexOf(i);
+   if(!n){if(at>=0)r.range.splice(at,1)}else if(at<0)r.range.push(i);
+   r.weights??={};delete r.weights[i];
+   if(n&&n<100)r.weights[i]=n
+ }
+ function rangeSummary({range,weights},i){
+   const n=H.size(range,weights),pct=(n/13.26).toFixed(1)+'%',parts=H.rangeText(range,weights);
+   const label=parts.join(', '),caption=`${combos(n)} ${T('组合')}`;
    let preview=`<span class="rangeLabel">${label||'—'}</span>`;
    if(parts.length>3||label.length>12){
-     const square=j=>`<rect x="${j%13*6}" y="${Math.floor(j/13)*4}" width="5.5" height="3.6" rx=".55"/>`;
+     const square=(j,w=100)=>`<rect x="${j%13*6}" y="${+(Math.floor(j/13)*4+3.6*(1-w/100)).toFixed(2)}" width="5.5" height="${+(3.6*w/100).toFixed(2)}" rx="${w<100?0:.55}"/>`;
      const diagonal=Array.from({length:13},(_,k)=>14*k).filter(j=>!range.includes(j));
-     preview=`<svg class="rangeMini" viewBox="0 0 77.5 51.6" preserveAspectRatio="none" aria-hidden="true"><g fill="#465164">${diagonal.map(square).join('')}</g><g fill="#ffd25c">${range.map(square).join('')}</g></svg>`
+     preview=`<svg class="rangeMini" viewBox="0 0 77.5 51.6" preserveAspectRatio="none" aria-hidden="true"><g fill="#465164">${diagonal.map(j=>square(j)).join('')}</g><g fill="#ffd25c">${range.map(j=>square(j,H.weightOf({weights},j))).join('')}</g></svg>`
    }
    return button(`${preview}<small>${caption}</small>`,'focus:'+i,'odRange',
      `title="${label}" aria-label="${title(i)} ${T('范围')} ${label} · ${pct} · ${caption}"`)
  }
  function hand(r,i){
    const n=r.cards.filter(c=>c!=null).length;
-   const hint=r.range?(H.size(r.range)/13.26).toFixed(1)+'%':!n?T('随机'):n===holeCount?T('手牌'):holeCount===2?T('另 1 张随机'):n+'/'+holeCount;
+   const hint=r.range?(H.size(r.range,r.weights)/13.26).toFixed(1)+'%':!n?T('随机'):n===holeCount?T('手牌'):holeCount===2?T('另 1 张随机'):n+'/'+holeCount;
    return `<div class="odHand ${player===i?'picked':''}" data-seat="${i}">
      ${button(`${title(i)}<small>${hint}</small>`,'focus:'+i,'odName')}
-     <div class="odSlots">${r.range?rangeSummary(r.range,i):slots(r.cards,i)}</div>
+     <div class="odSlots">${r.range?rangeSummary(r,i):slots(r.cards,i)}</div>
      <div class="odResult" id="out${i}"></div>
      ${i===0?button(T('清空'),'empty:0','sub'):button('×','remove:'+i,'sub remove',`aria-label="${T('移除对手')} ${i}"`)}
    </div>`
@@ -563,17 +612,23 @@ const Odds=typeof document==='undefined'?null:(()=>{
      return button(face(c,true),prefix+c,suitClass(c),`aria-label="${H.notation(c)}" ${used.includes(c)?'disabled':''}`)
    }).join('')).join('')}</div>`
  }
+ // A hand filled in part shows its share as a level, and in figures.
+ const cellText=(c,n)=>c.label+(n&&n<100?`<small>${n}%</small>`:'');
+ const cellClass=(c,n)=>(c.pair?'pair':c.suited?'suited':'off')+(n?' chosen':'')+(n&&n<100?' part':'');
  function matrix(){
-   const range=rows[player].range,n=H.size(range),percent=(n/13.26).toFixed(1);
-   return `<div class="odGrid matrix">${H.cells.map(c=>button(c.label,'cell:'+c.i,
-     (c.pair?'pair':c.suited?'suited':'off')+(range.includes(c.i)?' chosen':''),`aria-pressed="${range.includes(c.i)}"`)).join('')}</div>
-     <div class="spread odSlider"><b id="rangePct">${percent}%</b><input type="range" id="odSlide" min="0" max="100" step="0.5" value="${percent}" aria-label="${T('按近似强度选范围')}">
+   const r=rows[player],percent=(H.size(r.range,r.weights)/13.26).toFixed(1);
+   return `${shareBar(share,'data-od="share:','odShare')}<div class="odGrid matrix">${H.cells.map(c=>{
+     const n=held(r,c.i);
+     return button(cellText(c,n),'cell:'+c.i,cellClass(c,n),`aria-pressed="${!!n}" style="--w:${n}%"`)
+   }).join('')}</div>
+     <div class="spread odSlider"><b id="rangePct">${percent}%</b><input type="range" id="odSlide" min="0" max="100" step="0.5" value="${(H.size(r.range)/13.26).toFixed(1)}" aria-label="${T('按近似强度选范围')}">
      ${button(T('全选'),'full','sub')}</div>
-     <small>${T('滑动按近似强度选牌 · 上方同花，下方非同花。按 1,326 种组合计占比，计算时排除已知牌。')}</small>`
+     <small>${T('先选比例再点牌，同一比例再点一次取消。滑动按近似强度填入，按 1,326 种组合计占比，计算时排除已知牌。')}</small>`
  }
 
  function draw(){
    const y=el.scrollTop,range=!!rows[player]?.range;
+   sliding=null;
    const plo=holeCount>2,limit=rows.length>=H.maxSeats(holeCount)?'disabled':'';
    const games=apply?`<small>${variants.get(holeCount)}</small>`:
      `<div class="seg odGames" role="group" aria-label="${T('玩法')}">${[...variants].map(([n,label])=>button(label,'game:'+n,n===holeCount?'on':'',`aria-pressed="${n===holeCount}"`)).join('')}</div>`;
@@ -642,7 +697,7 @@ const Odds=typeof document==='undefined'?null:(()=>{
      case 'game':
        if(apply||!variants.has(i)||holeCount===i)return;
        switchGame(i);break;
-     case 'reset':resetSpot();settings=false;break;
+     case 'reset':resetSpot();share=100;settings=false;break;
      case 'slot':player=i;slot=Number(k);changed=false;break;
      case 'focus':player=i;slot=Math.max(0,selected().indexOf(null));changed=false;break;
      case 'remove':rows.splice(i,1);player=Math.min(rows.length-1,i-1);slot=0;break;
@@ -654,16 +709,13 @@ const Odds=typeof document==='undefined'?null:(()=>{
        player=i;slot=0;
        if(i<0)board.fill(null);else rows[i]=blank();
        break;
-     case 'clear':if(rows[player]?.range)rows[player].range=[];else selected()[slot]=null;break;
+     case 'clear':if(rows[player]?.range){rows[player].range=[];rows[player].weights={}}else selected()[slot]=null;break;
      case 'card':if(occupied().includes(i))return;selected()[slot]=i;advance();break;
      case 'exact':if(!rows[player].range)return;rows[player]={...blank(),origin:rows[player].origin};slot=0;break;
      case 'range':if(holeCount!==2||rows[player].range)return;rows[player]={...blank(),range:[],origin:rows[player].origin};break;
-     case 'full':rows[player].range=H.preset(100);break;
-     case 'cell':{
-       const a=rows[player].range;
-       if(a.includes(i))a.splice(a.indexOf(i),1);else a.push(i);
-       break
-     }
+     case 'share':share=i;changed=false;break;
+     case 'full':for(const j of H.preset(100))put(rows[player],j,share);break;
+     case 'cell':put(rows[player],i,held(rows[player],i)===share?0:share);break;
    }
    draw();if(changed)schedule();
    if(cmd==='range'||cmd==='addRange'||(cmd==='focus'&&rows[player]?.range)){
@@ -674,17 +726,24 @@ const Odds=typeof document==='undefined'?null:(()=>{
    }
  });
  el.addEventListener('input',e=>{
+   if(e.target.id==='odShare'){share=typedShare(e.target);return}
    if(e.target.id!=='odSlide')return;
-   const a=rows[player].range=H.preset(Number(e.target.value)),n=H.size(a);
-   const pct=(n/13.26).toFixed(1)+'%';
+   // Hands already in the range keep their share. The slider adds the next ones at the chosen share,
+   // so a full core with a thinner edge takes two drags. Dragging back within one drag restores everything.
+   const r=rows[player],base=sliding??={range:r.range,weights:r.weights};
+   r.range=[];r.weights={};
+   for(const i of H.preset(Number(e.target.value)))put(r,i,held(base,i)||share);
+   const pct=(H.size(r.range,r.weights)/13.26).toFixed(1)+'%';
    get('rangePct').textContent=pct;
-   el.querySelector('.picked .odSlots').innerHTML=rangeSummary(a,player);
+   el.querySelector('.picked .odSlots').innerHTML=rangeSummary(r,player);
    el.querySelector('.picked .odName small').textContent=pct;
    el.querySelectorAll('.matrix button').forEach((b,i)=>{
-     b.classList.toggle('chosen',a.includes(i));b.setAttribute('aria-pressed',String(a.includes(i)))
+     const n=held(r,i),c=H.cells[i];
+     b.className=cellClass(c,n);b.innerHTML=cellText(c,n);b.style.setProperty('--w',n+'%');b.setAttribute('aria-pressed',String(!!n))
    });
    schedule()
  });
+ el.addEventListener('change',e=>{if(e.target.id==='odSlide')sliding=null});
 
- return {open,configure,validState,keyboard,face,miniFace,suitClass}
+ return {open,configure,validState,keyboard,face,miniFace,suitClass,shareBar,showShare,typedShare,combos}
 })();

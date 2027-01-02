@@ -1087,26 +1087,33 @@ const PlayerRanges=(()=>{
  const presets=['Limp','Open','ISO','3-bet','Squeeze','4-bet'];
  const undo=[];
  let priorExclusions=new Set(),sliding=null;
- let items=[],active=-1,tool='select',draftRange=null,initial;
+ let items=[],active=-1,tool='select',share=100,draftRange=null,initial;
+ // `weights` lists only hands filled below 100%. Releases before 1.0.15 keep it without reading it,
+ // so a name whose hand is gone is ignored here and dropped when the range is next edited.
+ const weightOf=(r,k)=>Object.hasOwn(r.hands,k)&&r.weights?.[k]||100;
+ const setWeight=(r,k,n)=>{delete r.weights[k];if(n<100)r.weights[k]=n};
  function validRanges(list){
    return Array.isArray(list)&&list.every(r=>r&&typeof r.name==='string'&&r.name.trim()&&r.name.length<=40&&
      typeof r.tag==='string'&&r.tag.length<=24&&typeof r.size==='string'&&r.size.length<=32&&
      r.hands&&typeof r.hands==='object'&&!Array.isArray(r.hands)&&
      Object.entries(r.hands).every(([k,n])=>labels.has(k)&&Number.isInteger(n)&&n>=0&&n<=limit)&&
+     (r.weights===undefined||r.weights&&typeof r.weights==='object'&&!Array.isArray(r.weights)&&
+       Object.entries(r.weights).every(([k,n])=>labels.has(k)&&typeof n==='number'&&n>0&&n<100))&&
      (r.excluded===undefined||Array.isArray(r.excluded)&&new Set(r.excluded).size===r.excluded.length&&
        r.excluded.every(k=>labels.has(k)&&!Object.hasOwn(r.hands,k))))
  }
  function stats(r){
-   const keys=Holdem.cells.filter(c=>Object.hasOwn(r.hands,c.label)).map(c=>c.i);
-   const combos=Holdem.size(keys),seen=sum(Object.values(r.hands),n=>n);
-   return {pct:(combos/13.26).toFixed(1)+'%',combos,seen}
+   const cells=Holdem.cells.filter(c=>Object.hasOwn(r.hands,c.label)),whole=Holdem.size(cells.map(c=>c.i));
+   const combos=sum(cells,c=>c.combos.length*weightOf(r,c.label)/100),seen=sum(Object.values(r.hands),n=>n);
+   return {pct:(combos/13.26).toFixed(1)+'%',combos,whole,seen}
  }
  const gridLines=Array.from({length:12},(_,i)=>`M${i+1} 0v13M0 ${i+1}h13`).join('');
  function summary(r,i){
    const {pct,seen}=stats(r);
    const map=Holdem.cells.map(({label:k,i:j})=>{
      const color=r.hands[k]?'var(--accent)':r.hands[k]===0?'var(--blue)':r.excluded?.includes(k)?'var(--red)':'';
-     return color?`<rect x="${j%13}" y="${Math.floor(j/13)}" width="1" height="1" fill="${color}"/>`:''
+     const h=weightOf(r,k)/100;
+     return color?`<rect x="${j%13}" y="${+(Math.floor(j/13)+1-h).toFixed(2)}" width="1" height="${h}" fill="${color}"/>`:''
    }).join('');
    return btn(`<svg viewBox="0 0 13 13" aria-hidden="true"><path d="M0 0L13 13" stroke="var(--dim)" opacity=".35" stroke-width=".7"/>${map}<path d="${gridLines}" stroke="var(--panel)" stroke-width=".22" opacity=".65"/></svg><strong>${esc(r.name)}</strong>
    ${r.tag||r.size?`<small>${esc([r.tag,r.size].filter(Boolean).join(' · '))}</small>`:''}
@@ -1127,6 +1134,7 @@ const PlayerRanges=(()=>{
    <div class="seg prTools">${[['select','圈选范围'],['exclude','排除'],['add','出现 +1'],['minus','次数 −1']].map(([k,t])=>btn(T(t),'pr:tool:'+k,'')).join('')}</div>
    <label id="prSlider"><span id="prDirection"></span><input type="range" id="prSlide" min="0" max="100" step="0.5" value="0"></label>
    <div class="spread prTotals"><b id="prTotals"></b><small id="prSeen"></small>${btn('↶ '+T('撤回'),'pr:undo','sub smallbtn','id="prUndo" disabled')}</div>
+   <div id="prShares">${Odds.shareBar(share,'data-do="pr:share:','prShare')}</div>
    <div id="prGrid" class="odGrid matrix">${Holdem.cells.map(c=>btn(c.label,'pr:cell:'+c.i,c.pair?'pair':c.suited?'suited':'off')).join('')}</div>
    <div class="prLegend"><i></i>${T('推测')}<i></i>${T('已出现')}<i></i>${T('排除')}</div>
    <small id="prHint" role="status"></small>
@@ -1134,31 +1142,34 @@ const PlayerRanges=(()=>{
  }
  function paint(i){
    const label=Holdem.cells[i].label,n=draftRange.hands[label],b=$('prGrid').children[i];
-   const out=draftRange.excluded.includes(label);
+   const out=draftRange.excluded.includes(label),w=weightOf(draftRange,label),part=w<100;
+   b.classList.toggle('part',part);b.style.setProperty('--w',w+'%');
    b.classList.toggle('excluded',out);
    b.classList.toggle('chosen',n!=null);
    b.classList.toggle('seen',n>0);
    b.setAttribute('aria-pressed',String(tool==='exclude'?out:n!=null));
-   b.setAttribute('aria-label',label+(out?' · '+T('排除'):n==null?'':' · '+(n?T('出现 {0} 次',n):T('推测'))));
-   b.innerHTML=label+(n?`<small>×${n>99?'99+':n}</small>`:'')
+   b.setAttribute('aria-label',label+(out?' · '+T('排除'):n==null?'':' · '+(n?T('出现 {0} 次',n):T('推测')))+(part?' · '+w+'%':''));
+   b.innerHTML=label+(n?`<small>×${n>99?'99+':n}</small>`:part?`<small>${w}%</small>`:'')
  }
  function update(i){
-   const r=draftRange,{combos,seen}=stats(r);
+   const r=draftRange,{combos,whole,seen}=stats(r);
    const count=tool==='exclude'?Holdem.size(Holdem.cells.filter(c=>r.excluded.includes(c.label)).map(c=>c.i)):combos;
    const pct=(count/13.26).toFixed(1);
-   const total=pct+'% · '+fmt(count)+' '+T('组合');
+   const total=pct+'% · '+Odds.combos(count)+' '+T('组合');
    $('prTotals').textContent=total;
    $('prSeen').textContent=T('出现 {0} 次',fmt(seen));
-   if(!sliding)$('prSlide').value=pct;
+   // The slider stands for how many hands are in, whatever their share.
+   if(!sliding)$('prSlide').value=tool==='exclude'?pct:(whole/13.26).toFixed(1);
    $('prSlide').setAttribute('aria-valuetext',total);
    if(i==null)return;
    const label=Holdem.cells[i].label,n=r.hands[label];
-   $('prHint').textContent=label+' · '+(r.excluded.includes(label)?T('排除'):n==null?T('已移出范围'):n?T('出现 {0} 次',fmt(n)):T('推测'));
+   $('prHint').textContent=label+' · '+(r.excluded.includes(label)?T('排除'):n==null?T('已移出范围'):n?T('出现 {0} 次',fmt(n)):T('推测'))+(n!=null&&weightOf(r,label)<100?' · '+weightOf(r,label)+'%':'');
    paint(i)
  }
  function selectTool(key){
    tool=key;sliding=null;
    $('prSlider').hidden=key!=='select'&&key!=='exclude';
+   $('prShares').hidden=key!=='select';
    $('rangeEditor').dataset.tool=key;
    $('prDirection').textContent=key==='exclude'?T('由弱到强'):T('由强到弱');
    for(const b of $('rangeEditor').querySelectorAll('.prTools button')){
@@ -1168,7 +1179,7 @@ const PlayerRanges=(()=>{
    $('prGrid').classList.toggle('painting',key==='select'||key==='exclude');
    Holdem.cells.forEach(c=>paint(c.i));
    update();
-   $('prHint').textContent=T(key==='select'?'点按或滑动圈选，不计次数':key==='exclude'?'滑动排除，再涂一次清除。保留已出现的牌。':key==='add'?'每点一次记录一次出现':'点牌扣回一次，归零后保留推测')
+   $('prHint').textContent=T(key==='select'?'先选比例，再点按或滑动圈选，不计次数':key==='exclude'?'滑动排除，再涂一次清除。保留已出现的牌。':key==='add'?'每点一次记录一次出现':'点牌扣回一次，归零后保留推测')
  }
  function syncTag(){
    for(const b of $('rangeEditor').querySelectorAll('.prTags button'))
@@ -1176,7 +1187,7 @@ const PlayerRanges=(()=>{
  }
  function rememberRange(){
    if(undo.length>=60)undo.shift();
-   undo.push({hands:{...draftRange.hands},excluded:[...draftRange.excluded],prior:new Set(priorExclusions)});$('prUndo').disabled=false
+   undo.push({hands:{...draftRange.hands},weights:{...draftRange.weights},excluded:[...draftRange.excluded],prior:new Set(priorExclusions)});$('prUndo').disabled=false
  }
  function bindSlider(slider){
    // Rebuild from the start of this gesture, so dragging back restores
@@ -1191,14 +1202,17 @@ const PlayerRanges=(()=>{
      const base=sliding;
      const seen=new Set(Holdem.cells.filter(c=>base.hands[c.label]>0).map(c=>c.i));
      const picked=new Set(Holdem.preset(+slider.value,{exclude,seen}).map(i=>Holdem.cells[i].label));
-     const hands=exclude?{...base.hands}:{};
+     const hands=exclude?{...base.hands}:{},weights=exclude?{...base.weights}:{};
      const excluded=exclude?[...picked]:base.excluded.filter(k=>!picked.has(k));
      for(const k of picked){
-       if(exclude)delete hands[k];
-       else hands[k]=base.hands[k]||0
+       if(exclude){delete hands[k];delete weights[k];continue}
+       // Hands already in keep their share. Only the ones the slider adds take the chosen share.
+       const had=Object.hasOwn(base.hands,k),w=had?weightOf(base,k):share;
+       if(!w){if(base.excluded.includes(k))excluded.push(k);continue}
+       hands[k]=base.hands[k]||0;if(w<100)weights[k]=w
      }
-     const changed=Holdem.cells.filter(({label:k})=>r.hands[k]!==hands[k]||r.excluded.includes(k)!==excluded.includes(k));
-     r.hands=hands;r.excluded=excluded;
+     const changed=Holdem.cells.filter(({label:k})=>r.hands[k]!==hands[k]||r.weights[k]!==weights[k]||r.excluded.includes(k)!==excluded.includes(k));
+     r.hands=hands;r.weights=weights;r.excluded=excluded;
      for(const c of changed)paint(c.i);
      update();
      $('prHint').textContent=T('按组合占比填入，保留已出现的牌')
@@ -1214,22 +1228,26 @@ const PlayerRanges=(()=>{
  }
  function brush(i,erase){
    const label=Holdem.cells[i].label,r=draftRange;
+   if(tool==='select'&&!share)erase=true;
    if(r.hands[label]>0){
-     $('prHint').textContent=label+' · '+T('已出现，保留次数');return
+     // A sighting stays counted. Its share may still change.
+     if(tool==='select'&&!erase&&weightOf(r,label)!==share){setWeight(r,label,share);update(i)}
+     else $('prHint').textContent=label+' · '+T('已出现，保留次数');
+     return
    }
    if(erase){
-     if(tool==='select')delete r.hands[label];
+     if(tool==='select'){delete r.hands[label];delete r.weights[label]}
      else r.excluded=r.excluded.filter(k=>k!==label)
    }else if(tool==='select'){
-     r.excluded=r.excluded.filter(k=>k!==label);r.hands[label]=0
+     r.excluded=r.excluded.filter(k=>k!==label);r.hands[label]=0;setWeight(r,label,share)
    }else{
-     delete r.hands[label];if(!r.excluded.includes(label))r.excluded.push(label)
+     delete r.hands[label];delete r.weights[label];if(!r.excluded.includes(label))r.excluded.push(label)
    }
    update(i)
  }
  function marked(i){
    const k=Holdem.cells[i].label;
-   return tool==='exclude'?draftRange.excluded.includes(k):draftRange.hands[k]===0
+   return tool==='exclude'?draftRange.excluded.includes(k):draftRange.hands[k]===0&&(!share||weightOf(draftRange,k)===share)
  }
  // A drag only paints estimates. Counts change exclusively on a discrete click.
  function bindBrush(grid){
@@ -1263,13 +1281,16 @@ const PlayerRanges=(()=>{
  function open(i){
    active=i;
    const r=draftRange=i<0?{name:'',tag:'',size:'',hands:{}}:clone(items[i]);
-   undo.length=0;priorExclusions.clear();r.excluded??=[];initial=JSON.stringify(r);
+   undo.length=0;priorExclusions.clear();r.excluded??=[];share=100;
+   r.weights=Object.fromEntries(Object.entries(r.weights||{}).filter(([k])=>Object.hasOwn(r.hands,k)));
+   initial=JSON.stringify(r);
    aux.innerHTML=panel(r);
    const editor=$('rangeEditor');
    aux.addEventListener('close',()=>{if(draftRange===r)draftRange=null;editor.remove()},{once:true});
    for(const [id,k] of [['prName','name'],['prTag','tag'],['prSize','size']]){
      $(id).oninput=()=>{r[k]=$(id).value;$(id).setCustomValidity('');if(k==='tag')syncTag()}
    }
+   $('prShare').oninput=()=>{share=Odds.typedShare($('prShare'))};
    syncTag();selectTool('select');bindSlider($('prSlide'));bindBrush($('prGrid'));
    aux.showModal();aux.scrollTop=0
  }
@@ -1293,12 +1314,14 @@ const PlayerRanges=(()=>{
      if(initial!==JSON.stringify(r)){
        for(const k of ['name','tag','size'])r[k]=r[k].trim();
        if(!r.excluded.length)delete r.excluded;
+       if(!Object.keys(r.weights).length)delete r.weights;
        if(active<0)items.push(r);else items[active]=r;
        editorDirty=true;draw()
      }
      close();return
    }
    if(cmd==='tool')return selectTool(key);
+   if(cmd==='share'){share=i;return Odds.showShare($('prShares'),share)}
    if(cmd==='tag'){
      $('prTag').value=r.tag===presets[i]?'':presets[i];
      $('prTag').dispatchEvent(new Event('input',{bubbles:true}));return
@@ -1309,7 +1332,10 @@ const PlayerRanges=(()=>{
    }
    if(cmd!=='cell')return;
    const label=Holdem.cells[i].label,n=r.hands[label];
-   if(tool==='select'||tool==='exclude'){if(!n)rememberRange();return brush(i,marked(i))}
+   if(tool==='select'||tool==='exclude'){
+     if(!n||tool==='select'&&share&&weightOf(r,label)!==share)rememberRange();
+     return brush(i,marked(i))
+   }
    if(tool==='add'?n!==limit:!!n)rememberRange();
    if(tool==='add'){
      if(n===limit)return;
@@ -1317,7 +1343,7 @@ const PlayerRanges=(()=>{
      r.excluded=r.excluded.filter(k=>k!==label);r.hands[label]=(n||0)+1
    }else{
      if(!n){$('prHint').textContent=label+' · '+T('出现 {0} 次',0);return}
-     if(n===1&&priorExclusions.delete(label)){delete r.hands[label];r.excluded.push(label)}
+     if(n===1&&priorExclusions.delete(label)){delete r.hands[label];delete r.weights[label];r.excluded.push(label)}
      else r.hands[label]=n-1
    }
    update(i)
@@ -1732,7 +1758,7 @@ function render(){
  ${({home,table,stats:analysis,list:ledger,players:playersPage,form,sessions:ClubSync.page})[page]()}
  </main>${page==='form'?'':`<nav aria-label="${T('底部导航')}">${bars}</nav>`}</div>`;
  if(page==='form')preview();
- if(page==='table')mountOrbitPanel();
+ if(page==='table'){mountOrbitPanel();ClubTable.draw()}
  if(page==='home')drawPlot();
  if(page==='home'||page==='stats'){
    const strip=root.querySelector('.toolbar .range'),cur=strip?.querySelector('button.on');
@@ -2751,6 +2777,7 @@ function seatSheet(i){
  ${me?'':`<div id="seatLibrary"><b>${T('从玩家库入座')}</b><div id="seatPlayers"></div></div>`}`);
  if(me)return;
  refreshSeatChoices();
+ ClubTable.suggest(i);
  $('nickname').onkeydown=e=>{
    if(e.key!=='Enter'||e.isComposing||e.keyCode===229)return;
    e.preventDefault();
@@ -3844,6 +3871,7 @@ function openSessionSeat(evId,seatIdx){
    aux.addEventListener('close',()=>{aux.innerHTML=''},{once:true});
    aux.showModal();aux.scrollTop=0
  }
+ ClubTable.suggest(seatIdx);
  document.activeElement?.blur()
 }
 function sessionHeader(e,readOnly=false){

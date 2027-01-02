@@ -94,6 +94,7 @@ Từ bản 1.0.13, Android có tab **Ván**, còn ván bài và người chơi d
 Tab **Ván** hiện những gì đang diễn ra ở CLB, kể cả khi chưa đăng nhập.
 
 - **Đang diễn ra**: cấp, bàn, mức cược, số người còn lại, số nhóm và thời gian đã đấu; góc trên bên phải ghi dữ liệu cập nhật bao lâu trước. Mở ra để xem đếm ngược, giờ đóng mua vào, stack trung bình, quỹ thưởng, cách chia thưởng và các mức cược.
+- **Danh sách ván này**: khi bàn đã mở, các tên nằm dưới bàn tròn. Kéo nhãn như 小○ vào ghế, rồi chạm ghế đó: người chơi có tên bắt đầu giống vậy hiện trước, người gặp nhiều ở trên. Khi chia bàn, chỉ kéo người ở bàn của bạn. CLB chỉ hiện phần đầu của tên, bạn tự nhận ra đó là ai. Nhãn chỉ lưu trên máy này. Sổ chỉ thay đổi khi bạn chọn người chơi.
 - **Sắp tới**: giờ bắt đầu, phí, số chỗ đã đặt và danh sách chờ. Khi đã đăng nhập, nút bên phải dùng để đặt chỗ, vào danh sách chờ hoặc hủy. Chỉ gửi sau khi bấm lần thứ hai. Bấm chỗ khác để xem chi tiết. Danh sách đặt chỗ nằm dưới mỗi ván. Chỉ hiển thị, không lưu vào sổ hay bản sao lưu.
 - **Ván của bạn**: có dấu sao, kèm số nhóm và chỗ ngồi. Sau đó hiện thứ hạng, số đã chi và kết quả, có thể mở ván trong sổ, cùng tổng kết theo tháng, năm hoặc tất cả.
 - Thông báo CLB, liên kết nhóm và tin nhắn gửi cho bạn cũng ở trang này. Khi thông báo thay đổi, toàn văn hiện lên một lần. Khi đang mở, ứng dụng kiểm tra thường xuyên hơn quanh giờ đã đặt và gần lúc kết thúc. Nếu trang CLB thay đổi, phần không đọc được sẽ bị bỏ qua và báo lại, không ảnh hưởng đến sổ.
@@ -120,6 +121,8 @@ iPhone và bản web không đọc được trang CLB nên giữ nguyên giao di
 **Tính bài** luôn mở ở NLH. Chọn PLO4 hoặc PLO5 nếu cần. Lá trống được chia ngẫu nhiên. Chỉ NLH hỗ trợ khoảng bài. NLH và PLO4 hỗ trợ tối đa 10 người, PLO5 tối đa 9. Omaha bắt buộc dùng đúng hai lá tẩy và ba lá chung. Mỗi chế độ giữ bài đã chọn cho tới khi đóng máy tính.
 
 Trong hồ sơ người chơi, đặt tên, nhãn và cỡ cược cho khoảng bài tẩy. Kéo thanh trượt để chọn từ mạnh đến yếu hoặc loại từ yếu đến mạnh. Tỷ lệ tính trên 1.326 tổ hợp. Chạm hoặc kéo để sửa, đếm số lần thấy bài và hoàn tác. Bài đã thấy vẫn được giữ.
+
+Hàng **Tỷ lệ** phía trên bảng bài quyết định điền bao nhiêu phần của mỗi tay bài: 20%, 50%, 80%, 100% hoặc tự nhập từ 0 đến 100, sau đó chạm hoặc kéo. Ô điền một phần hiện mức cao thấp và phần trăm. Phần Tính bài cũng có hàng này và tính equity theo tỷ lệ của từng tay bài. Thanh trượt không đổi những bài đã điền, chỉ thêm bài mới theo tỷ lệ đang chọn.
 
 Chọn **Ghi all-in** khi chốt hoặc mở buổi đã lưu. Nhập phần góp từng người và chip chết. Khi tự chia pot, ứng dụng trả lại phần không ai theo, đưa chip chết vào pot chính và tính riêng từng pot. Nếu còn chip phía sau, có thể tự chia pot.
 

@@ -172,6 +172,8 @@ const Vault=(()=>{
  // Marks of the club notices already shown on this phone. null: never looked yet.
  const notices=()=>Array.isArray(recall().notices)?recall().notices.filter(x=>/^[a-z0-9]{1,16}$/.test(x)):null;
  const keepNotices=list=>remember({notices:[...new Set(list)].slice(-60)});
+ // Small things other screens keep on this phone, outside the ledger and its backups.
+ const memoOf=k=>recall()[k],keepMemo=(k,v)=>remember({[k]:v});
  function start(){
    if(!device())return;
    if(!storageIssue&&loadedBook)capture('a');
@@ -251,5 +253,5 @@ const Vault=(()=>{
  // Android reports a finished export later, through a message.
  const exporting=(book=true)=>remember({wait:book?Date.now():0});
  function exported(){remember({at:Date.now(),n:db.events.length,later:0,wait:0});refresh()}
- return {start,capture,ranges,keepRange,notices,keepNotices,safe:()=>!failed,panel,card,handle,exporting,exported,waiting:()=>!!recall().wait,surplus,parse}
+ return {start,capture,ranges,keepRange,notices,keepNotices,memo:memoOf,keepMemo,safe:()=>!failed,panel,card,handle,exporting,exported,waiting:()=>!!recall().wait,surplus,parse}
 })();

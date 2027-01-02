@@ -92,6 +92,7 @@ From 1.0.13 the Android app has a **Sessions** tab, and hands and players share 
 **Sessions** shows what is on at the club, even before you sign in.
 
 - **On now**: level, table, blinds, players left, groups and how long it has been running, with the age of the data at the top right. Open one for the countdown, late entry, average stack, prize pool, prize split and blind levels.
+- **Names in this session**: once your table is open, the names are listed below it. Drag a label such as 小○ to a seat, then tap the seat: players in your library whose names begin the same come first, those you met most on top. With two tables, drag only the people at yours. The club shows only how a name begins, so you decide who it is. Labels stay on this phone. The ledger changes when you choose a player.
 - **Coming up**: start time, entry, booked seats and waiting list. Once signed in, the button on the right books, joins the waiting list or cancels. It is sent only after a second tap. Tap anywhere else for the details. The booking list is under each session. It is only shown, never stored in the ledger or a backup.
 - **Yours**: marked with a star, with your groups and seat. Afterwards you see your place, what you paid and the result, with a link to the ledger record, and totals for the month, the year or everything.
 - Club notices, group links and the club’s messages to you are on the same page. When the notices change, the full text is shown once. While the app is open it checks more often around a booked start and near the end of a session. If the club site changes, anything unreadable is skipped and reported. The ledger is not affected.
@@ -118,6 +119,8 @@ iPhone and the web version cannot read the club site and look the same as before
 **Odds** starts in NLH. Switch to PLO4 or PLO5 as needed. Blank cards are randomized. Ranges are available for NLH. NLH and PLO4 support up to ten players, PLO5 up to nine. Omaha uses exactly two hole cards and three board cards. Each mode keeps its cards until you close the calculator.
 
 In a player profile, save a named range with a size and tag. The slider selects strongest hands first or excludes weakest hands first. The percentage reflects 1,326 combinations. Drag to refine the grid, count sightings or undo. Observed hands are preserved.
+
+**Share**, above the grid, sets how much of each hand to fill in: 20%, 50%, 80%, 100%, or any number from 0 to 100. Then tap or drag. A hand filled in part shows its level and percentage. Odds has the same row and weighs each hand by its share. The slider leaves hands already in the range alone and adds new ones at the current share.
 
 Use **Log all-in** during settlement or open an existing session. Enter contributions and dead money. Automatic splitting returns unmatched excess, adds dead money only to the main pot and evaluates each pot separately. Use manual pots if players kept chips behind.
 
