@@ -1,41 +1,41 @@
-# Live Poker Ledger 1.0.13
+# Live Poker Ledger 1.0.14
 
-**[Android APK](https://github.com/HailiangLoo/live-poker-ledger/releases/download/v1.0.13/Live-Poker-Ledger-Android.apk) · [iPhone / Web](https://hailiangloo.github.io/live-poker-ledger/)**
+**[Android APK](https://github.com/HailiangLoo/live-poker-ledger/releases/download/v1.0.14/Live-Poker-Ledger-Android.apk) · [iPhone / Web](https://hailiangloo.github.io/live-poker-ledger/)**
 
 [繁體中文](https://github.com/HailiangLoo/live-poker-ledger/blob/main/README.md) · [简体中文](https://github.com/HailiangLoo/live-poker-ledger/blob/main/README.zh-CN.md) · [English](https://github.com/HailiangLoo/live-poker-ledger/blob/main/README.en.md) · [Tiếng Việt](https://github.com/HailiangLoo/live-poker-ledger/blob/main/README.vi.md)
 
 ## 繁體中文
-- **協會自動記錄（Android，TS 淡水）**：在「設定」登入協會一次，之後報名自動開場，重購自動補上，結算自動記入。你自己記過的場次只比較，有差異才提示，不會自動改，也不會刪除任何記錄。
-- **Android 底欄調整**：新增「場次」，即時看協會進行中和可預約的場次、盲注倒數和人數，能直接預約，你參加的會標星號。手牌和玩家合併成「手牌/玩家」。可在設定關閉。iPhone 和網頁的底欄維持原樣。
-- **算牌更準**：組合少時逐一精確計算，其餘先出初步結果再繼續算，德州通常到 ±0.05%，並顯示誤差。留空的底牌和 100% 範圍給出同一個答案，重算也不會跳。
-- **設定整理**：語言放到最上面，匯出、匯入和恢復點放在一起。場地從左上角切換。
-- **記住時間範圍**：總覽和分析上次選的「全部」「本月」等，重新開啟後會保留。
-- **匯入更安全**：先存好恢復點，再問你要不要合併。
+- **修正場次時間（Android）**：「場次」的倒數、級別和截止買入時間之前會停在開賽那一刻，現在照協會時鐘走。帳本不受影響。
+- **場次更好讀（Android）**：級別改成有顏色的 LVL 1、2、3，右邊寫已進行多久，右上角寫資料是多久前更新的。倒數和截止買入點進去看。
+- **不用再點開（Android）**：預約名單、戰績彙總和協會給你的通知直接顯示。協會公告移到最下面，更新時跳一次視窗。
+- **開始時間更準（Android）**：提早報名的，協會開打時自動把開始時間改成開打的時間。你自己改過的不動。
+- **自動記錄更小心（Android）**：連打兩場時，第一場的結果不會算到第二場。報名後取消又重報、時間長得不合理，會先問你。協會事後改行政費會提示。自己結算後刪掉的場次不會再補回來。
+- **使用分析**：加入場次、預約、自由記錄、場地和恢復點。報表先列用過的功能，沒用過的收在一起。預設仍是關閉，不會上傳。
 - 舊記錄和 EV 都不變。
 
 ## 简体中文
-- **协会自动记录（Android，TS 淡水）**：在「设置」登录协会一次，之后报名自动开场，重购自动补上，结算自动记入。你自己记过的场次只比较，有差异才提示，不会自动改，也不会删除任何记录。
-- **Android 底栏调整**：新增「场次」，实时看协会进行中和可预约的场次、盲注倒数和人数，能直接预约，你参加的会标星号。手牌和玩家合并成「手牌/玩家」。可在设置关闭。iPhone 和网页的底栏保持原样。
-- **算牌更准**：组合少时逐一精确计算，其余先出初步结果再继续算，德州通常到 ±0.05%，并显示误差。留空的底牌和 100% 范围给出同一个答案，重算也不会跳。
-- **设置整理**：语言放到最上面，导出、导入和恢复点放在一起。场地从左上角切换。
-- **记住时间范围**：总览和分析上次选的「全部」「本月」等，重新打开后会保留。
-- **导入更安全**：先存好恢复点，再问你要不要合并。
+- **修正场次时间（Android）**：「场次」的倒数、级别和截止买入时间之前会停在开赛那一刻，现在照协会时钟走。账本不受影响。
+- **场次更好读（Android）**：级别改成有颜色的 LVL 1、2、3，右边写已进行多久，右上角写资料是多久前更新的。倒数和截止买入点进去看。
+- **不用再点开（Android）**：预约名单、战绩汇总和协会给你的通知直接显示。协会公告移到最下面，更新时跳一次窗口。
+- **开始时间更准（Android）**：提早报名的，协会开打时自动把开始时间改成开打的时间。你自己改过的不动。
+- **自动记录更小心（Android）**：连打两场时，第一场的结果不会算到第二场。报名后取消又重报、时间长得不合理，会先问你。协会事后改行政费会提示。自己结算后删掉的场次不会再补回来。
+- **使用分析**：加入场次、预约、自由记录、场地和恢复点。报表先列用过的功能，没用过的收在一起。默认仍是关闭，不会上传。
 - 旧记录和 EV 都不变。
 
 ## English
-- **Automatic club records (Android, TS Tamsui)**: sign in to the club once in Settings. Entries then start a table, rebuys are added and results are recorded. Sessions you recorded yourself are only compared. Nothing of yours is changed or deleted without asking.
-- **Android tabs**: a new Sessions tab shows what is running and coming up at the club, with live blinds and player counts. You can book a seat there, and your own sessions carry a star. Hands and players share one tab. It can be switched off in Settings. The iPhone and web tabs stay as they were.
-- **More precise odds**: small spots are counted exactly. Others show a first answer and keep going, usually to ±0.05% for Hold’em, with the error shown. Blank cards and a 100% range now give the same answer every time.
-- **Tidier Settings**: language comes first, and export, import and restore points are together. Venues are in the upper left.
-- **Remembers the period**: the one you chose last on Overview and Analysis, such as All or Month, is kept when you open the app again.
-- **Safer imports**: a restore point is stored before you are asked to merge.
+- **Session times fixed (Android)**: the countdown, level and late entry time in Sessions used to stand still at the start. They now follow the club’s clock. Your ledger was not affected.
+- **Sessions are easier to read (Android)**: levels are coloured LVL 1, 2, 3, the right side shows how long a session has been running, and the top right shows how old the data is. Open a session for the countdown and late entry.
+- **Nothing to unfold (Android)**: booking lists, your totals and the club’s messages are shown right away. Club notices are at the bottom and appear once in a window when they change.
+- **Better start times (Android)**: if you signed up early, the start moves to when the club begins. A start you changed yourself stays.
+- **More careful records (Android)**: with two sessions in one evening, the first result never lands on the second table. If you cancelled and signed up again, or the time is unusually long, it asks first. Later fee corrections by the club are shown. A session you settled and deleted does not come back.
+- **Usage report**: now covers sessions, booking, free notes, venues and restore points. Tools you used come first and the rest is folded. It is still off by default and never uploaded.
 - Existing records and EV are unchanged.
 
 ## Tiếng Việt
-- **Tự ghi từ CLB (Android, TS Tamsui)**: đăng nhập CLB một lần trong Cài đặt. Sau đó đăng ký sẽ tự mở bàn, lần mua lại được thêm và kết quả được tự ghi. Ván bạn đã tự ghi chỉ được so sánh, không tự sửa hay xóa.
-- **Thanh tab Android**: tab Ván mới hiện các ván đang diễn ra và sắp tới ở CLB, kèm đếm ngược mức cược và số người. Có thể đặt chỗ ngay, ván của bạn có dấu sao. Ván bài và người chơi dùng chung một tab. Có thể tắt trong Cài đặt. Thanh tab trên iPhone và web giữ nguyên.
-- **Tính odds chính xác hơn**: ít tổ hợp thì tính chính xác. Còn lại hiện kết quả ban đầu rồi tính tiếp, Hold’em thường đến ±0,05%, có ghi sai số. Bài để trống và khoảng 100% luôn cho cùng kết quả.
-- **Cài đặt gọn hơn**: ngôn ngữ ở trên cùng; xuất, nhập và điểm khôi phục ở cùng một chỗ. Địa điểm nằm ở góc trên bên trái.
-- **Nhớ khoảng thời gian**: lựa chọn lần trước ở Tổng quan và Phân tích, như Tất cả hay Tháng này, được giữ khi mở lại.
-- **Nhập an toàn hơn**: điểm khôi phục được lưu trước khi hỏi bạn có gộp không.
-- Dữ liệu cũ và EV giữ nguyên.
+- **Sửa giờ trong tab Ván (Android)**: đếm ngược, cấp và giờ đóng mua vào trước đây đứng yên ở lúc bắt đầu, nay chạy theo đồng hồ của CLB. Sổ không bị ảnh hưởng.
+- **Tab Ván dễ đọc hơn (Android)**: cấp hiện bằng màu LVL 1, 2, 3, bên phải là thời gian đã đấu, góc trên bên phải là dữ liệu cập nhật bao lâu trước. Mở ván để xem đếm ngược và giờ đóng mua vào.
+- **Không cần bấm mở (Android)**: danh sách đặt chỗ, tổng kết và tin nhắn từ CLB hiện sẵn. Thông báo CLB nằm cuối trang và hiện một lần khi có thay đổi.
+- **Giờ bắt đầu đúng hơn (Android)**: nếu đăng ký sớm, giờ bắt đầu chuyển sang lúc CLB bắt đầu. Giờ bạn đã tự sửa thì giữ nguyên.
+- **Tự ghi cẩn thận hơn (Android)**: khi chơi hai ván trong một tối, kết quả ván đầu không bị tính vào ván sau. Nếu bạn hủy rồi đăng ký lại, hoặc thời gian dài bất thường, app sẽ hỏi trước. CLB sửa phí sau đó cũng được báo. Ván bạn đã tự kết toán rồi xóa sẽ không tự quay lại.
+- **Thống kê sử dụng**: thêm tab Ván, đặt chỗ, ghi tự do, địa điểm và điểm khôi phục. Tính năng đã dùng xếp trước, phần còn lại được gom lại. Mặc định vẫn tắt và không tải lên.
+- Bản ghi cũ và EV không đổi.
