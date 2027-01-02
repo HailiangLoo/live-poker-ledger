@@ -37,6 +37,13 @@ public class MainActivity extends Activity {
     private int buildNumber;
     private static final int OPEN=71, SAVE=72, SAVE_USAGE=73, SAVE_HAND=74, SAVE_PREVIOUS=75, SAVE_UPGRADE=76, LIMIT=12000000;
     private byte[] handPng;
+    // The association's member page. Its login lives in this app's cookie store, in a page that
+    // has no bridge to the ledger. Only the two read-only answers below ever leave that site.
+    private static final String CLUB="https://in52.app",CLUB_PAGE=CLUB+"/ts",CLUB_FILE="club.json",CLUB_OWNER="club-owner";
+    private static final Object CLUB_LOCK=new Object();
+    private static final int CLUB_JOB=52;
+    private volatile android.widget.LinearLayout clubPanel;
+    private WebView clubView,clubSeatPage;
     private static final String HAND_ENDPOINT="https://ledger-hand.tailb8f99e.ts.net/hand";
     private static final String HOME="file:///android_asset/index.html";
 
@@ -352,6 +359,70 @@ public class MainActivity extends Activity {
             runOnUiThread(()->pick(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json")
                     .putExtra(Intent.EXTRA_TITLE,filename),SAVE_USAGE));
         }
+        @JavascriptInterface public void clubOpen(String back){runOnUiThread(()->openClub(back));}
+        @JavascriptInterface public boolean clubReady(){return clubCookie()!=null;}
+        @JavascriptInterface public String clubAnswer(){
+            synchronized(CLUB_LOCK){String s=readData(new AtomicFile(new File(getFilesDir(),CLUB_FILE)));return "!".equals(s)?"":s;}
+        }
+        @JavascriptInterface public void clubSync(){
+            new Thread(()->{
+                String status=clubRead(getApplicationContext());
+                if("on".equals(status))clubSchedule();
+                tell("window.clubSynced && window.clubSynced("+JSONObject.quote(status)+")");
+            }).start();
+        }
+        @JavascriptInterface public void clubHall(){
+            new Thread(()->{
+                String all=clubState(getApplicationContext());
+                tell("window.clubHall && window.clubHall("+JSONObject.quote(all)+")");
+            }).start();
+        }
+        @JavascriptInterface public void clubWho(String id){
+            new Thread(()->{
+                String all=clubPeople(getApplicationContext(),id);
+                tell("window.clubNames && window.clubNames("+JSONObject.quote(id)+","+JSONObject.quote(all)+")");
+            }).start();
+        }
+        @JavascriptInterface public void clubImage(String id){
+            new Thread(()->{
+                String src=clubPicture(getApplicationContext(),id);
+                tell("window.clubPicture && window.clubPicture("+JSONObject.quote(id)+","+JSONObject.quote(src)+")");
+            }).start();
+        }
+        // A link on the notice board opens in the browser or its own app, never in this one.
+        @JavascriptInterface public void clubLink(String url){
+            if(!clubLinkSafe(url))return;
+            runOnUiThread(()->{
+                try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE));}
+                catch(android.content.ActivityNotFoundException ignored){
+                    android.widget.Toast.makeText(MainActivity.this,url,android.widget.Toast.LENGTH_LONG).show();
+                }
+            });
+        }
+        // Only after the owner taps the button on that session.
+        @JavascriptInterface public void clubBook(String id,boolean on){
+            runOnUiThread(()->{if(clubSeatPage==null)clubSeat(id,on);});
+        }
+        @JavascriptInterface public void clubForget(){
+            runOnUiThread(()->{
+                getSystemService(android.app.job.JobScheduler.class).cancel(CLUB_JOB);
+                // Its page may have kept something of its own, so that goes as well. The ledger is not stored there.
+                WebStorage.getInstance().deleteOrigin(CLUB);
+                CookieManager.getInstance().removeAllCookies(done->{
+                    CookieManager.getInstance().flush();
+                    synchronized(CLUB_LOCK){new AtomicFile(new File(getFilesDir(),CLUB_FILE)).delete();}
+                    tell("window.clubSynced && window.clubSynced('none')");
+                });
+            });
+        }
+        // The owner decided to record the member who is signed in now.
+        @JavascriptInterface public void clubOwn(){
+            new Thread(()->{
+                synchronized(CLUB_LOCK){new AtomicFile(new File(getFilesDir(),CLUB_OWNER)).delete();}
+                String status=clubRead(getApplicationContext());
+                tell("window.clubSynced && window.clubSynced('"+status+"')");
+            }).start();
+        }
         @JavascriptInterface public void importFile(){
             runOnUiThread(()->pick(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*"),OPEN));
         }
@@ -407,6 +478,285 @@ public class MainActivity extends Activity {
         finally{if(c!=null)c.disconnect();}
         String callback="window.handAnswer && window.handAnswer("+id+","+status+","+JSONObject.quote(result)+")";
         runOnUiThread(()->{if(!isDestroyed())view.evaluateJavascript(callback,null);});
+    }
+    private static boolean clubAddress(String url){
+        return url!=null&&(url.equals(CLUB_PAGE)||url.startsWith(CLUB_PAGE+"?")||url.startsWith(CLUB_PAGE+"#"));
+    }
+    private static String clubCookie(){
+        String s=CookieManager.getInstance().getCookie(CLUB_PAGE);
+        return s==null||s.trim().isEmpty()?null:s;
+    }
+    private void openClub(String back){
+        if(clubPanel!=null)return;
+        clubPanel=new android.widget.LinearLayout(this);
+        clubPanel.setOrientation(android.widget.LinearLayout.VERTICAL);
+        clubPanel.setBackgroundColor(Color.rgb(11,16,21));
+        clubPanel.setClickable(true);
+        android.widget.TextView bar=new android.widget.TextView(this);
+        int pad=Math.round(16*getResources().getDisplayMetrics().density);
+        bar.setText("‹  "+back);bar.setTextSize(16);bar.setTextColor(Color.rgb(110,231,183));bar.setPadding(pad,pad,pad,pad);
+        bar.setOnClickListener(v->closeClub());
+        clubView=new WebView(this);
+        WebSettings settings=clubView.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
+        clubView.setBackgroundColor(Color.rgb(11,16,21));
+        clubView.setWebViewClient(new WebViewClient(){
+            @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){
+                return r.isForMainFrame()&&!clubAddress(r.getUrl().toString());
+            }
+            // Losing this page must not take the ledger down with it.
+            @Override public boolean onRenderProcessGone(WebView w,RenderProcessGoneDetail detail){closeClub();return true;}
+        });
+        clubPanel.addView(bar,new android.widget.LinearLayout.LayoutParams(-1,-2));
+        clubPanel.addView(clubView,new android.widget.LinearLayout.LayoutParams(-1,0,1));
+        frame.addView(clubPanel,FrameLayout.LayoutParams.MATCH_PARENT,FrameLayout.LayoutParams.MATCH_PARENT);
+        clubView.loadUrl(CLUB_PAGE);
+        clubWait(clubPanel);
+    }
+    // Someone who came to sign in returns to the ledger as soon as the desk has confirmed.
+    // Someone who was signed in already is only looking, so the page stays.
+    private void clubWait(android.widget.LinearLayout panel){
+        new Thread(()->{
+            boolean known=new File(getFilesDir(),CLUB_FILE).exists();
+            String first=clubRead(getApplicationContext());
+            // Without a connection, only somebody who has never signed in is still waited for.
+            if("on".equals(first)||"offline".equals(first)&&known)return;
+            for(int i=0;i<300&&clubPanel==panel&&!isDestroyed();i++){
+                try{Thread.sleep(3000);}catch(InterruptedException e){return;}
+                if(clubPanel==panel&&"on".equals(clubRead(getApplicationContext()))){
+                    runOnUiThread(()->{if(clubPanel==panel)closeClub();});
+                    return;
+                }
+            }
+        }).start();
+    }
+    private void closeClub(){
+        if(clubPanel==null)return;
+        CookieManager.getInstance().flush();
+        frame.removeView(clubPanel);
+        clubView.destroy();
+        clubPanel=null;clubView=null;
+        tell("window.clubClosed && window.clubClosed()");
+    }
+    private static String clubGet(String path,String agent) throws IOException {
+        return clubCall(path,agent,true);
+    }
+    // What is on at the club is public, so that request carries no sign-in.
+    private static String clubCall(String path,String agent,boolean signed) throws IOException {
+        return new String(clubBytes(path,agent,signed),StandardCharsets.UTF_8);
+    }
+    private static byte[] clubBytes(String path,String agent,boolean signed) throws IOException {
+        HttpsURLConnection c=(HttpsURLConnection)new URL(CLUB+path).openConnection();
+        try{
+            String cookie=signed?clubCookie():null;
+            if(signed&&cookie==null)throw new IOException();
+            c.setInstanceFollowRedirects(false);
+            c.setUseCaches(false);
+            c.setConnectTimeout(10000);
+            c.setReadTimeout(10000);
+            c.setRequestProperty("Accept","application/json");
+            c.setRequestProperty("User-Agent",agent);
+            if(signed)c.setRequestProperty("Cookie",cookie);
+            if(c.getResponseCode()!=200)throw new IOException();
+            // The site may renew its login with any answer.
+            java.util.List<String> renewed=c.getHeaderFields().get("Set-Cookie");
+            if(renewed==null)renewed=c.getHeaderFields().get("set-cookie");
+            if(signed&&renewed!=null)for(String s:renewed)CookieManager.getInstance().setCookie(CLUB_PAGE,s);
+            try(InputStream in=c.getInputStream();ByteArrayOutputStream buf=new ByteArrayOutputStream()){
+                byte[] chunk=new byte[8192];int n;
+                while((n=in.read(chunk))!=-1){
+                    if(buf.size()+n>2000000)throw new IOException();
+                    buf.write(chunk,0,n);
+                }
+                return buf.toByteArray();
+            }
+        }finally{c.disconnect();}
+    }
+    // on: signed in, and the answers were kept. wait: the desk has not confirmed yet. none: signed out. offline: try later.
+    private static String clubRead(android.content.Context context){
+        synchronized(CLUB_LOCK){
+            if(clubCookie()==null)return "none";
+            try{
+                String agent=WebSettings.getDefaultUserAgent(context);
+                JSONObject mine=new JSONObject(clubGet("/api/ts/mine",agent));
+                String status=mine.optString("s");
+                if(!"on".equals(status))return "wait".equals(status)?"wait":"none".equals(status)?"none":"offline";
+                JSONObject rec=new JSONObject(clubGet("/api/ts/rec",agent));
+                boolean other=clubOther(context,mine.isNull("m")?"":mine.optString("m"));
+                // Sessions only, field by field. The member number, name, push key and anything the site adds later are not kept.
+                String all=new JSONObject().put("at",System.currentTimeMillis()).put("mine",clubMine(mine)).put("rec",clubRec(rec)).put("other",other).toString();
+                AtomicFile file=new AtomicFile(new File(context.getFilesDir(),CLUB_FILE));
+                FileOutputStream out=file.startWrite();
+                try{out.write(all.getBytes(StandardCharsets.UTF_8));file.finishWrite(out);}
+                catch(IOException e){file.failWrite(out);throw e;}
+                CookieManager.getInstance().flush(); // The sign-in must survive the app being closed.
+                return "on";
+            }catch(Exception e){return "offline";}
+        }
+    }
+    private static JSONObject clubPick(JSONObject from,String... keys) throws org.json.JSONException {
+        JSONObject out=new JSONObject();
+        for(String k:keys){Object v=from.opt(k);if(v!=null&&!(v instanceof JSONObject)&&!(v instanceof org.json.JSONArray))out.put(k,v);}
+        return out;
+    }
+    // A list keeps its length, so a shape that is not understood is still noticed.
+    private static org.json.JSONArray clubList(org.json.JSONArray from,String... keys) throws org.json.JSONException {
+        org.json.JSONArray out=new org.json.JSONArray();
+        for(int i=0;i<from.length();i++){
+            JSONObject row=from.optJSONObject(i);
+            if(row==null){out.put(JSONObject.NULL);continue;}
+            JSONObject kept=clubPick(row,keys),res=row.optJSONObject("res");
+            if(res!=null)kept.put("res",clubPick(res,"r","np","n","c","s","p"));
+            out.put(kept);
+        }
+        return out;
+    }
+    private static JSONObject clubMine(JSONObject mine) throws org.json.JSONException {
+        JSONObject out=clubPick(mine,"s"),bk=mine.optJSONObject("bk");
+        if(mine.optJSONArray("games")!=null)out.put("games",clubList(mine.optJSONArray("games"),"sid","name","n","seat","at","t"));
+        if(mine.optJSONArray("log")!=null)out.put("log",clubList(mine.optJSONArray("log"),"at","t","b","k"));
+        if(bk!=null){
+            JSONObject seats=new JSONObject();
+            for(java.util.Iterator<String> i=bk.keys();i.hasNext();){String id=i.next();JSONObject b=bk.optJSONObject(id);if(b!=null)seats.put(id,clubPick(b,"no","w","in"));}
+            out.put("bk",seats);
+        }
+        return out;
+    }
+    private static JSONObject clubRec(JSONObject rec) throws org.json.JSONException {
+        JSONObject out=clubPick(rec,"money");
+        org.json.JSONArray rows=rec.optJSONArray("rows");
+        if(rows==null)return out;
+        org.json.JSONArray kept=new org.json.JSONArray();
+        for(int i=0;i<rows.length();i++){
+            org.json.JSONArray row=rows.optJSONArray(i),cells=new org.json.JSONArray();
+            if(row==null){kept.put(JSONObject.NULL);continue;}
+            for(int n=0;n<row.length()&&n<10;n++){Object v=row.get(n);cells.put(v instanceof JSONObject||v instanceof org.json.JSONArray?JSONObject.NULL:v);}
+            kept.put(cells);
+        }
+        return out.put("rows",kept);
+    }
+    // Whether another member is signed in than the one whose sessions are recorded. Only a scrambled
+    // mark of the first one is kept, in its own file. It is never part of the ledger or a backup.
+    private static boolean clubOther(android.content.Context context,String number) throws Exception {
+        if(number==null||number.isEmpty())return false;
+        AtomicFile file=new AtomicFile(new File(context.getFilesDir(),CLUB_OWNER));
+        String[] kept={};
+        try{kept=new String(file.readFully(),StandardCharsets.UTF_8).split(" ");}catch(IOException e){}
+        boolean first=kept.length!=2||kept[0].length()!=32||kept[1].length()!=64;
+        byte[] bytes=new byte[16];
+        new java.security.SecureRandom().nextBytes(bytes);
+        String salt=first?clubHex(bytes):kept[0];
+        String mark=clubHex(java.security.MessageDigest.getInstance("SHA-256").digest((salt+":"+number).getBytes(StandardCharsets.UTF_8)));
+        if(!first)return !mark.equals(kept[1]);
+        FileOutputStream out=file.startWrite();
+        try{out.write((salt+" "+mark).getBytes(StandardCharsets.UTF_8));file.finishWrite(out);}
+        catch(IOException e){file.failWrite(out);throw e;}
+        return false;
+    }
+    private static String clubHex(byte[] bytes){
+        StringBuilder out=new StringBuilder();
+        for(byte b:bytes)out.append(String.format("%02x",b));
+        return out.toString();
+    }
+    private static String clubState(android.content.Context context){
+        try{
+            JSONObject all=new JSONObject(clubCall("/api/ts/state",WebSettings.getDefaultUserAgent(context),false)),out=new JSONObject();
+            for(String k:new String[]{"now","clocks","plan","board"}){Object v=all.opt(k);if(v!=null)out.put(k,v);}
+            return out.toString();
+        }catch(Exception e){return "";}
+    }
+    // Who has booked one session, as the association shows it to its members. Passed on, never kept.
+    private static String clubPeople(android.content.Context context,String id){
+        if(id==null||!id.matches("[A-Za-z0-9_-]{1,40}"))return "";
+        try{
+            Object who=new JSONObject(clubCall("/api/ts/who?id="+id,WebSettings.getDefaultUserAgent(context),true)).opt("who");
+            return who==null?"":new JSONObject().put("who",who).toString();
+        }catch(Exception e){return "";}
+    }
+    // A picture on the public notice board. Anything that is not really an image is dropped.
+    private static String clubPicture(android.content.Context context,String id){
+        if(id==null||!id.matches("[A-Za-z0-9_-]{1,64}"))return "";
+        try{
+            byte[] b=clubBytes("/api/ts/img?v="+id,WebSettings.getDefaultUserAgent(context),false);
+            String head=new String(b,0,Math.min(b.length,12),StandardCharsets.ISO_8859_1);
+            String type=head.startsWith("\u0089PNG\r\n")?"png":head.startsWith("\u00ff\u00d8\u00ff")?"jpeg":head.startsWith("GIF8")?"gif":head.startsWith("RIFF")&&head.endsWith("WEBP")?"webp":"";
+            return type.isEmpty()?"":"data:image/"+type+";base64,"+android.util.Base64.encodeToString(b,android.util.Base64.NO_WRAP);
+        }catch(Exception e){return "";}
+    }
+    private static boolean clubLinkSafe(String url){
+        return url!=null&&url.length()<=300&&url.matches("https://[a-z0-9-]+(\\.[a-z0-9-]+)+(/[^\\s\"'<>\\\\]*)?");
+    }
+    // The association accepts a booking only from its own page. So its page sends it, in a view that
+    // is not shown, and only the outcome comes back. Empty means that no answer came.
+    // A yes is a plain 200 with my bookings in it. The club sends no "ok", so none may be expected.
+    private static String clubSeatScript(String id,boolean on){
+        return "(()=>{window.__seat='';fetch('/api/ts/book',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id:'"+id+"',on:"+on+"})})"
+            +".then(async r=>{let j=null;try{j=await r.json()}catch{}const e=j&&j.error,bk=j&&typeof j.bk==='object'&&j.bk||undefined;"
+            +"if(!e&&(r.status>=500||r.ok&&!bk&&!(j&&typeof j.ok==='boolean')))throw 0;"
+            +"window.__seat=JSON.stringify({ok:r.ok&&j.ok!==false&&!e,error:String(e||(r.ok?'':r.status)),bk})})"
+            +".catch(()=>{window.__seat='-'})})()";
+    }
+    private void clubSeat(String id,boolean on){
+        if(id==null||!id.matches("[A-Za-z0-9_-]{1,40}")||clubCookie()==null){clubSeated(null,"");return;}
+        final WebView page=new WebView(this);
+        WebSettings settings=page.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
+        clubSeatPage=page;
+        page.setWebViewClient(new WebViewClient(){
+            private boolean sent;
+            @Override public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){
+                return r.isForMainFrame()&&!clubAddress(r.getUrl().toString());
+            }
+            // One tap is one request, however often the page reports that it is ready.
+            @Override public void onPageFinished(WebView w,String url){
+                if(sent||clubSeatPage!=page||!clubAddress(url))return;
+                sent=true;
+                page.evaluateJavascript(clubSeatScript(id,on),null);
+                clubSeatWait(page);
+            }
+            @Override public boolean onRenderProcessGone(WebView w,RenderProcessGoneDetail detail){clubSeated(page,"");return true;}
+        });
+        page.loadUrl(CLUB_PAGE);
+        view.postDelayed(()->clubSeated(page,""),20000);
+    }
+    private void clubSeatWait(WebView page){
+        if(clubSeatPage!=page)return;
+        page.evaluateJavascript("window.__seat||''",value->{
+            String answer="";
+            try{answer=new org.json.JSONArray("["+value+"]").getString(0);}catch(Exception e){}
+            if(answer.isEmpty())view.postDelayed(()->clubSeatWait(page),200);
+            else clubSeated(page,"-".equals(answer)?"":answer);
+        });
+    }
+    private void clubSeated(WebView page,String answer){
+        if(clubSeatPage!=page)return;
+        clubSeatPage=null;
+        CookieManager.getInstance().flush();
+        if(page!=null)page.destroy();
+        tell("window.clubBooked && window.clubBooked("+JSONObject.quote(answer)+")");
+    }
+    // Reading in the background is a convenience. If the phone refuses it, opening the app still reads.
+    private void clubSchedule(){
+        try{
+            android.app.job.JobScheduler jobs=getSystemService(android.app.job.JobScheduler.class);
+            if(jobs.getPendingJob(CLUB_JOB)==null)jobs.schedule(new android.app.job.JobInfo.Builder(CLUB_JOB,
+                new android.content.ComponentName(this,ClubJob.class)).setRequiredNetworkType(android.app.job.JobInfo.NETWORK_TYPE_ANY)
+                .setPeriodic(15*60000L).build());
+        }catch(RuntimeException e){}
+    }
+    // Keeps the latest answers ready while the app is closed. It never opens or writes the ledger.
+    public static class ClubJob extends android.app.job.JobService {
+        @Override public boolean onStartJob(android.app.job.JobParameters p){
+            new Thread(()->{clubRead(getApplicationContext());jobFinished(p,false);}).start();
+            return true;
+        }
+        @Override public boolean onStopJob(android.app.job.JobParameters p){return false;}
     }
     private void message(String s){
         runOnUiThread(()->view.evaluateJavascript(
@@ -467,8 +817,10 @@ public class MainActivity extends Activity {
         super.onResume();
         view.evaluateJavascript("window.usageFocus && window.usageFocus(true)",null);
         view.evaluateJavascript("window.resumeHand && window.resumeHand()",null);
+        view.evaluateJavascript("window.clubResume && window.clubResume()",null);
     }
     @Override public void onBackPressed(){
+        if(clubPanel!=null){if(clubView.canGoBack())clubView.goBack();else closeClub();return;}
         view.evaluateJavascript("window.ledgerBack && window.ledgerBack()",r->{if(!"true".equals(r))moveTaskToBack(true);});
     }
 }

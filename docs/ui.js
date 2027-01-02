@@ -109,6 +109,7 @@ function go(p,{top=null,resetLedger=false,history=null,handSection=null}={}){
  if(history!=null)HandBook.setTab(history,handSection);
  if(resetLedger)ledgerState={top:0,shown:LEDGER_BATCH};
  clearTimeout(timer);$('toast').style.display='none';page=p;
+ if(p==='players')bookHalf=HandBook.isHistory()?'hands':'players';
  modal.close();render();
  const target=p==='list'&&top==null?ledgerState.top:p==='players'&&HandBook.isHistory()&&top==null?HandBook.scrollTop():(top??0);
  root.scrollTo(0,target);
@@ -1682,7 +1683,11 @@ function analysis(){
 }
 
 
+// Opening the shared tab returns to whichever half was used last.
+let bookHalf='hands';
+const bookNames=()=>[['hands',I18n.en?'Hands':T('手牌')],['players',I18n.en?'Players':T('玩家')]];
 function headerMid(){
+ if(page==='players'&&ClubSync.tab())return seg('nav',HandBook.isHistory()?'hands':'players',bookNames(),'seg headerSeg');
  if(page==='home'||page==='stats'){
    if(page==='home'&&!db.events.length)return '';
    return seg('nav',page==='stats'?'stats':'home',[['home',T('总览')],['stats',T('分析')]],'seg headerSeg');
@@ -1707,12 +1712,12 @@ function render(){
  }
  if(page==='notebook'){root.innerHTML=HandBook.view();return}
  if(page!=='list'&&['all','expense','bonus','transfer','share'].includes(scope))scope='cash';
- const links=[['home',T('总览')],['list',T('明细')],['new',T('记账')],['hands',I18n.en?'Hands':T('手牌')],['players',I18n.en?'Players':T('玩家')]];
+ const links=[['home',T('总览')],['list',T('明细')],['new',T('记账')],...(ClubSync.tab()?[['sessions',ClubSync.name()],['book',I18n.word('手牌/玩家','手牌/玩家','Hands/Players','Bài/Người chơi')]]:bookNames())];
  const title=editing?T('编辑牌局'):T('结算牌局');
  const bars=links.map(([p,l])=>{
    if(p==='new')return btn(icon('plus'),'new','add',`aria-label="${l}" aria-haspopup="dialog"`);
-   const on=page==='players'?p===(HandBook.isHistory()?'hands':'players'):page===p||(p==='home'&&page==='stats');
-   return btn(icon(p)+`<span>${l}</span>`,'nav:'+p,on?'focus':'',`aria-label="${l}" ${on?'aria-current="page"':''}`)
+   const on=page==='players'?p===(ClubSync.tab()?'book':HandBook.isHistory()?'hands':'players'):page===p||(p==='home'&&page==='stats');
+   return btn(icon({sessions:'clock',book:'hands'}[p]||p)+`<span>${l}</span>`,'nav:'+p,on?'focus':'',`aria-label="${l}" ${on?'aria-current="page"':''}`)
  }).join('');
  const mid=page==='form'?'':headerMid();
  const liveBar=draft()&&page!=='table'&&page!=='form'?btn(`<span>● ${T('牌局进行中')} · ${esc(Venues.summary(draft()))}</span><span>${T('继续记录')} ›</span>`,'nav:table','liveBanner'):'';
@@ -1723,8 +1728,8 @@ function render(){
  ${btn(icon('odds')+T('算牌'),'odds','row sub analytics',`aria-label="${T('算牌')}"`)}
  ${window.tsGuide?btn('<span>?</span>','guide','sub guideButton',`aria-label="${T('问题与答复')}" title="${T('问题与答复 ·')} ${window.tsGuide.length} ${T('项')}"`):''}
  ${btn(icon('settings'),'settings','sub',`aria-label="${T('账本与备份')}" title="${T('账本与备份')}"`)}</div>`}</header>
- <main>${liveBar}${page==='home'?Vault.card():''}
- ${({home,table,stats:analysis,list:ledger,players:playersPage,form})[page]()}
+ <main>${liveBar}${page==='home'?ClubSync.card()+Vault.card():''}
+ ${({home,table,stats:analysis,list:ledger,players:playersPage,form,sessions:ClubSync.page})[page]()}
  </main>${page==='form'?'':`<nav aria-label="${T('底部导航')}">${bars}</nav>`}</div>`;
  if(page==='form')preview();
  if(page==='table')mountOrbitPanel();
@@ -2371,7 +2376,7 @@ async function finish(){
   const diffs=sessionChanges(sessionOrigin.baseline,d);
   if(diffs.length&&!await ask(T('确认保存以下修改？'),T('共 {0} 项改动，确认后写入账本。',diffs.length),T('确认保存'),false,diffPreview(diffs)))return
  }
- let e={...d,rebuys:d.rebuys.map(({halfAuto,...x})=>x),...amounts,mins};
+ let e={...d,rebuys:d.rebuys.map(({halfAuto,auto,...x})=>x),...amounts,mins};
  if(isQuick(e))delete e.quick;
  // Persist the ordinary on-time shape. Keep the original draft intact until confirmation.
  if(onTime(e))delete e.arrival;
@@ -2386,8 +2391,12 @@ async function finish(){
  if(original&&(original.chips!==e.chips||original.cash!==e.cash||e.cashEstimated))delete e.payoutException;
  
  if(e.line){e.flags=['已在本机修改，原账见第 '+e.line+' 行'];e.sourceMins??=e.rawMins;e.rawMins=mins}
- const before=editing?original:mode==='live'?draft():null;
+ const before=editing?original:mode==='live'?draft():null,session=sessionOrigin.club;
  change(()=>{
+   if(session){
+     db.club={...Club.marksOf(db),[session.sid]:e.id};
+     if(session.figures)db.clubSeen={...Club.seenOf(db),[session.sid]:session.figures}
+   }
    if(e.kind==='cash')Venues.adopt(e);
    if(editing)db.events=db.events.map(x=>x.id===d.id?e:x);else db.events.push(e);
    if(before&&Venues.venue(before)!==Venues.venue(e))followVenue(e);
@@ -2938,8 +2947,8 @@ function handFaces(cards){
 }
 const equityPct=eq=>(eq*100).toFixed(2)+'%';
 // Hero's share of the money in the pot, which is the equity the hand needs to break even.
-const potOdds=(cost,pot)=>valid(cost)&&pot>0&&cost<=pot?
- `<div class="spread potOdds"><span>${T('底池赔率 · 投入 ÷ 总池')}</span><b>${equityPct(cost/pot)}</b></div>`:'';
+const potOdds=(cost,pot,pots)=>valid(cost)&&pot>0&&cost<=pot?
+ `<div class="spread potOdds"><span>${T(pots?.some(p=>p.eligible&&!p.eligible.includes(0))?'底池赔率 · 投入 ÷ 可争底池':'底池赔率 · 投入 ÷ 总池')}</span><b>${equityPct(cost/pot)}</b></div>`:'';
 // Older multiway records store Hero's equity only. Reconstruct opponent
 // shares from the saved cards without changing the ledger or Hero's result.
 async function fillSeatEquity(id,h,opponents){
@@ -2988,7 +2997,7 @@ function handRow(e,i,context=''){
     <details class="handMath"><summary class="fold"><span>${T('底池明细')}</span>${res.delta==null?'':`<b><span class="evLabel">${T('EV − 实际')}</span> ${amt(roundEV(res.delta))} ${T('元')}</b>`}</summary>
      ${handMoney(e,res)}
      <div class="two">${stat(T('本人净投入'),fmt(h.cost))}${stat(T(h.pots?'加权权益':'我的权益'),equityPct(h.eq))}${stat(T('实际分回'),fmt(h.got))}${stat(T('预期分回'),fmt(res.expected))}</div>
-     ${potOdds(h.cost,h.pot)}
+     ${potOdds(h.cost,h.pot,h.pots)}
      ${h.chipNotes?.dead?`<small>${T('额外死钱')} ${fmt(h.chipNotes.dead)} ${T('码')}</small>`:''}
      <p>${T('净码差额 = EV 净码 − 实际净码。按未取整的权益计算。')}</p>
     </details>
@@ -3353,7 +3362,7 @@ function runQuote(){
  if(!s.result)return;
  const d=runNumbers();
  if(!d)return;
- const odds=potOdds(d.cost,d.pot);
+ const odds=potOdds(d.cost,d.pot,d.pots);
  if(!s.sides.length&&!s.edit&&!s.split){box.hidden=!odds;box.innerHTML=odds;return}
  if(d.pots||s.split){
    const pots=d.pots||[{...s.result.pots[0],amount:d.pot}];
@@ -4031,18 +4040,19 @@ async function replaceLedger(incoming,expected){
  change(()=>db=incoming,true)
 }
 function settings(){
- sheet(T('牌账')+' · '+T('账本与备份'),`${LPL.help()}${storageIssue?'':Venues.settingsRow()}<div class="languagePicker"><h3>${T('界面语言 · Language')}</h3>${seg('language',I18n.current,I18n.choices)}</div>
+ sheet(I18n.word('设置','設定','Settings','Cài đặt'),`<div class="languagePicker"><h3>${T('界面语言 · Language')}</h3>${seg('language',I18n.current,I18n.choices)}</div>
  <div class="languagePicker"><h3>${T('外观')}</h3>${seg('theme',themePref(),[['system',T('跟随系统')],['light',T('浅色')],['dark',T('深色')]])}</div>
- <h3>${T('本机账本')}</h3><div class="box"><b>${inventory(db)}</b><br><small>${T('导出包含全部记录和草稿。导入前会先预览。')}</small></div>
- ${Usage.entry()}
+ ${storageIssue?'':ClubSync.panel()}
+ <h3>${T('账本与备份')}</h3><div class="box stack setBook"><div><b>${inventory(db)}</b><br><small>${T('导出包含全部记录和草稿。导入前会先预览。')}</small></div>
  <small>${T('账本只存在本机，不会自动同步。备份含账目和玩家笔记，请妥善保管。')}</small>
  ${storageIssue?`<small class="neg">${T('账本无法解析。原文件仅供修复，请勿覆盖已有备份。')}</small>`:saveFailed?`<small class="gold">${T('只导出上次保存成功的内容，未写入的修改不包含在内。')}</small>`:''}
- ${btn(T(storageIssue?'另存原文件（待修复）':saveFailed?'导出上次保存的账本':'导出备份'),'export','primary')}
- ${btn(T('导入数据'),'import','outline')}
+ <div class="two">${btn(T(storageIssue?'另存原文件（待修复）':saveFailed?'导出上次保存的账本':'导出备份'),'export','primary')}${btn(T('导入数据'),'import','outline')}</div>
  ${LPL.backupHelp()}<small id="fileStatus" role="status" hidden></small>
- ${Vault.panel()}<div id="restoreCopy">${previousControls()}</div>${btn(T('玩家库'),'players','outline')}
+ ${Vault.panel()}<div id="restoreCopy">${previousControls()}</div>
 
- <details><summary>${T('结算口径')}</summary>${db.venues?.length?`<small>${Venues.word('下列为 TS 初始预设。已修改和新增的级别按开场时保存的规则结算。','下列為 TS 初始預設。已修改和新增的級別按開場時儲存的規則結算。','The original TS presets are shown below. Edited and new stakes use the terms saved at buy-in.','Dưới đây là mức TS ban đầu. Mức mới hoặc đã sửa áp dụng quy tắc khi vào bàn.')}</small>`:''}${estimateHistory()}<p class="dim">${T('现金兑出已含名次奖励。扣除各组本金、实付行政费和场内杂费后得到净利。按各级别本金与起始码量换算，扣买入的 1% 作为前三名奖池，再四舍五入到整百。1,200 扣 12 元，2,300 扣 23 元，6,600 扣 66 元，11,000 扣 110 元。预估未含前三名奖金，实际领到的金额可直接修改。6,600 第三级（最后 50 分钟）入座及重购行政费默认 300。限时桌沿用 PBT 分类。跑马支持 2～10 人。按各池锁定时已知的牌枚举，只有本人能争的池计入 EV。橙线按每码本金估算，实际结算不变。')}</p></details>`)
+ </div><h3>${I18n.word('其他','其他','More','Khác')}</h3>${Usage.entry()}
+ <details><summary>${T('结算口径')}</summary>${db.venues?.length?`<small>${Venues.word('下列为 TS 初始预设。已修改和新增的级别按开场时保存的规则结算。','下列為 TS 初始預設。已修改和新增的級別按開場時儲存的規則結算。','The original TS presets are shown below. Edited and new stakes use the terms saved at buy-in.','Dưới đây là mức TS ban đầu. Mức mới hoặc đã sửa áp dụng quy tắc khi vào bàn.')}</small>`:''}${estimateHistory()}<p class="dim">${T('现金兑出已含名次奖励。扣除各组本金、实付行政费和场内杂费后得到净利。按各级别本金与起始码量换算，扣买入的 1% 作为前三名奖池，再四舍五入到整百。1,200 扣 12 元，2,300 扣 23 元，6,600 扣 66 元，11,000 扣 110 元。预估未含前三名奖金，实际领到的金额可直接修改。6,600 第三级（最后 50 分钟）入座及重购行政费默认 300。限时桌沿用 PBT 分类。跑马支持 2～10 人。按各池锁定时已知的牌枚举，只有本人能争的池计入 EV。橙线按每码本金估算，实际结算不变。')}</p></details>
+ ${LPL.help()}`)
 }
 function exportFile(download=false){
  // Read the saved file directly. Export must work even when a write fails.
@@ -4154,6 +4164,13 @@ function changedDuplicates(local,other){
    Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
  return (other||[]).filter(x=>index.has(x.id)&&canonical(index.get(x.id))!==canonical(x)).length
 }
+// The ledger as it is now is stored before an import may change it. This comes before the question,
+// so that nothing else can write between the answer and the import. A store that hangs is not waited for.
+async function keptFirst(){
+ flushLiveNote();
+ return Promise.race([Vault.capture('c').then(()=>Vault.safe()),new Promise(done=>setTimeout(()=>done(false),3000))]);
+}
+const withoutPoint=()=>ask(I18n.word('没能先留恢复点','沒能先留恢復點','No restore point','Chưa lưu được điểm khôi phục'),I18n.word('现在合并的话，之后没办法退回合并前的账本。建议先取消，导出一份备份再试。','現在合併的話，之後沒辦法退回合併前的帳本。建議先取消，匯出一份備份再試。','If you merge now, you cannot go back to the ledger as it was. Cancel and export a backup first.','Nếu gộp ngay, bạn sẽ không thể quay lại sổ trước khi gộp. Nên hủy và xuất bản sao lưu trước.'),I18n.word('仍然合并','仍然合併','Merge anyway','Vẫn gộp'),true);
 async function confirmReplacement(incoming){
  if(!Object.hasOwn(incoming,'draft'))return;
  if(!storageIssue)flushLiveNote();
@@ -4180,6 +4197,7 @@ window.receiveLedger=async function(s){
     if(!full)return toast(T('本机账本无法读取，暂时不能合并。请先另存原文件，再选择完整备份。'));
     return await confirmReplacement(incoming)
   }
+  const kept=await keptFirst();
   const ids=new Set(db.events.map(e=>e.id)),fresh=[];
   if(draft())ids.add(draft().id);
   for(let e of incoming.events){if(!ids.has(e.id)){fresh.push(e);ids.add(e.id)}}
@@ -4203,16 +4221,18 @@ window.receiveLedger=async function(s){
   ].filter(Boolean).join('\n');
   const replaceOption=full?`<button type="button" data-choice="replace" class="sub neg full replaceOption">${T('用备份替换整个账本…')}</button>`:'';
   const info=full||incoming.players.length||moreHands||notes.length?`<small class="fileInventory">${esc(inventory(incoming))}</small>`:'';
-  Vault.capture('c');
   const choice=await decisionDialog(T(full?'导入完整备份':'导入历史记录'),message,
     confirmButtons(T('合并导入'))+replaceOption,false,info+review);
   if(choice==='replace'&&full)return await confirmReplacement(incoming);
-  if(choice!==true)return;
+  if(choice!==true||!kept&&!await withoutPoint())return;
   flushLiveNote();
   change(()=>{Venues.merge(incoming);applyLabels(labels);
     if(!db.language&&incoming.language)db.language=incoming.language;
     if(!db.view&&incoming.view)db.view=incoming.view;
     if(!db.odds&&incoming.odds)db.odds=incoming.odds;
+    // The figures a record was compared with belong to its link. Ours win where both have one.
+    if(incoming.clubSeen)db.clubSeen={...Object.fromEntries(Object.entries(Club.seenOf(incoming)).filter(([sid])=>!Object.hasOwn(Club.marksOf(db),sid))),...Club.seenOf(db)};
+    if(incoming.club)db.club={...Club.marksOf(incoming),...Club.marksOf(db)};
     mergeProfiles(incoming,canDraft?[...fresh,incoming.draft]:fresh,canSetup,matches);db.events.push(...fresh);if(canDraft)db.draft=incoming.draft;
   });configureBook();
   scope='cash';range=statsRange=listRange='all';ledgerState={top:0,shown:LEDGER_BATCH};go('home');toast(`${T('已新增')} `+fresh.length+` ${T('笔')}`+(moreHands?' · '+T('独立手牌 {0} 手',moreHands):''))
@@ -4266,13 +4286,14 @@ async function act(action,trigger){
  if((k==='quick'||k==='separate'||k==='nav'&&v==='table'&&!d)&&!Venues.choices().length)return Venues.handle('tierEdit',Venues.active());
  switch(k){
  case 'vault':return Vault.handle(v,action.split(':')[2]);
+ case 'club':return ClubSync.handle(v,...action.split(':').slice(2));
  case 'note':return FreeNotes.handle(v,...action.split(':').slice(2));
  case 'hb':return HandBook.handle(v,...action.split(':').slice(2));
  case 'ht':return HandText.handle(v);
  case 'nav':{
    if(v==='home')plotSelection=null;
-   if(v==='players'||v==='hands'){
-     const history=v==='hands',same=page==='players'&&HandBook.isHistory()===history;
+   if(v==='players'||v==='hands'||v==='book'){
+     const history=(v==='book'?page==='players'?HandBook.isHistory()?'hands':'players':bookHalf:v)==='hands',same=page==='players'&&HandBook.isHistory()===history;
      filterExpanded=false;go('players',{history,top:same?0:null});break
    }
    if(v==='list'&&page!=='list'){scope='all'}
@@ -4385,7 +4406,7 @@ async function act(action,trigger){
    if(v==='custom'){
      const dates=activeRange()==='custom'?activeCustom():period('30');
      sheet(T('选择牌日区间'),`${dateField('firstDay',T('开始牌日'),dates[0],true)}${dateField('lastDay',T('结束牌日'),dates[1],true)}<small>${T('含首尾两天，次日 08:00 前的牌局归到前一天。')}</small>${btn(T('应用区间'),'applyDates','primary')}`)
-   }else{setActiveRange(v);filterExpanded=false;if(page==='list'){ledgerState={top:0,shown:LEDGER_BATCH};root.scrollTop=0}render()}
+   }else{setActiveRange(v);Vault.keepRange(page,v);filterExpanded=false;if(page==='list'){ledgerState={top:0,shown:LEDGER_BATCH};root.scrollTop=0}render()}
    break;
  case 'applyDates':{
    const a=$('firstDay').value,b=$('lastDay').value;
@@ -4680,7 +4701,7 @@ root.addEventListener('scroll',()=>{
 },{passive:true});
 // Use the same destinations and scroll handling for taps and swipes.
 (()=>{
- const tabs=()=>['nav:home',...(db.events.length?['nav:stats']:[]),'nav:list','hb:section:records','hb:section:runs','nav:players'];
+ const tabs=()=>['nav:home',...(db.events.length?['nav:stats']:[]),'nav:list',...(ClubSync.tab()?['nav:sessions']:[]),'hb:section:records','hb:section:runs','nav:players'];
  const current=()=>page==='players'&&HandBook.isHistory()?'hb:section:'+HandBook.section():'nav:'+page;
  let start=null;
  root.addEventListener('touchstart',e=>{
@@ -4740,11 +4761,13 @@ root.addEventListener('input',ev=>{
 // Opening an existing ledger never rewrites its bytes. Convert legacy fields in memory only.
 try{
  checkBook(db);configureBook();
+ ({home:range=range,stats:statsRange=statsRange}=Vault.ranges());
  render()
 }catch{
  storageIssue=true;db=blank();configureBook();render()
 }
 HandText.watchLater();
 Vault.start();
+ClubSync.start();
 Usage.init();
 LPL.start()

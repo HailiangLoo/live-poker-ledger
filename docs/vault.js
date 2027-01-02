@@ -78,7 +78,12 @@ const Vault=(()=>{
    // Names sort by time, so two copies made in the same second still need an order.
    const at=new Date(prior>=now-1000&&prior<now+60000?prior+1000:now).toISOString(),today=at.slice(0,10);
    const code=mark(raw),same=!!last&&last.mark===code&&last.size===raw.length,updated=!last||last.version!==release();
-   if(same&&!updated&&!(slot==='c'&&last.slot==='b'))return;
+   if(same&&!updated&&!(slot==='c'&&last.slot==='b')){
+     // Before an import or a club record, the point on file must really be readable, not only carry the right name.
+     if(slot!=='c')return;
+     const kept=await Promise.resolve(device().read(last.name)).catch(()=>'');
+     if(kept&&kept.length===raw.length&&mark(kept)===code)return
+   }
    if(slot==='a'){
      if(updated)slot='u';
      else if(names.map(parse).some(p=>p.day===today&&'ua'.includes(p.slot)))return
@@ -139,7 +144,7 @@ const Vault=(()=>{
  function refresh(){
    for(const node of document.querySelectorAll('.vaultPoints'))node.innerHTML=rows();
    // Update the reminder where it stands. Redrawing the page would lose the scroll position.
-   const main=document.querySelector('.shell.home main'),old=main?.querySelector(':scope>.vaultCard');
+   const main=document.querySelector('.shell.home main'),old=main?.querySelector(':scope>.vaultCard:not(.clubCard)');
    if(old)old.outerHTML=card();
    else if(main&&native){
      const live=main.querySelector(':scope>.liveBanner');
@@ -160,6 +165,10 @@ const Vault=(()=>{
    memo={...recall(),...change};
    try{const s=JSON.stringify(memo);if(native)native.saveVault?.(s);else localStorage.setItem(key+'.vault',s)}catch{}
  }
+ // The period last chosen on a page stays on this device. Looking around never writes the ledger.
+ const RANGES=['all','today','week','month','7','30','90','180'];
+ const ranges=()=>Object.fromEntries(['home','stats'].map(p=>[p,recall().ranges?.[p]]).filter(([,r])=>RANGES.includes(r)));
+ const keepRange=(p,r)=>{if((p==='home'||p==='stats')&&RANGES.includes(r)&&ranges()[p]!==r)remember({ranges:{...ranges(),[p]:r}})};
  function start(){
    if(!device())return;
    if(!storageIssue&&loadedBook)capture('a');
@@ -239,5 +248,5 @@ const Vault=(()=>{
  // Android reports a finished export later, through a message.
  const exporting=(book=true)=>remember({wait:book?Date.now():0});
  function exported(){remember({at:Date.now(),n:db.events.length,later:0,wait:0});refresh()}
- return {start,capture,panel,card,handle,exporting,exported,waiting:()=>!!recall().wait,surplus,parse}
+ return {start,capture,ranges,keepRange,safe:()=>!failed,panel,card,handle,exporting,exported,waiting:()=>!!recall().wait,surplus,parse}
 })();

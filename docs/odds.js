@@ -81,7 +81,7 @@ const Holdem=(P=>{
    return ()=>{x^=x<<13;x^=x>>>17;x^=x<<5;return (x>>>0)/4294967296}
  }
  const maxSeats=holeCount=>Math.min(10,Math.floor((52-5)/holeCount));
- async function calculate(rows,community,iterations=10000,progress=()=>{},rand=Math.random,sideSeats=[],holeCount=2){
+ function prepare(rows,community,holeCount){
    const omaha=holeCount===4||holeCount===5;
    if(!omaha&&holeCount!==2||omaha&&rows.some(r=>r.range)||rows.length>maxSeats(holeCount))throw Error('请检查牌面');
    if(rows.length<2||rows.length>10)throw Error('请保留 2 至 10 位玩家');
@@ -102,6 +102,10 @@ const Holdem=(P=>{
    ranges.sort((a,b)=>a.choices.length-b.choices.length);
    // Short decks with few possible runouts can also be enumerated before the flop.
    const fixed=hands.every(h=>h.length===holeCount)&&(!omaha||board.length>0||52-blocked.size<=15);
+   return {omaha,board,hands,blocked,ranges,fixed}
+ }
+ async function calculate(rows,community,iterations=10000,progress=()=>{},rand=Math.random,sideSeats=[],holeCount=2){
+   const {omaha,board,hands,blocked,ranges,fixed}=prepare(rows,community,holeCount);
    if(!omaha&&fixed&&rows.length===2){
      const a=await P.equity(describe(hands[0]),describe(hands[1]),describe(board),progress);
      return {exact:true,count:a.count,results:[a.wins,a.count-a.wins-a.ties].map(w=>({
@@ -183,6 +187,253 @@ const Holdem=(P=>{
    for(const [j,seats] of sideSeats.entries())for(const i of seats)sideShares[j][i]/=count;
    return {exact:fixed,count,results,sideShares}
  }
+ // Calculator only. Ledger pricing stays on calculate() and TS.rank, so stored EV never moves.
+ // Table lookups give the same values as TS.rank. Cards shared by every seat are read once.
+ let tables;
+ function rankTables(){
+   const size=1<<15,top2=new Int32Array(size),top3=new Int32Array(size),top5=new Int32Array(size),line=new Int32Array(size),flush=new Int32Array(size);
+   for(let mask=4;mask<size;mask+=4){
+     const high=[];
+     for(let i=14;i>1;i--)if(mask&1<<i)high.push(i);
+     const top=n=>high.slice(0,n).reduce((v,i)=>v*15+i,0),low=mask&1<<14?mask|2:mask;
+     top2[mask]=top(2);top3[mask]=top(3);top5[mask]=top(5);
+     let straight=0;
+     for(let i=14;i>4&&!straight;i--)if((low>>i-4&31)===31)straight=i;
+     if(straight)line[mask]=4*unit+straight;
+     if(high.length>4)flush[mask]=straight?8*unit+straight:5*unit+top5[mask]
+   }
+   return {top2,top3,top5,line,flush}
+ }
+ const unit=15**5;
+ function ranker(){
+   const {top2,top3,top5,line,flush}=tables||=rankTables(),clz=Math.clz32;
+   const one=new Int32Array(10),two=new Int32Array(10),three=new Int32Array(10),four=new Int32Array(10);
+   const suit=new Int32Array(10),held=new Int32Array(10);
+   // Keep the shared cards ready at index k. `counts` packs four suit counters.
+   function load(k,cards,picks){
+     let o=0,w=0,t=0,q=0,counts=0,suited=-1,mask=0;
+     for(let i=0;i<picks.length;i++){
+       const card=cards[picks[i]],bit=4<<(card>>2),s=card&3;
+       q|=t&bit;t|=w&bit;w|=o&bit;o|=bit;
+       counts+=1<<4*s;
+       if((counts>>4*s&15)===3)suited=s
+     }
+     if(suited>=0)for(let i=0;i<picks.length;i++){const card=cards[picks[i]];if((card&3)===suited)mask|=4<<(card>>2)}
+     one[k]=o;two[k]=w;three[k]=t;four[k]=q;suit[k]=suited;held[k]=mask
+   }
+   function rank(k,a,b){
+     const x=4<<(a>>2),y=4<<(b>>2),s=suit[k];
+     if(s>=0){
+       const v=flush[held[k]|((a&3)===s?x:0)|((b&3)===s?y:0)];
+       if(v)return v
+     }
+     let o=one[k],w=two[k],t=three[k],q=four[k];
+     q|=t&x;t|=w&x;w|=o&x;o|=x;
+     q|=t&y;t|=w&y;w|=o&y;o|=y;
+     if(!w)return line[o]||top5[o];
+     if(q)return 7*unit+(31-clz(q))*15+31-clz(o^q);
+     if(t){
+       const i=31-clz(t),pairs=w^1<<i;
+       return pairs?6*unit+i*15+31-clz(pairs):line[o]||3*unit+i*225+top2[o^1<<i]
+     }
+     if(line[o])return line[o];
+     const i=31-clz(w),other=w^1<<i;
+     if(!other)return unit+i*3375+top3[o^w];
+     const j=31-clz(other);
+     return 2*unit+i*225+j*15+31-clz(o^1<<i^1<<j)
+   }
+   return {load,rank}
+ }
+ // Without a flush, Omaha depends only on the ranks. Fill each board's entries when first
+ // needed, and keep them: 6,188 rank boards by 169 pairs of hole ranks.
+ let omahaPlain;
+ function omahaRanker(holeCount){
+   const {load,rank}=ranker(),{flush}=tables,{ids,plain}=omahaPlain||={ids:new Int16Array(13**5),plain:new Int32Array(6189*169),boards:0};
+   const first=[],second=[],suited=[],picks=[0,1,2],board=[0,0,0,0,0];
+   for(let i=0;i<holeCount-1;i++)for(let j=i+1;j<holeCount;j++){first.push(i);second.push(j)}
+   let base=0,suit=-1;
+   const key=a=>a.reduce((v,c)=>v*13+(c>>2),0);
+   function load5(cards,at=0){
+     let k=0,n=0;
+     for(let i=0;i<5;i++){board[i]=cards[at+i];k=k*13+(board[i]>>2)}
+     if(!ids[k]){
+       const sorted=key(board.slice().sort((a,b)=>a-b));
+       ids[k]=ids[sorted]||=++omahaPlain.boards
+     }
+     base=ids[k]*169;suit=-1;
+     for(let s=0;s<4;s++){
+       n=0;for(let i=0;i<5;i++)if((board[i]&3)===s)n++;
+       if(n>2){suit=s;suited.length=0;for(let i=0;i<5;i++)if((board[i]&3)===s)suited.push(4<<(board[i]>>2));break}
+     }
+   }
+   function fill(x,y){
+     let best=0;
+     for(const t of triples){
+       // Mixed suits, so only the ranks count.
+       load(0,t.map((i,k)=>(board[i]>>2)*4+k),picks);
+       best=Math.max(best,rank(0,x*4,y*4+1))
+     }
+     return plain[base+x*13+y]=plain[base+y*13+x]=best
+   }
+   function best(cards,at=0){
+     let out=0;
+     for(let i=0;i<first.length;i++){
+       const a=cards[at+first[i]],b=cards[at+second[i]],x=a>>2,y=b>>2,v=plain[base+x*13+y]||fill(x,y);
+       if(v>out)out=v;
+       if((a&3)!==suit||(b&3)!==suit)continue;
+       const two=4<<x|4<<y;
+       for(let p=0;p<suited.length-2;p++)for(let q=p+1;q<suited.length-1;q++)for(let r=q+1;r<suited.length;r++){
+         const f=flush[two|suited[p]|suited[q]|suited[r]];
+         if(f>out)out=f
+       }
+     }
+     return out
+   }
+   return {load:load5,best}
+ }
+ // sfc32. A fixed seed gives the same question the same answer on every device. All 16
+ // seeds tried were unbiased; this one sits closest to long runs of eight common spots.
+ function dealer(){
+   let a=0x9e3779b9,b=0x243f6a88,c=0xb7e15162,d=12;
+   const next=()=>{
+     const t=(a+b|0)+d|0;
+     d=d+1|0;a=b^b>>>9;b=c+(c<<3)|0;c=(c<<21|c>>>11)+t|0;
+     return t>>>0
+   };
+   for(let i=0;i<20;i++)next();
+   return n=>Math.floor(next()/4294967296*n)
+ }
+ // Browsers stretch repeated zero timers to 4 ms or more. A message lets taps and
+ // drawing in between slices without idling.
+ const resting=[];
+ let port;
+ function rest(){
+   if(typeof document==='undefined')return sleep();
+   if(!port){
+     const channel=new MessageChannel();
+     channel.port1.onmessage=()=>resting.shift()();
+     port=channel.port2
+   }
+   return new Promise(resolve=>{resting.push(resolve);port.postMessage(0)})
+ }
+ const choose=(n,k)=>{let v=1;for(let i=0;i<k;i++)v=v*(n-i)/(i+1);return v};
+ const everyHand=r=>r.range&&new Set(r.range).size===cells.length;
+ // Count every deal when there are few enough. Otherwise deal until each share is
+ // within `goal` at 95% confidence. update(result, progress) may throw to cancel.
+ async function solve(rows,community,update=()=>{},holeCount=2,goal=holeCount===2?.0005:.001,limit=1200000){
+   // A full range and blank cards are the same random hand.
+   const seats=rows.map(r=>everyHand(r)?{cards:[]}:r);
+   const {omaha,board,hands,blocked,ranges,fixed}=prepare(seats,community,holeCount);
+   if(fixed)return {...await calculate(seats,community,1,p=>update(null,p),undefined,[],holeCount),margin:0};
+   const n=rows.length,remaining=Int32Array.from(deck.filter(c=>!blocked.has(c)));
+   // Seats first, then the board, in one flat list.
+   const cards=new Int32Array(n*holeCount+5),boardAt=n*holeCount,whole=[0,1,2,3,4].map(k=>boardAt+k);
+   hands.forEach((h,i)=>cards.set(h,i*holeCount));cards.set(board,boardAt);
+   const eq=new Float64Array(n),win=new Float64Array(n),tie=new Float64Array(n),scores=new Int32Array(n);
+   const {load,rank}=ranker(),plo=omaha&&omahaRanker(holeCount);
+   let count=0;
+   function score(){
+     if(plo)plo.load(cards,boardAt);else load(0,cards,whole);
+     let best=-1,winners=0;
+     for(let i=0;i<n;i++){
+       const at=i*holeCount,r=scores[i]=plo?plo.best(cards,at):rank(0,cards[at],cards[at+1]);
+       if(r>best){best=r;winners=1}else if(r===best)winners++
+     }
+     for(let i=0;i<n;i++)if(scores[i]===best){
+       eq[i]+=1/winners;
+       if(winners===1)win[i]++;else tie[i]++
+     }
+     count++
+   }
+   // Seats holding the same unknown hand have the same true share.
+   const kinds=new Map();
+   seats.forEach((r,i)=>{
+     const key=r.range?'r'+[...new Set(r.range)].sort((a,b)=>a-b):hands[i].length?'c'+i:'random';
+     kinds.set(key,[...kinds.get(key)||[],i])
+   });
+   function margin(){
+     let spread=0;
+     for(let i=0;i<n;i++)for(const a of [eq,win,tie]){const p=a[i]/count;spread=Math.max(spread,p*(1-p))}
+     return 1.96*Math.sqrt((spread+1/count)/count)
+   }
+   function summary(exact){
+     const results=rows.map(()=>null);
+     for(const same of kinds.values()){
+       const mean=a=>same.reduce((v,i)=>v+a[i],0)/same.length/count;
+       for(const i of same)results[i]={eq:mean(eq),win:mean(win),tie:mean(tie)}
+     }
+     return {exact,count,margin:exact?0:margin(),results}
+   }
+   const clash='范围互相冲突或可用组合太少，请调整选择';
+   const draws=hands.map((h,i)=>({at:i*holeCount+h.length,need:seats[i].range?0:holeCount-h.length}));
+   draws.push({at:boardAt+board.length,need:5-board.length});
+   let left=remaining.length-2*ranges.length,size=ranges.reduce((v,r)=>v*r.choices.length,1);
+   for(const {need} of draws){size*=choose(left,need);left-=need}
+   const used=new Uint32Array(52),now=()=>performance.now();
+   let until=now()+10;
+   if(size<=limit){
+     const steps=[...ranges.map(r=>({at:r.i*holeCount,choices:r.choices})),...draws.filter(x=>x.need)];
+     // Yield between slices so the page stays responsive. The last card of a deal is a plain loop.
+     function* walk(g,k,start){
+       const step=steps[g],last=g===steps.length-1;
+       if(step.choices){
+         for(const [a,b] of step.choices){
+           if(used[a]||used[b])continue;
+           cards[step.at]=a;cards[step.at+1]=b;
+           if(last){score();continue}
+           used[a]=used[b]=1;
+           yield* walk(g+1,0,0);
+           used[a]=used[b]=0
+         }
+       }else for(let j=start;j<remaining.length;j++){
+         const card=remaining[j],full=k===step.need-1;
+         if(used[card])continue;
+         cards[step.at+k]=card;
+         if(last&&full){score();continue}
+         used[card]=1;
+         yield* full?walk(g+1,0,0):walk(g,k+1,j+1);
+         used[card]=0
+       }
+       if(now()>=until)yield
+     }
+     for(const _ of walk(0,0,0)){
+       update(null,Math.min(1,count/size));await rest();until=now()+10
+     }
+     if(!count)throw Error(clash);
+     return summary(true)
+   }
+   const pick=dealer(),open=draws.flatMap(({at,need})=>Array.from({length:need},(_,k)=>at+k));
+   let attempt=0;
+   function deal(){
+     attempt++;
+     // Reject the whole deal when ranges collide, as in calculate().
+     for(const {i,choices} of ranges){
+       const [a,b]=choices[pick(choices.length)];
+       if(used[a]===attempt||used[b]===attempt)return;
+       used[a]=used[b]=attempt;cards[i*2]=a;cards[i*2+1]=b
+     }
+     if(ranges.length)for(let k=0;k<open.length;k++){
+       let card;
+       do card=remaining[pick(remaining.length)];while(used[card]===attempt);
+       used[card]=attempt;cards[open[k]]=card
+     }else for(let k=0;k<open.length;k++){
+       // Shuffle only the cards this deal needs.
+       const j=k+pick(remaining.length-k),card=remaining[j];
+       remaining[j]=remaining[k];remaining[k]=card;cards[open[k]]=card
+     }
+     score()
+   }
+   // Stop only at fixed deal counts. Device speed must not change the answer.
+   for(;;){
+     for(let k=0;k<256;k++)deal();
+     if(!count&&attempt>=200000)throw Error(clash);
+     if(count>=20000&&margin()<=goal||attempt>=12000000)return summary(false);
+     if(now()>=until){
+       const r=count&&summary(false);
+       update(r||null,r?Math.min(1,(goal/r.margin)**2):0);await rest();until=now()+10
+     }
+   }
+ }
  async function calculatePots(rows,board,layers,progress=()=>{},holeCount=2){
    if(!P.validLayers(layers,rows.length,board.length)||rows.some(r=>r.range||r.cards.length!==holeCount||r.cards.some(c=>c==null))||board.some(c=>c==null))
      throw Error('请核对各池玩家和锁定街道');
@@ -198,7 +449,7 @@ const Holdem=(P=>{
    }
    return {...main,pots}
  }
- return {cells,classIndex,notation,describe,size,rangeParts,preset,maxSeats,calculate,calculatePots}
+ return {cells,classIndex,notation,describe,size,rangeParts,preset,maxSeats,calculate,calculatePots,solve,ranker,omahaRanker,omahaRank}
 })(typeof module!=='undefined'?require('./core.js'):TS);
 if(typeof module!=='undefined')module.exports=Holdem;
 
@@ -209,7 +460,9 @@ const Odds=typeof document==='undefined'?null:(()=>{
  let holeCount=2;
  const spots=new Map();
  const ranks='23456789TJQKA',blank=()=>({cards:Array(holeCount).fill(null)});
- const pct=x=>(100*x).toFixed(2)+'%';
+ // A simulated second decimal would only be noise.
+ const pct=x=>(100*x).toFixed(result?.exact===false?1:2)+'%';
+ const within=r=>`${T('误差')} ±${Math.ceil(r.margin*1e4-1e-6)/100}%`;
  const button=(text,key,cls='',attr='')=>`<button type="button" class="${cls}" data-od="${key}" ${attr}>${text}</button>`;
  const suitClass=c=>['spades','hearts','diamonds','clubs'][c&3];
  // Keep T in stored notation. Unified 4-color pure-rank card face across all sizes.
@@ -219,6 +472,7 @@ const Odds=typeof document==='undefined'?null:(()=>{
  };
  const miniFace=face;
  const title=i=>i<0?T('公共牌'):i===0?T('我'):`${T('对手')} `+i;
+ // `iterations` is no longer used. It is kept because older versions require it in the ledger.
  let board,rows,player,slot,iterations=10000,display='eq',result,revision=0,timer,apply,settings=false,statusText='';
  const selected=()=>player===-1?board:rows[player].cards;
  const occupied=()=>[...board,...rows.flatMap(h=>h.cards)].filter(n=>n!=null);
@@ -327,8 +581,7 @@ const Odds=typeof document==='undefined'?null:(()=>{
    <div class="row">${button(T('重置'),'reset','sub')}${button(T('设置'),'options','sub '+(settings?'accent':''))}${button(T('关闭'),'close','sub')}</div></div>
    ${settings?`<div class="odSettings">
     <div class="spread"><small>${T('主要显示')}</small><div>${[['eq',T('权益')],['win',T('独赢')],['tie',T('平分')]].map(([k,v])=>button(v,'mode:'+k,display===k?'on':'')).join('')}</div></div>
-    <div class="spread"><small>${T('模拟次数')}</small><div>${[1000,10000,50000].map(n=>button(n/1000+'K','samples:'+n,n===iterations?'on':'')).join('')}</div></div>
-    <small>${T(plo?'空白底牌随机发。底牌齐全时，翻牌后精确枚举，翻前通常用模拟估算。试算不写入账本。':'权益按平分人数折算。留空的底牌随机发，底牌全知时枚举剩余公共牌。试算不写入账本。')}</small></div>`:''}
+    <small>${T('权益按平分人数折算，留空的底牌随机发。组合不多时逐一精确计算，其余用模拟，误差会一起显示。试算不写入账本。')}</small></div>`:''}
    <div class="spread odBoard"><small>${T('公共牌')}</small><div class="odSlots">${slots(board,-1)}</div>${button(T('清空'),'empty:-1','sub')}</div>
    <div class="odRows${plo?' odPlo':''}" style="--holes:${holeCount}">${rows.map(hand).join('')}</div>
    <div class="odAdd">${button(T(plo?'＋ 添加对手':'＋ 手牌'),'add','',limit)}${plo?'':button(T('＋ 范围'),'addRange','',limit)}</div>
@@ -346,7 +599,8 @@ const Odds=typeof document==='undefined'?null:(()=>{
      const v=result?.results[i];
      get('out'+i).innerHTML=v?`<strong>${pct(v[display])}</strong><small>${display==='eq'?`${T('平分')} `+pct(v.tie):`${T('权益')} `+pct(v.eq)}</small>`:'<strong>—</strong>'
    });
-   get('odStatus').textContent=result?`${metric} · ${result.exact?T('精确枚举'):T('模拟估算')} ${result.count.toLocaleString('en-US')} ${T('次')}`:statusText
+   get('odStatus').textContent=!result?statusText:result.partial?`${metric} · ${within(result)} · ${T('计算中')}`:
+     `${metric} · ${result.exact?T('精确枚举'):T('模拟估算')} ${result.count.toLocaleString('en-US')} ${T('次')}${result.exact?'':' · '+within(result)}`
  }
  function schedule(){
    const id=++revision;
@@ -355,13 +609,17 @@ const Odds=typeof document==='undefined'?null:(()=>{
    statusText=rows.length<2?T(holeCount===2?'请再添加一手牌或范围':'请再添加一位对手'):!ready?T('点下方选牌，空白底牌按随机计算'):T('计算中…');paint();
    if(rows.length<2||!ready)return;
    timer=setTimeout(async()=>{
+     let painted=0;
      try{
-       const data=await H.calculate(rows,board,iterations,p=>{
+       const data=await H.solve(rows,board,(part,p)=>{
          if(id!==revision||!el.open)throw Error(T('已取消'));
-         get('odStatus').textContent=`${T('计算中')} `+Math.round(100*p)+'%'
-       },Math.random,[],holeCount);
+         if(!part){get('odStatus').textContent=`${T('计算中')} `+Math.round(100*p)+'%';return}
+         // Show a usable answer at once, then let it settle without flicker.
+         if(painted&&performance.now()-painted<250)return;
+         painted=performance.now();result={...part,partial:true};paint()
+       },holeCount);
        if(id===revision){result=data;paint()}
-     }catch(e){if(id===revision){statusText=T(e.message);paint()}}
+     }catch(e){if(id===revision){result=null;statusText=T(e.message);paint()}}
    },150)
  }
  function advance(){
@@ -380,7 +638,6 @@ const Odds=typeof document==='undefined'?null:(()=>{
      case 'apply':if(apply&&canUse()){apply([...rows.map(r=>H.describe(r.cards)),H.describe(board)],rows.map(r=>r.origin));el.close()}return;
      case 'options':settings=!settings;changed=false;break;
      case 'mode':display=key;changed=false;break;
-     case 'samples':iterations=i;break;
      case 'run':break;
      case 'game':
        if(apply||!variants.has(i)||holeCount===i)return;

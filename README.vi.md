@@ -87,6 +87,27 @@ Với mức TS mặc định, lấy chip cuối nhân vốn rồi chia cho chip 
 
 Omaha mặc định có số chip ban đầu bằng vốn, có thể sửa. Khoản trừ quỹ dựa trên vốn mua đầu cộng phí. Nếu để trống chip ban đầu, hãy nhập tiền nhận trực tiếp. EV all-in khi đó chỉ hiển thị bằng chip.
 
+### Tự ghi từ CLB (Android, TS Tamsui)
+
+Từ bản 1.0.13, Android có tab **Ván**, còn ván bài và người chơi dùng chung một tab. Đăng nhập CLB một lần trong tab Ván hoặc Cài đặt. Sau đó ứng dụng tự đọc mỗi khi mở.
+
+Tab **Ván** hiện những gì đang diễn ra ở CLB, kể cả khi chưa đăng nhập.
+
+- **Đang diễn ra**: bàn, mức cược và đếm ngược, số người còn lại, số nhóm và giờ đóng mua vào. Mở ra để xem stack trung bình, quỹ thưởng, cách chia thưởng và các mức cược.
+- **Sắp tới**: giờ bắt đầu, phí, số chỗ đã đặt và danh sách chờ. Khi đã đăng nhập, nút bên phải dùng để đặt chỗ, vào danh sách chờ hoặc hủy. Chỉ gửi sau khi bấm lần thứ hai. Bấm chỗ khác để xem chi tiết. Danh sách đặt chỗ nằm dưới mỗi ván, thu gọn khi quá 10 người. Chỉ hiển thị, không lưu vào sổ hay bản sao lưu.
+- **Ván của bạn**: có dấu sao, kèm số nhóm và chỗ ngồi. Sau đó hiện thứ hạng, số đã chi và kết quả, có thể mở ván trong sổ, cùng tổng kết theo tháng, năm hoặc tất cả.
+- Thông báo CLB, liên kết nhóm và tin nhắn gửi cho bạn cũng ở trang này. Khi đang mở, ứng dụng kiểm tra thường xuyên hơn quanh giờ đã đặt và gần lúc kết thúc. Nếu trang CLB thay đổi, phần không đọc được sẽ bị bỏ qua và báo lại, không ảnh hưởng đến sổ.
+
+Tự ghi sau khi đăng nhập:
+
+- Khi đăng ký, bàn được tự mở. Lần mua lại được tự thêm, tiền nhận và số chip được ghi khi CLB kết toán. Ván còn thiếu sẽ được thêm, kèm thứ hạng nếu có.
+- Ván bạn đã tự ghi chỉ được so sánh. Nếu số liệu khác, bạn chọn số nào được giữ. Không tự sửa hay xóa, và ván bạn đã xóa sẽ không quay lại.
+- Khi đóng ứng dụng, điện thoại đọc khoảng 15 phút một lần, chậm hơn khi tiết kiệm pin. Giờ kết thúc là lúc CLB kết toán, hãy sửa nếu bạn về sớm.
+- Việc đăng nhập và đọc diễn ra trên điện thoại. Sổ không được tải lên, số hội viên và tên không được lưu. Điện thoại chỉ giữ một dấu đã xáo trộn để nhận ra khi đổi tài khoản. Khi đó việc tự ghi tạm dừng và hỏi bạn. Bấm **Tắt** trong Cài đặt để đăng xuất và ngừng đọc.
+- Nếu không cần tab Ván, hãy tắt ở mục CLB trong Cài đặt. Ván bài và người chơi sẽ tách riêng như cũ, việc tự ghi vẫn tiếp tục.
+
+iPhone và bản web không đọc được trang CLB nên giữ nguyên giao diện. Bản sao lưu vẫn nhập qua lại được.
+
 ### Tính bài và All-in EV
 
 | Tính năng | Hold’em tính giờ | Omaha | Giải đấu |
@@ -102,7 +123,7 @@ Trong hồ sơ người chơi, đặt tên, nhãn và cỡ cược cho khoảng 
 
 Chọn **Ghi all-in** khi chốt hoặc mở buổi đã lưu. Nhập phần góp từng người và chip chết. Khi tự chia pot, ứng dụng trả lại phần không ai theo, đưa chip chết vào pot chính và tính riêng từng pot. Nếu còn chip phía sau, có thể tự chia pot.
 
-- **Tổng quan** hiển thị buổi hoặc ngày gần nhất trong bộ lọc. Chạm hoặc kéo biểu đồ rồi mở thẻ bên dưới. Quay lại vẫn giữ điểm và bộ lọc. EV/giờ bằng lãi EV chia tổng giờ chơi.
+- **Tổng quan** hiển thị buổi hoặc ngày gần nhất trong bộ lọc. Khoảng thời gian chọn lần trước, như Tất cả hay Tháng này, vẫn giữ khi mở lại ứng dụng. Phân tích nhớ riêng. Chạm hoặc kéo biểu đồ rồi mở thẻ bên dưới. Quay lại vẫn giữ điểm và bộ lọc. EV/giờ bằng lãi EV chia tổng giờ chơi.
 - **Chi tiết** có tổng theo ngày và thêm tổng EV nếu có all-in. **EV − thực** là phần chênh lệch của ván. Cộng tất cả chênh lệch vào lãi thực để được lãi EV của buổi. Mở chi tiết pot để xem hai số tiền. **EV Diff** ở tổng quan tính theo chiều ngược lại, thực tế trừ EV. Tiền thực nhận vẫn giữ nguyên.
 - **Phân tích** so sánh theo mức, tự đánh giá, mua thêm, giờ bắt đầu, thứ, tháng, năm và người cùng bàn. Thu chi riêng không tính vào kết quả của từng mức.
 

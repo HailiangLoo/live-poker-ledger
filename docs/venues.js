@@ -300,9 +300,6 @@ const Venues=(()=>{
    refresh();
    if(x==null)manage();else detail(id)
  }
- function settingsRow(){
-   return btn(`<b>${title()}</b><span>${esc(name(view()))}　›</span>`,'venues:settings','outline venueSetup')
- }
  function menu(){
    return all()?btn(esc(name(active()))+' ▾','venues:menu','venuePicker'):''
  }
@@ -478,6 +475,6 @@ const Venues=(()=>{
    }
  }
  return {builtin,title,label,home,venue,name,active,multi,all,stamp,context,flag,summary,describe,filterStakes,filterKey,inFilter,
-   key,token,rule,rate,choices,terms,current,compact,stakeClass,validate,merge,header,settingsRow,menu,addStake,handle,word,
+   key,token,rule,rate,choices,terms,current,compact,stakeClass,validate,merge,header,menu,addStake,handle,word,
    picker,assign,move,adopt,unlisted,unlistedNote,elsewhere}
 })();

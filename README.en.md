@@ -85,6 +85,27 @@ For the TS presets, multiply final chips by principal and divide by starting chi
 
 Omaha starts with chips equal to principal unless you edit them. The deduction uses initial principal plus fee. Without a starting chip count, enter the payout directly and view EV in chips.
 
+### Automatic club records (Android, TS Tamsui)
+
+From 1.0.13 the Android app has a **Sessions** tab, and hands and players share one tab. Sign in to the club once, in Sessions or Settings. After that the app reads your sessions whenever it is opened.
+
+**Sessions** shows what is on at the club, even before you sign in.
+
+- **On now**: table, blinds with a live countdown, players left, groups and late entry. Open one for the average stack, prize pool, prize split and blind levels.
+- **Coming up**: start time, entry, booked seats and waiting list. Once signed in, the button on the right books, joins the waiting list or cancels. It is sent only after a second tap. Tap anywhere else for the details. The booking list is under each session, folded above 10 names. It is only shown, never stored in the ledger or a backup.
+- **Yours**: marked with a star, with your groups and seat. Afterwards you see your place, what you paid and the result, with a link to the ledger record, and totals for the month, the year or everything.
+- Club notices, group links and the club’s messages to you are on the same page. While the app is open it checks more often around a booked start and near the end of a session. If the club site changes, anything unreadable is skipped and reported. The ledger is not affected.
+
+Automatic records after signing in:
+
+- An entry starts a table, rebuys are added, and the payout and chips are filled in once the club settles. Missed sessions are added, with your place when it is known.
+- Sessions you recorded yourself are only compared. If a figure differs you choose which one to keep. Nothing is changed or deleted by itself, and a session you delete does not come back.
+- While the app is closed the phone reads about every 15 minutes, or less often in battery saver. The end time is when the club settled, so edit it if you left early.
+- Sign-in and reading happen on your phone. The ledger is never uploaded, and your member number and name are not kept. The phone only keeps a scrambled mark, to notice when another member signs in. Automatic records then pause and ask you. **Turn off** in Settings signs out and stops reading.
+- If you do not want the Sessions tab, switch it off in the club section of Settings. Hands and players are then apart again, and automatic records go on.
+
+iPhone and the web version cannot read the club site and look the same as before. Backups still move both ways.
+
 ### Odds, EV and results
 
 | Feature | Timed Hold’em | Omaha | Tournaments |
@@ -100,7 +121,7 @@ In a player profile, save a named range with a size and tag. The slider selects 
 
 Use **Log all-in** during settlement or open an existing session. Enter contributions and dead money. Automatic splitting returns unmatched excess, adds dead money only to the main pot and evaluates each pot separately. Use manual pots if players kept chips behind.
 
-- **Overview** follows the latest matching session or day. Tap or drag across the chart, then open the card below it. Returning keeps your selection and filters. EV hourly uses adjusted profit divided by hours played.
+- **Overview** follows the latest matching session or day. The period you chose last, such as All or Month, is still chosen when you open the app again. Analysis remembers its own. Tap or drag across the chart, then open the card below it. Returning keeps your selection and filters. EV hourly uses adjusted profit divided by hours played.
 - **Ledger** shows daily totals. Days with all-ins also show EV totals. A hand’s **EV − Actual** is a difference. Add each signed difference to actual session profit to get session EV. Expanding pot details shows both amounts. The overview’s **EV Diff** takes the opposite direction, actual minus EV. Payouts never change.
 - **Analysis** compares stakes, grades, rebuys, starting time, weekday, month, year and lineup. Independent income and expenses stay outside stake-specific results.
 
