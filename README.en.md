@@ -91,14 +91,14 @@ From 1.0.13 the Android app has a **Sessions** tab, and hands and players share 
 
 **Sessions** shows what is on at the club, even before you sign in.
 
-- **On now**: table, blinds with a live countdown, players left, groups and late entry. Open one for the average stack, prize pool, prize split and blind levels.
-- **Coming up**: start time, entry, booked seats and waiting list. Once signed in, the button on the right books, joins the waiting list or cancels. It is sent only after a second tap. Tap anywhere else for the details. The booking list is under each session, folded above 10 names. It is only shown, never stored in the ledger or a backup.
+- **On now**: level, table, blinds, players left, groups and how long it has been running, with the age of the data at the top right. Open one for the countdown, late entry, average stack, prize pool, prize split and blind levels.
+- **Coming up**: start time, entry, booked seats and waiting list. Once signed in, the button on the right books, joins the waiting list or cancels. It is sent only after a second tap. Tap anywhere else for the details. The booking list is under each session. It is only shown, never stored in the ledger or a backup.
 - **Yours**: marked with a star, with your groups and seat. Afterwards you see your place, what you paid and the result, with a link to the ledger record, and totals for the month, the year or everything.
-- Club notices, group links and the club’s messages to you are on the same page. While the app is open it checks more often around a booked start and near the end of a session. If the club site changes, anything unreadable is skipped and reported. The ledger is not affected.
+- Club notices, group links and the club’s messages to you are on the same page. When the notices change, the full text is shown once. While the app is open it checks more often around a booked start and near the end of a session. If the club site changes, anything unreadable is skipped and reported. The ledger is not affected.
 
 Automatic records after signing in:
 
-- An entry starts a table, rebuys are added, and the payout and chips are filled in once the club settles. Missed sessions are added, with your place when it is known.
+- An entry starts a table. If you signed up early, the start moves to when the club begins, unless you have changed it. Rebuys are added, and the payout and chips are filled in once the club settles. Missed sessions are added, with your place when it is known.
 - Sessions you recorded yourself are only compared. If a figure differs you choose which one to keep. Nothing is changed or deleted by itself, and a session you delete does not come back.
 - While the app is closed the phone reads about every 15 minutes, or less often in battery saver. The end time is when the club settled, so edit it if you left early.
 - Sign-in and reading happen on your phone. The ledger is never uploaded, and your member number and name are not kept. The phone only keeps a scrambled mark, to notice when another member signs in. Automatic records then pause and ask you. **Turn off** in Settings signs out and stops reading.

@@ -5,7 +5,8 @@ const Usage=(()=>{
  const key='live-poker-ledger.usage.v1',span=14*86400000,idle=30000;
  const pages={home:'总览',list:'明细',stats:'分析',table:'开桌准备',live:'现场牌桌',players:'玩家库',
    history:'手牌历史',editor:'记手牌',detail:'手牌详情',replay:'回放',new:'补记牌局',edit:'编辑牌局',settle:'现场结算',
-   odds:'算牌',profile:'玩家档案',entry:'牌局详情',equity:'记跑马',cards:'选牌',picker:'选择面板',settings:'账本与备份',
+   sessions:'场次页',hall:'场次详情',clubCheck:'核对协会记录',freeNote:'自由记录',venue:'场地与级别',
+   odds:'算牌',profile:'玩家档案',entry:'牌局详情',equity:'记跑马',cards:'选牌',picker:'选择面板',settings:'设置',
    decision:'确认弹窗',money:'其他收支',tournament:'锦标赛',sheet:'其他弹窗'};
  // [display name, control selector, actions counted as intentional uses]
  const features={
@@ -19,15 +20,18 @@ const Usage=(()=>{
    chipNotes:['各家码量','[data-chip="stack"]','stackField'],dead:['Pot 死钱','[data-chip="dead"]','deadField'],split:['自动分池','poolMode','poolMode'],
    hand:['记手牌','hb:start hb:forSession hb:profile hb:repeat','hb.start hb.edit hb.repeat hb.forSession hb.profile'],moves:['记录行动','hb:move','hb.move'],
    graphical:['图形记录','hb:visual','hb.visual'],textHand:['文字对话','hb:chat','hb.chat'],
-   history:['手牌历史','nav:hands','nav.hands'],replay:['回放','hb:replay','hb.replay'],
+   history:['手牌历史','nav:hands nav:book','nav.hands nav.book hb.section'],replay:['回放','hb:replay','hb.replay'],
    players:['玩家档案','person personEdit hb:pool newRival','person personEdit hb.pool newRival'],tag:['玩家标签','tag','tag'],
    filter:['筛选','filterMore hb:openFilter','filterMore hb.openFilter'],stats:['分析','nav:stats','nav.stats'],
    trend:['查看走势','#plot','chart curve axis evToggle costToggle'],month:['月度对比','monthly','monthly monthPage'],
-   export:['导出完整备份','export','export']
+   sessions:['场次页','nav:sessions','nav.sessions'],hall:['场次详情','club:hall club:mine','club.hall club.mine'],
+   booking:['预约与取消','club:book club:unbook','club.book club.unbook'],clubCheck:['核对协会记录','club:review','club.review'],
+   freeNote:['自由记录','note:new note:read','note.new note.read note.edit'],venue:['场地与级别','venues pickVenue','venues pickVenue'],
+   restore:['恢复点','vault:restore','vault.restore'],export:['导出完整备份','export','export']
  };
  const blocks={headline:'.headline',trend:'.trends',ev:'.evHelp[open]',stake:'.stakes',monthly:'.monthly',outcomes:'.outcomes',
    details:'.sessionHead',showdown:'.showdown',grade:'.gradePicker',pay:'.cashFields',quote:'#quote',extra:'.quickExtras[open]',
-   tracking:'.tracking',save:'.saveDock',table:'.hbTable',actions:'#hbLog',handHistory:'.hbLibrary',player:'#playerEditor'};
+   tracking:'.tracking',save:'.saveDock',hallRows:'.hallRow',hallNames:'.hallGrid',table:'.hbTable',actions:'#hbLog',handHistory:'.hbLibrary',player:'#playerEditor'};
  const operationSet=s=>new Set(s.split(/\s+/));
  const commands=operationSet(`flow plotDay resetScope odds auxClose pick unpick clearCards applyPick link plusRival minusRival close guide settings language
    restore import export players personType person tag addMemo removeMemo personEdit personSave personDelete runFor summary monthly filterMore monthPage
@@ -35,14 +39,20 @@ const Usage=(()=>{
    now pace grade tracking cashAction zero rebuy discount unbuy save cancel timing elapsed lateEdit lateSave post count tool arrange start seat manage
    opening nextDeal openBtn roll set setRole player swap swapWith planned planSave bb fix lapSave undo livebuy third saveBuy opponent hand equity dropHand
    settle discard adjust theme updateWeb downloadJSON clockEdit duration useMinutes editHand sideAdd sideRemove sideSeat lockPot poolMode waiveFee halfFee
-   liveFee newRival editSeated roleAdd tagAdd tagReset sessPerson sessSeat addMoney quick quickStake timeLeft stepLeft clearLeft quickStart reconcile`);
+   liveFee newRival editSeated roleAdd tagAdd tagReset sessPerson sessSeat addMoney quick quickStake timeLeft stepLeft clearLeft quickStart reconcile
+   addBlind removeBlind catalogRemove catalogRestore chooseVenue copyTier tierEdit tierSave pickVenue pickedVenue venue venues venueNew venueRename venueSave
+   onTime filterTag previous previousDelete upgradeBackup upgradeDelete`);
+ // Only the second word is kept: which button it was, never which session, note or player.
+ const groups={club:operationSet('open tab review hall mine more again retry table span link book unbook seen forget own begin old all use keep skip new pick form time'),
+   note:operationSet('new resume read edit copy save link unlink fresh person session parse drop'),vault:operationSet('later offsite restore')};
  const hbOps=operationSet(`copy replay play speed reveal step jump nextAct start profile visual chat library back read linked openFilter filter clearFilters applyFilters unfilter
    more edit repeat discard delete save stakes stake skipLevel level levelEdit levelDone tool count recount resize seat act stack pool actorEdit person
    editProfile editSeatFromMove seatDone seatBTN vacate hero board seatCards hole next street chip move editMove moveDone removeMove undo top scroll
-   pot potDone date timeDone tab forSession openFromModal openSession pickSession readSession setSession toRunout`);
+   pot potDone date timeDone tab forSession openFromModal openSession pickSession readSession setSession toRunout
+   class correct diagram matrix png prevAct resumeText run section steps toggleText units`);
  const oddsOps=operationSet('choose close apply options game mode samples run reset slot focus remove add addRange empty clear card exact range full cell');
  const inputs=operationSet('chips cash ploBuy startChips actualCash entry misc start end tableStart note hph pot cost got handnote personSearch personName tags traits nickname rivalSearch hbDate hbName hbStack hbPotValue poolQuery firstDay lastDay value when memo livefee plan lap seatedAt tGame');
- const nextToken=operationSet('nav.home nav.list nav.table nav.hands nav.players nav.stats summary.main summary.funds summary.sessions curve.net curve.hour curve.gross axis.idx axis.day range.all range.today range.week range.month range.7 range.30 range.custom');
+ const nextToken=operationSet('nav.home nav.list nav.table nav.hands nav.players nav.stats nav.sessions nav.book summary.main summary.funds summary.sessions curve.net curve.hour curve.gross axis.idx axis.day range.all range.today range.week range.month range.7 range.30 range.custom');
  const selectors=Object.fromEntries(Object.entries(features).map(([k,[,s]])=>[k,/^[.#\[]/.test(s)?s:s.split(' ').map(a=>'[data-do="'+a+'"],[data-do^="'+a+':"]').join(',')]));
  let data=null,fault=false,active=true,last=0,seenAt=0,screen='',previous='',lastTap=0,lastField='',timer,flushTimer,dirty=false;
  let shown=new Set(),flows={},gesture=null,scrollState=null,areas=[],lastSaved=null;
@@ -85,6 +95,10 @@ const Usage=(()=>{
      if($('fileStatus'))return 'settings';
      if($('tGame'))return 'tournament';
      if($('value'))return 'money';
+     if(modal.querySelector('.hallSheet'))return 'hall';
+     if(modal.querySelector('.clubItem'))return 'clubCheck';
+     if($('freeNote')||$('freeView'))return 'freeNote';
+     if(modal.querySelector('.vBody'))return 'venue';
      if(modal.querySelector('.sessionHead,[data-do^="delete:"]'))return 'entry';
      return 'sheet'
    }
@@ -157,6 +171,10 @@ const Usage=(()=>{
    const [op,v]=String(b.dataset.do||b.dataset.od||'').split(':');
    if(b.hasAttribute('data-od'))return oddsOps.has(op)?'od.'+op:'od.other';
    if(op==='hb')return hbOps.has(v)?'hb.'+v:'hb.other';
+   if(op==='ht')return 'handText';
+   // The first tap only arms this button. What counts is the one that sends.
+   if(op==='club'&&(v==='book'||v==='unbook')&&!b.querySelector('.sure')&&!b.matches('.sure'))return 'club.arm';
+   if(Object.hasOwn(groups,op))return op+'.'+(groups[op].has(v)?v:'other');
    if(op==='adjust'&&v==='sessionMinutes')return 'adjustDuration';
    if(nextToken.has(op+'.'+v))return op+'.'+v;
    return commands.has(op)?op:'other'
@@ -257,7 +275,9 @@ const Usage=(()=>{
      const s=native?native.loadUsage?.():localStorage.getItem(key);
      if(s){
        data=JSON.parse(s);
-       if(data?.version!==1||!data.days||!Number.isFinite(Date.parse(data.end))||!['running','paused','ended'].includes(data.mode))throw Error()
+       if(data?.version!==1||!data.days||!Number.isFinite(Date.parse(data.end))||!['running','paused','ended'].includes(data.mode))throw Error();
+       // A round that began with an earlier version also meets the newer pages and buttons.
+       if(data.guide&&data.mode!=='ended')Object.assign(data.guide,guide())
      }
    }catch{data=null;fault=true}
    const listen=(el,k,f)=>el.addEventListener(k,guarded(f),{capture:true,passive:true});
@@ -308,6 +328,7 @@ const Usage=(()=>{
    }
    return (values[0]+values[1])/2
  }
+ const guide=()=>({pages,features:Object.fromEntries(Object.entries(features).map(([k,[label]])=>[k,label]))});
  const status=()=>fault?T('统计不可用'):!data?T('未开启'):T({running:'记录中',paused:'已暂停',ended:'已结束'}[data.mode]);
  function expire(){
    if(data&&data.mode==='paused'&&Date.now()>=Date.parse(data.end)){data.mode='ended';dirty=true;store()}
@@ -321,14 +342,15 @@ const Usage=(()=>{
  function report(){
    const a=summary();
    const items=Object.keys(features).sort((x,y)=>(a.uses[y]||0)-(a.uses[x]||0));
-   const lines=items.map(k=>[T(features[k][0]),a.days[k]||0,a.visible[k]||0,a.uses[k]||0]);
-   const tasks=Object.entries(a.tasks).map(([k,r])=>[T(pages[k]),r.started,r.completed,median(r.taps),median(r.seconds)]);
-   const screens=Object.entries(a.screens).sort((x,y)=>y[1].activeMs-x[1].activeMs).map(([k,v])=>[T(pages[k]),v.visits,v.taps,Math.round(v.activeMs/1000)]);
+   const lines=items.filter(k=>a.uses[k]).map(k=>[T(features[k][0]),a.days[k]||0,a.visible[k]||0,a.uses[k]]);
+   const idleOnes=items.filter(k=>!a.uses[k]).sort((x,y)=>(a.visible[y]||0)-(a.visible[x]||0)).map(k=>[T(features[k][0]),a.visible[k]||0]);
+   const tasks=Object.entries(a.tasks).filter(([k])=>pages[k]).map(([k,r])=>[T(pages[k]),r.started,r.completed,median(r.taps),median(r.seconds)]);
+   const screens=Object.entries(a.screens).filter(([k])=>pages[k]).sort((x,y)=>y[1].activeMs-x[1].activeMs).map(([k,v])=>[T(pages[k]),v.visits,v.taps,Math.round(v.activeMs/1000)]);
    return '<div class="four usageTop">'+stat(T('使用天数'),a.activeDays)+stat(T('活跃分钟'),+(a.ms/60000).toFixed(1))+stat(T('点击次数'),a.taps)+stat(T('滑动次数'),a.swipes)+'</div>'+
     (tasks.length?'<h3>'+T('操作效率')+'</h3>'+dataTable([T('任务'),T('开始'),T('完成'),T('点击'),T('秒')],tasks)+
       '<small>'+T('点击和用时取已完成任务的中位数。退出或暂存的任务单独统计。')+'</small>':'')+
-    '<h3>'+T('功能使用')+'</h3>'+dataTable([T('功能'),T('天数'),T('可见'),T('操作')],lines)+
-    '<small>'+T('可见次数按进入页面统计。零次操作也可能是没用到或没看到。')+'</small>'+
+    (lines.length?'<h3>'+T('用过的功能')+'</h3>'+dataTable([T('功能'),T('天数'),T('可见'),T('操作')],lines):'<p class="dim">'+T('还没有记录到功能操作。用一阵子再回来看。')+'</p>')+
+    (idleOnes.length?'<details><summary>'+T('还没用过的功能')+' '+idleOnes.length+'</summary>'+dataTable([T('功能'),T('可见')],idleOnes)+'<small>'+T('可见次数按进入页面统计。0 表示这个按钮还没出现在画面上。')+'</small></details>':'')+
     (screens.length?'<details><summary>'+T('各页面停留时间')+'</summary>'+dataTable([T('页面'),T('进入'),T('点击'),T('秒')],screens)+'</details>':'')
  }
  function show(){
@@ -366,7 +388,7 @@ const Usage=(()=>{
    }else if(k==='start'&&!data&&!fault){
      const now=Date.now();
      data={version:1,mode:'running',start:stamp(now),end:stamp(now+span),days:{},
-       guide:{pages,features:Object.fromEntries(Object.entries(features).map(([k,[label]])=>[k,label])),
+       guide:{...guide(),
        units:'Taipei calendar days. activeMs and blocksMs in ms, scrollHundredths in 1/100 viewport, depth in %. Idle after 30s. Tasks use histograms of completed seconds and taps.',
        counts:'visible = visits with a sampled visible control or direct use. uses = intentional actions. paths and steps = adjacent screens/actions, not a timeline.'}}
    }else if(data&&data.mode!=='ended'&&['pause','resume','stop'].includes(k)){

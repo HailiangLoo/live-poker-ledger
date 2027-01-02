@@ -136,6 +136,14 @@ public class MainActivity extends Activity {
     private byte[] original(AtomicFile file){
         try{return file.readFully();}catch(IOException e){return null;}
     }
+    // The very first save was cut off: what there is can be exported, and a backup can take its place.
+    // Only for the ledger. An unfinished copy of anything else is not a copy.
+    private byte[] originalBook(){
+        byte[] data=original(book);
+        File base=book.getBaseFile(),next=new File(base+".new");
+        if(data!=null||base.exists()||new File(base+".bak").exists()||!next.exists())return data;
+        return original(new AtomicFile(next));
+    }
     // One atomic record couples the target build to the exact pre-upgrade bytes.
     // A header alone records a new install or an explicitly discarded snapshot.
     private boolean snapshot(byte[] data){
@@ -170,7 +178,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String openBook(){
             synchronized(LEDGER_LOCK){
                 opened=readData(book);
-                unreadable="!".equals(opened)?original(book):null;
+                unreadable="!".equals(opened)?originalBook():null;
                 return opened;
             }
         }
@@ -186,7 +194,7 @@ public class MainActivity extends Activity {
                 if(opened==null||next==null||next.isEmpty()||next.getBytes(StandardCharsets.UTF_8).length>LIMIT)return "failed";
                 if("!".equals(opened)&&(!replace||unreadable==null))return "failed";
                 if(!opened.equals(readData(book)))return "stale";
-                if(unreadable!=null&&!java.util.Arrays.equals(unreadable,original(book)))return "stale";
+                if(unreadable!=null&&!java.util.Arrays.equals(unreadable,originalBook()))return "stale";
                 byte[] prior=unreadable!=null?unreadable:opened.getBytes(StandardCharsets.UTF_8);
                 if(!snapshot(prior))return "upgrade";
                 if(replace&&!opened.isEmpty()&&!writeBytes(beforeRestore,prior))return "backup";
@@ -792,7 +800,7 @@ public class MainActivity extends Activity {
                 }else if(code==SAVE||code==SAVE_USAGE||code==SAVE_PREVIOUS||code==SAVE_UPGRADE){
                     byte[] dataBytes;
                     synchronized(LEDGER_LOCK){
-                        dataBytes=original(code==SAVE?book:code==SAVE_PREVIOUS?beforeRestore:code==SAVE_UPGRADE?beforeUpgrade:usage);
+                        dataBytes=code==SAVE?originalBook():original(code==SAVE_PREVIOUS?beforeRestore:code==SAVE_UPGRADE?beforeUpgrade:usage);
                         if(dataBytes==null)throw new IOException();
                         if(code==SAVE_UPGRADE){
                             if(dataBytes.length<=4)throw new IOException();

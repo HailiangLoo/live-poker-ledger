@@ -169,6 +169,9 @@ const Vault=(()=>{
  const RANGES=['all','today','week','month','7','30','90','180'];
  const ranges=()=>Object.fromEntries(['home','stats'].map(p=>[p,recall().ranges?.[p]]).filter(([,r])=>RANGES.includes(r)));
  const keepRange=(p,r)=>{if((p==='home'||p==='stats')&&RANGES.includes(r)&&ranges()[p]!==r)remember({ranges:{...ranges(),[p]:r}})};
+ // Marks of the club notices already shown on this phone. null: never looked yet.
+ const notices=()=>Array.isArray(recall().notices)?recall().notices.filter(x=>/^[a-z0-9]{1,16}$/.test(x)):null;
+ const keepNotices=list=>remember({notices:[...new Set(list)].slice(-60)});
  function start(){
    if(!device())return;
    if(!storageIssue&&loadedBook)capture('a');
@@ -248,5 +251,5 @@ const Vault=(()=>{
  // Android reports a finished export later, through a message.
  const exporting=(book=true)=>remember({wait:book?Date.now():0});
  function exported(){remember({at:Date.now(),n:db.events.length,later:0,wait:0});refresh()}
- return {start,capture,ranges,keepRange,safe:()=>!failed,panel,card,handle,exporting,exported,waiting:()=>!!recall().wait,surplus,parse}
+ return {start,capture,ranges,keepRange,notices,keepNotices,safe:()=>!failed,panel,card,handle,exporting,exported,waiting:()=>!!recall().wait,surplus,parse}
 })();

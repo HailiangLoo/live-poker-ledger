@@ -93,14 +93,14 @@ Từ bản 1.0.13, Android có tab **Ván**, còn ván bài và người chơi d
 
 Tab **Ván** hiện những gì đang diễn ra ở CLB, kể cả khi chưa đăng nhập.
 
-- **Đang diễn ra**: bàn, mức cược và đếm ngược, số người còn lại, số nhóm và giờ đóng mua vào. Mở ra để xem stack trung bình, quỹ thưởng, cách chia thưởng và các mức cược.
-- **Sắp tới**: giờ bắt đầu, phí, số chỗ đã đặt và danh sách chờ. Khi đã đăng nhập, nút bên phải dùng để đặt chỗ, vào danh sách chờ hoặc hủy. Chỉ gửi sau khi bấm lần thứ hai. Bấm chỗ khác để xem chi tiết. Danh sách đặt chỗ nằm dưới mỗi ván, thu gọn khi quá 10 người. Chỉ hiển thị, không lưu vào sổ hay bản sao lưu.
+- **Đang diễn ra**: cấp, bàn, mức cược, số người còn lại, số nhóm và thời gian đã đấu; góc trên bên phải ghi dữ liệu cập nhật bao lâu trước. Mở ra để xem đếm ngược, giờ đóng mua vào, stack trung bình, quỹ thưởng, cách chia thưởng và các mức cược.
+- **Sắp tới**: giờ bắt đầu, phí, số chỗ đã đặt và danh sách chờ. Khi đã đăng nhập, nút bên phải dùng để đặt chỗ, vào danh sách chờ hoặc hủy. Chỉ gửi sau khi bấm lần thứ hai. Bấm chỗ khác để xem chi tiết. Danh sách đặt chỗ nằm dưới mỗi ván. Chỉ hiển thị, không lưu vào sổ hay bản sao lưu.
 - **Ván của bạn**: có dấu sao, kèm số nhóm và chỗ ngồi. Sau đó hiện thứ hạng, số đã chi và kết quả, có thể mở ván trong sổ, cùng tổng kết theo tháng, năm hoặc tất cả.
-- Thông báo CLB, liên kết nhóm và tin nhắn gửi cho bạn cũng ở trang này. Khi đang mở, ứng dụng kiểm tra thường xuyên hơn quanh giờ đã đặt và gần lúc kết thúc. Nếu trang CLB thay đổi, phần không đọc được sẽ bị bỏ qua và báo lại, không ảnh hưởng đến sổ.
+- Thông báo CLB, liên kết nhóm và tin nhắn gửi cho bạn cũng ở trang này. Khi thông báo thay đổi, toàn văn hiện lên một lần. Khi đang mở, ứng dụng kiểm tra thường xuyên hơn quanh giờ đã đặt và gần lúc kết thúc. Nếu trang CLB thay đổi, phần không đọc được sẽ bị bỏ qua và báo lại, không ảnh hưởng đến sổ.
 
 Tự ghi sau khi đăng nhập:
 
-- Khi đăng ký, bàn được tự mở. Lần mua lại được tự thêm, tiền nhận và số chip được ghi khi CLB kết toán. Ván còn thiếu sẽ được thêm, kèm thứ hạng nếu có.
+- Khi đăng ký, bàn được tự mở. Nếu đăng ký sớm, giờ bắt đầu sẽ chuyển sang lúc CLB bắt đầu, trừ khi bạn đã tự sửa. Lần mua lại được tự thêm, tiền nhận và số chip được ghi khi CLB kết toán. Ván còn thiếu sẽ được thêm, kèm thứ hạng nếu có.
 - Ván bạn đã tự ghi chỉ được so sánh. Nếu số liệu khác, bạn chọn số nào được giữ. Không tự sửa hay xóa, và ván bạn đã xóa sẽ không quay lại.
 - Khi đóng ứng dụng, điện thoại đọc khoảng 15 phút một lần, chậm hơn khi tiết kiệm pin. Giờ kết thúc là lúc CLB kết toán, hãy sửa nếu bạn về sớm.
 - Việc đăng nhập và đọc diễn ra trên điện thoại. Sổ không được tải lên, số hội viên và tên không được lưu. Điện thoại chỉ giữ một dấu đã xáo trộn để nhận ra khi đổi tài khoản. Khi đó việc tự ghi tạm dừng và hỏi bạn. Bấm **Tắt** trong Cài đặt để đăng xuất và ngừng đọc.

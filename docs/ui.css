@@ -2055,6 +2055,12 @@ html:is(:lang(en),:lang(vi)) .headerSeg button{padding:3px 7px;font-size:12px}
 .hallName b{font-size:16px}
 .hallName small{display:inline}
 .hallTime{flex:none;min-width:46px;font-weight:600;line-height:1.45;font-variant-numeric:tabular-nums;max-width:74px}
+.hallLevel{display:flex;align-items:center;gap:9px;margin:5px 0 3px}
+.hallLevel span{padding:1px 9px;border:1px solid currentColor;border-radius:7px;color:var(--gold);font-size:13px;font-weight:800;letter-spacing:.3px;white-space:nowrap}
+.hallLevel .first{color:var(--accent)}
+.hallLevel .last{color:var(--red)}
+.hallLevel b{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+.hallRow small b{color:var(--text);font-size:14px}
 .hallMe{display:inline-flex;align-items:center;gap:4px;color:var(--accent);font-size:13px;font-weight:600}
 .hallMe svg{width:15px;height:15px;fill:currentColor;flex:none}
 .hallPill{display:inline-block;padding:4px 9px;border-radius:999px;border:1px solid var(--line);font-size:12.5px;line-height:1.35}
@@ -2083,13 +2089,10 @@ dialog .setBook,dialog .clubPanel{margin:0}
 .hallWho{padding:0 14px 12px;border-bottom:1px solid var(--line)}
 .hallWho:last-child{border-bottom:0}
 .hallWho.mine{box-shadow:inset 3px 0 var(--accent)}
-.hallWhoHead{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;min-height:40px;padding:4px 0;background:transparent;border:0;border-radius:0;color:var(--dim);font-size:13px;font-weight:500;text-align:left}
-.hallWhoHead span:last-child{color:var(--accent);flex:none}
-.hallWhoHead:disabled{opacity:1}
-.hallWhoHead:disabled span:last-child{color:var(--dim)}
-.hallWhoHead i{font-style:normal}
-.hallWhoHead i.in{color:var(--accent)}
-.hallWhoHead i.wait{color:var(--gold,#e8b64c)}
+.hallWho p{display:flex;justify-content:space-between;gap:12px;margin:0;padding:7px 0 8px;color:var(--dim);font-size:13px;line-height:1.45}
+.hallWho i{font-style:normal}
+.hallWho i.in{color:var(--accent)}
+.hallWho i.wait{color:var(--gold,#e8b64c)}
 .hallGrid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
 .hallGrid li{padding:4px 3px;border:1px solid var(--line);border-radius:8px;font-size:12.5px;line-height:1.4;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hallGrid li.in{color:var(--accent)}
@@ -2105,7 +2108,7 @@ dialog .setBook,dialog .clubPanel{margin:0}
 .hallNames li.wait small{color:var(--gold,#e8b64c)}
 .hallPic{display:block;max-width:100%;max-height:420px;margin-top:8px;border-radius:10px}
 .hallNews .smallbtn{margin-top:8px}
-.hallSum .seg{margin:8px 0 12px}
+.hallSum .seg{margin:0 0 12px}
 .hallMine{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
 .hallFacts{display:grid;grid-template-columns:1fr 1fr;gap:12px 14px}
 .hallFacts small{display:block}
@@ -2120,10 +2123,9 @@ dialog .setBook,dialog .clubPanel{margin:0}
 .hallJoin ol{margin:0;padding-left:20px;font-size:14px;line-height:1.75}
 .hallNews{margin-bottom:12px}
 .hallNews p{margin:2px 0 0;line-height:1.6;overflow-wrap:anywhere}
-.hallNews small{display:block}
-.hallMail{margin:12px 0}
-.hallMail summary{cursor:pointer;font-weight:600;padding:4px 0}
-.hallMail summary span{color:var(--dim)}
+.hallNews :is(b,small){display:block}
+.hallMail{margin-bottom:12px;padding-block:4px}
+.hallMail div:first-child{border-top:0}
 .hallMail div{padding:9px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
 .hallMail div b,.hallMail div small{display:block;line-height:1.5}
 .hallPrize{display:flex;flex-wrap:wrap;gap:4px 14px;padding:10px 12px;border:1px solid var(--line);border-radius:12px}

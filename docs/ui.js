@@ -4446,6 +4446,7 @@ async function act(action,trigger){
    if(await ask(T(game?'删除整场牌局？':'删除这笔记录？'),message,T(game?'删除整场':'删除记录'),true)){
      change(()=>{
        db.events=db.events.filter(e=>e.id!==v);
+       Club.deleted(db,v);
        for(const h of [...(db.pokerHands||[]),db.pokerDraft].filter(Boolean))if(h.sessionId===v)delete h.sessionId;
        FreeNotes.forgetSession(v)
      });modal.close();render()
